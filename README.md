@@ -79,7 +79,7 @@ Table, list and cards views with more than 200 rows, and tables with more than 6
 
 ### Formula editor
 
-`file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. `file.backlinks` counts each linking note once.
+`file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. This needs a Valley version whose index sends link occurrences; on older versions a target linked again in the body is listed once. `file.backlinks` counts each linking note once.
 
 A formula property is edited in its property options. While typing, the editor suggests matching properties (`price`, `file.name`, `formula.total`) and functions with their parameters; after a dot it suggests methods, and after `note.`, `file.` or `formula.` the properties of that kind. Arrow keys move through the suggestions, Enter or Tab inserts one (functions with their parentheses), Escape closes the list. Inside a call the editor shows the function's signature with the current parameter highlighted and a short description. A formula that cannot be read, or that calls an unknown function, is marked with the reason. The formula is saved when the field loses focus.
 

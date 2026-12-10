@@ -332,6 +332,42 @@ describe('Every link occurrence in file.links', () => {
   })
 })
 
+describe('Link occurrences sent by the host', () => {
+  const SOURCE = 'formulas:\n  all: file.links\n  count: file.links.length\n  shown: file.embeds.length\n  back: file.backlinks.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.all, formula.count, formula.shown, formula.back]\n'
+  const entry = (relPath: string, frontmatter: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, ctimeMs: 1, size: 1, frontmatter, tags: [], links: [], linkPaths: [], embedPaths: [], ...extra,
+  })
+  const rows = (entries: ReturnType<typeof entry>[]) => Object.fromEntries(evaluateBase(SOURCE, 'Links.base', entries).views[0].rows.map((row) => [row.id.replace(/\.md$/, ''), row.cells]))
+
+  it('takes the ordered occurrences over the distinct link paths', () => {
+    const probe = rows([
+      entry('Probe.md', { link: '[[Target]]', links: ['[[Target]]', '[[Other]]'] }, {
+        links: ['target', 'other', 'picture.png'], linkPaths: ['Target', 'Other', 'Picture.png'], embedPaths: ['Picture.png'],
+        linkOccurrences: ['Target', 'Target', 'Other', 'Target', 'Picture.png'], embedOccurrences: ['Picture.png'],
+      }),
+      entry('Target.md', {}),
+      entry('Other.md', {}),
+    ]).Probe
+    expect(probe['formula.count']).toBe(5)
+    expect(cellText(probe['formula.all'])).toBe('Target, Target, Other, Target, Picture.png')
+    expect(probe['formula.shown']).toBe(1)
+  })
+
+  it('counts an embed repeated in the body once per occurrence', () => {
+    const probe = rows([entry('Probe.md', {}, {
+      links: ['picture.png'], linkPaths: ['Picture.png'], embedPaths: ['Picture.png'],
+      linkOccurrences: ['Picture.png', 'Target', 'Picture.png'], embedOccurrences: ['Picture.png', 'Picture.png'],
+    }), entry('Target.md', {})]).Probe
+    expect(probe['formula.shown']).toBe(2)
+    expect(cellText(probe['formula.all'])).toBe('Target, Picture.png, Picture.png')
+  })
+
+  it('falls back to the distinct link paths on a host without occurrences', () => {
+    const probe = rows([entry('Probe.md', {}, { links: ['target'], linkPaths: ['Target'], embedPaths: [] }), entry('Target.md', {})]).Probe
+    expect(probe['formula.count']).toBe(1)
+  })
+})
+
 describe.each(PLACES)('Every link occurrence in file.links (%s)', (place) => {
   it('counts a repeated link in the table', async () => {
     const source = 'formulas:\n  count: file.links.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.count]\n'

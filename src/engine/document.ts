@@ -201,11 +201,13 @@ function frontmatterLinks(frontmatter: Record<string, unknown>): Array<{ link: s
 export function fileSource(entry: IndexEntry): BaseFileSource {
   const frontmatter = entry.frontmatter ?? {}
   const fmLinks = frontmatterLinks(frontmatter)
-  const embeds = entry.embedPaths ?? []
+  // Hosts that send link occurrences give every link in document order with repeats; older ones only the distinct paths.
+  const occurrences = entry as IndexEntry & { linkOccurrences?: string[]; embedOccurrences?: string[] }
+  const embeds = occurrences.embedOccurrences ?? entry.embedPaths ?? []
   // The index lists frontmatter links and embeds among its link paths; take each out once so repeated body links stay.
   const counted = new Map<string, number>()
   for (const target of [...fmLinks.map((ref) => ref.link.split('#')[0]), ...embeds]) counted.set(target, (counted.get(target) ?? 0) + 1)
-  const body = (entry.linkPaths ?? []).filter((target) => {
+  const body = (occurrences.linkOccurrences ?? entry.linkPaths ?? []).filter((target) => {
     const left = counted.get(target) ?? 0
     if (left) counted.set(target, left - 1)
     return !left
