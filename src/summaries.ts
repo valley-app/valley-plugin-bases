@@ -1,4 +1,4 @@
-import type { BaseCell } from './engine/types'
+import type { BaseCell, BaseRow } from './engine/types'
 
 /** Built-in summary names → locale keys. */
 export const SUMMARY_NAMES: Record<string, string> = {
@@ -17,4 +17,18 @@ export function summaryNamesFor(values: unknown[]): string[] {
   if (sample && typeof sample === 'object' && sample.__baseValue === 'date') return ['Earliest', 'Latest', 'Range', ...ANY]
   if (typeof sample === 'boolean') return ['Checked', 'Unchecked', ...ANY]
   return ANY
+}
+
+const columnChoices = new WeakMap<readonly BaseRow[], Map<string, string[]>>()
+/** `summaryNamesFor` over one column of `rows`, reading cells only up to the first value, once per rows array. */
+export function columnSummaryNames(rows: readonly BaseRow[], key: string): string[] {
+  let byKey = columnChoices.get(rows)
+  if (!byKey) columnChoices.set(rows, byKey = new Map())
+  let names = byKey.get(key)
+  if (!names) {
+    // Every row of one view holds the same cell keys, so a key the first row lacks is empty everywhere.
+    const found = rows.length && key in rows[0].cells ? rows.find((row) => row.cells[key] !== null && row.cells[key] !== undefined) : undefined
+    byKey.set(key, names = summaryNamesFor(found ? [found.cells[key]] : []))
+  }
+  return names
 }
