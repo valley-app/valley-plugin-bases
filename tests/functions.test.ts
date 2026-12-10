@@ -252,3 +252,84 @@ describe('column summaries', () => {
     expect(summarizeValues([0.1, 0.2, 0.3], 'Variance')).toBe(0.01)
   })
 })
+
+describe('list functions', () => {
+  it('sorts by an expression, stable, with empty keys last in both directions', () => {
+    const rows = [{ n: 'oak', h: 3 }, { n: 'ash', h: null }, { n: 'elm', h: 1 }, { n: 'yew', h: 3 }, { n: 'fir' }]
+    expect(value('rows.sortBy(value.h).map(value.n)', { rows })).toEqual(['elm', 'oak', 'yew', 'ash', 'fir'])
+    expect(value('rows.sortBy(value.h, "desc").map(value.n)', { rows })).toEqual(['oak', 'yew', 'elm', 'ash', 'fir'])
+    expect(value('rows.sortBy(value.n, "DESC").map(value.n)', { rows })).toEqual(['yew', 'oak', 'fir', 'elm', 'ash'])
+    expect(value('["b", "a", "c"].sortBy(index * -1)')).toEqual(['c', 'a', 'b'])
+    expect(value('[3, 1, 2].sortBy(value, nothing)')).toEqual([1, 2, 3])
+    expect(value('[date("2026-03-01"), date("2025-01-01")].sortBy(value)')).toEqual(['2025-01-01', '2026-03-01'])
+    expect(value('[].sortBy(value)')).toEqual([])
+    expect(value('nothing.sortBy(value)')).toBeNull()
+  })
+
+  it('reports sortBy misuse', () => {
+    expect(error('[1].sortBy()')).toBe('Cannot call function "sortBy", not enough arguments.')
+    expect(error('[1].sortBy(value, "asc", 1)')).toBe('Cannot call function "sortBy", too many arguments.')
+    expect(error('[1].sortBy(value, "up")')).toBe('Invalid argument in "sortBy": expected "asc" or "desc", given "up".')
+    expect(error('[1].sortBy(value, 1)')).toBe('Type error in "sortBy", parameter "direction". Expected String, given Number.')
+    expect(error('[1, 2].sortBy(value.sqrt2())')).toBe('Cannot find function "sqrt2" on type Number')
+  })
+
+  it('sorts with an optional direction', () => {
+    expect(value('[3, 1, 2].sort()')).toEqual([1, 2, 3])
+    expect(value('[3, 1, 2].sort("desc")')).toEqual([3, 2, 1])
+    expect(value('["b", "A", "c"].sort("descending")')).toEqual(['c', 'b', 'A'])
+    expect(error('[3, 1].sort("sideways")')).toBe('Invalid argument in "sort": expected "asc" or "desc", given "sideways".')
+  })
+
+  it('flattens to an optional depth without recursion', () => {
+    expect(value('[1, [2, [3, [4]]]].flat()')).toEqual([1, 2, 3, 4])
+    expect(value('[1, [2, [3, [4]]]].flat(1)')).toEqual([1, 2, [3, [4]]])
+    expect(value('[1, [2, [3, [4]]]].flat(2)')).toEqual([1, 2, 3, [4]])
+    expect(value('[1, [2]].flat(0)')).toEqual([1, [2]])
+    expect(value('[[], [[]]].flat()')).toEqual([])
+    expect(error('[1].flat(-1)')).toBe('Invalid argument in "flat": expected a whole number of levels ≥ 0, given -1.')
+    expect(error('[1].flat(1.5)')).toBe('Invalid argument in "flat": expected a whole number of levels ≥ 0, given 1.5.')
+    let deep: unknown = [1]
+    for (let i = 0; i < 50_000; i++) deep = [deep]
+    expect(value('deep.flat()', { deep })).toEqual([1])
+    expect(error('range(0, 30).reduce([acc, acc], [1]).flat()')).toBe('Invalid argument in "flat": the flattened list has more than 100000 items.')
+  })
+
+  it('zips, chunks, compacts and looks up items', () => {
+    expect(value('[1, 2, 3].zip(["a", "b"])')).toEqual([[1, 'a'], [2, 'b']])
+    expect(value('[].zip([1])')).toEqual([])
+    expect(value('[1, 2, 3, 4, 5].chunk(2)')).toEqual([[1, 2], [3, 4], [5]])
+    expect(value('[].chunk(3)')).toEqual([])
+    expect(value('[1, null, "", [], {}, 0, false, "x"].compact()')).toEqual([1, 0, false, 'x'])
+    expect(value('[4, 5, 6].first()')).toBe(4)
+    expect(value('[4, 5, 6].last()')).toBe(6)
+    expect(value('[].first()')).toBeNull()
+    expect(value('[].last()')).toBeNull()
+    expect(value('[4, null, 6].count()')).toBe(3)
+    expect(value('[].count()')).toBe(0)
+    expect(value('["a", "b", "a"].indexOf("a")')).toBe(0)
+    expect(value('[1, 2].indexOf("2")')).toBe(1)
+    expect(value('[1, 2].indexOf(5)')).toBe(-1)
+    expect(value('[1, 2].indexOf(nothing)')).toBe(-1)
+    expect(value('[1, nothing].indexOf(nothing)')).toBe(1)
+    expect(error('[1, 2].chunk(0)')).toBe('Invalid argument in "chunk": expected a whole number ≥ 1, given 0.')
+    expect(error('[1, 2].zip(3)')).toBe('Type error in "zip", parameter "other". Expected List, given Number.')
+  })
+
+  it('builds number ranges with an exclusive end and a capped size', () => {
+    expect(value('range(0, 5)')).toEqual([0, 1, 2, 3, 4])
+    expect(value('range(5, 0)')).toEqual([5, 4, 3, 2, 1])
+    expect(value('range(0, 10, 3)')).toEqual([0, 3, 6, 9])
+    expect(value('range(10, 0, -4)')).toEqual([10, 6, 2])
+    expect(value('range(0, 1, 0.1)')).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+    expect(value('range(0, 0.9, 0.3)')).toEqual([0, 0.3, 0.6])
+    expect(value('range(3, 3)')).toEqual([])
+    expect(value('range(0, 5, -1)')).toEqual([])
+    expect((value('range(0, 100000)') as number[]).length).toBe(100_000)
+    expect(error('range(0, 100001)')).toBe('Invalid argument in "range": the range has 100001 items, more than the limit of 100000.')
+    expect(error('range(0, 1e300)')).toMatch(/^Invalid argument in "range": the range has .* items, more than the limit of 100000\.$/)
+    expect(error('range(0, 5, 0)')).toBe('Invalid argument in "range": expected a step other than 0, given 0.')
+    expect(error('range(0, 1 / 0)')).toBe('Invalid argument in "range": expected a finite number, given ∞.')
+    expect(value('range(nothing, 3)')).toBeNull()
+  })
+})

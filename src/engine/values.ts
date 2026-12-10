@@ -5,7 +5,7 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
-import { BaseEvalError, clean, gcd, invalidArgument, lcm, quantile, roundSignificant, roundTo, showArgument, variance } from './library'
+import { BaseEvalError, MAX_ITEMS, clean, gcd, invalidArgument, lcm, numberRange, quantile, roundSignificant, roundTo, showArgument, variance } from './library'
 
 export { BaseEvalError }
 
@@ -144,16 +144,21 @@ export class ListValue extends ObjectLike {
     const m = mean(numbers)
     return new NumberValue(Math.sqrt(mean(numbers.map((value) => (value - m) ** 2))))
   }
-  flatten(): ListValue {
+  /** Inline nested lists up to `depth` levels, without recursion; shared sublists cannot grow it past the item cap. */
+  flatten(depth = Infinity): ListValue {
     const out: unknown[] = []
-    const walk = (items: unknown[]): void => {
-      for (const item of items) {
-        if (item instanceof ListValue) walk(item.data)
-        else if (Array.isArray(item)) walk(item)
-        else out.push(item)
-      }
+    const stack: Array<{ items: unknown[]; index: number; depth: number }> = [{ items: this.data, index: 0, depth: 0 }]
+    const limit = Math.max(MAX_ITEMS, this.data.length)
+    let visited = 0
+    while (stack.length) {
+      const top = stack[stack.length - 1]
+      if (top.index >= top.items.length) { stack.pop(); continue }
+      if (++visited > 10 * limit || out.length >= limit) throw new BaseEvalError(`Invalid argument in "flat": the flattened list has more than ${limit} items.`)
+      const item = top.items[top.index++]
+      const inner = item instanceof ListValue ? item.data : Array.isArray(item) ? item : null
+      if (inner && top.depth < depth) stack.push({ items: inner, index: 0, depth: top.depth + 1 })
+      else out.push(item)
     }
-    walk(this.data)
     return this.derive(out)
   }
   unique(): ListValue {
@@ -167,13 +172,13 @@ export class ListValue extends ObjectLike {
     }
     return new ListValue([...buckets.values()].flat())
   }
-  sort(): ListValue {
+  sort(direction = 1): ListValue {
     const items = this.data.slice()
     const primitive = (value: unknown): unknown => (value instanceof Primitive ? value.data : value instanceof Value ? value.toString() : value)
     items.sort((a, b) => {
       const l = primitive(a)
       const r = primitive(b)
-      return typeof l === 'number' && typeof r === 'number' ? l - r : collate(String(l), String(r))
+      return (typeof l === 'number' && typeof r === 'number' ? l - r : collate(String(l), String(r))) * direction
     })
     return this.derive(items)
   }
@@ -822,14 +827,56 @@ define(L, 'mode', [p('self', L)], (_c, l) => {
 define(L, 'countDistinct', [p('self', L)], (_c, l) => num((l as ListValue).unique().values().filter((value) => !(value instanceof NullValue)).length))
 define(L, 'join', [p('self', L), p('separator', S)], (_c, l, sep) => (l as ListValue).join((sep as StringValue).data))
 define(L, 'reverse', [p('self', L)], (_c, l) => (l as ListValue).derive((l as ListValue).data.slice().reverse()))
-define(L, 'flat', [p('self', L)], (_c, l) => (l as ListValue).flatten())
+define(L, 'flat', [p('self', L), opt('depth', N)], (_c, l, depth) => {
+  if (!depth) return (l as ListValue).flatten()
+  const levels = (depth as NumberValue).data
+  if (!(levels === Infinity || (Number.isInteger(levels) && levels >= 0))) throw invalidArgument('flat', 'a whole number of levels ≥ 0', levels)
+  return (l as ListValue).flatten(levels)
+})
 define(L, 'unique', [p('self', L)], (_c, l) => (l as ListValue).unique())
 const listArgs = (values: Array<Value | null>): Value[] => (values.length === 1 && values[0] instanceof ListValue ? values[0].values() : (values as Value[]))
 define(L, 'contains', [p('self', L), p('value', Any)], (_c, l, value) => bool((l as ListValue).includes(value!)))
 define(L, 'containsAny', [p('self', L), many('values', Any)], (_c, l, ...values) => bool(listArgs(values).some((value) => (l as ListValue).includes(value))))
 define(L, 'containsAll', [p('self', L), many('values', Any)], (_c, l, ...values) => bool(listArgs(values).every((value) => (l as ListValue).includes(value))))
 define(L, 'slice', [p('self', L), p('start', N), opt('end', N)], (_c, l, start, end) => (l as ListValue).derive((l as ListValue).data.slice((start as NumberValue).data, end ? (end as NumberValue).data : undefined)))
-define(L, 'sort', [p('self', L)], (_c, l) => (l as ListValue).sort())
+const sortDirection = (name: string, direction: Value | null): number => {
+  if (!direction) return 1
+  const text = (direction as StringValue).data.trim().toLowerCase()
+  if (text === 'asc' || text === 'ascending') return 1
+  if (text === 'desc' || text === 'descending') return -1
+  throw invalidArgument(name, '"asc" or "desc"', (direction as StringValue).data)
+}
+define(L, 'sort', [p('self', L), opt('direction', S)], (_c, l, direction) => (l as ListValue).sort(sortDirection('sort', direction)))
+define(L, 'sortBy', [p('self', L), p('value', Any), opt('direction', S)], (_c, l) => l!)
+const listSize = (name: string, value: Value | null, expected = 'a whole number ≥ 1'): number => {
+  const size = (value as NumberValue).data
+  if (!Number.isInteger(size) || size < 1) throw invalidArgument(name, expected, size)
+  return size
+}
+define(L, 'first', [p('self', L)], (_c, l) => ((l as ListValue).length() ? (l as ListValue).get(0) : NULL))
+define(L, 'last', [p('self', L)], (_c, l) => ((l as ListValue).length() ? (l as ListValue).get((l as ListValue).length() - 1) : NULL))
+define(L, 'count', [p('self', L)], (_c, l) => num((l as ListValue).length()))
+define(L, 'indexOf', [p('self', L), p('value', Any)], (_c, l, value) => {
+  const list = l as ListValue
+  for (let i = 0; i < list.length(); i++) if (looseEquals(value, list.get(i))) return num(i)
+  return num(-1)
+})
+const isBlank = (value: Value): boolean =>
+  value instanceof NullValue || (value instanceof StringValue && value.data === '') || (value instanceof ListValue && value.length() === 0) || (value instanceof ObjectValue && value.isEmpty())
+define(L, 'compact', [p('self', L)], (_c, l) => new ListValue((l as ListValue).values().filter((value) => !isBlank(value))))
+define(L, 'zip', [p('self', L), p('other', L)], (_c, a, b) => {
+  const [left, right] = [a as ListValue, b as ListValue]
+  const out: ListValue[] = []
+  for (let i = 0; i < Math.min(left.length(), right.length()); i++) out.push(new ListValue([left.get(i), right.get(i)]))
+  return new ListValue(out)
+})
+define(L, 'chunk', [p('self', L), p('size', N)], (_c, l, size) => {
+  const list = l as ListValue
+  const step = listSize('chunk', size)
+  const out: ListValue[] = []
+  for (let i = 0; i < list.length(); i += step) out.push(list.derive(list.data.slice(i, i + step)))
+  return new ListValue(out)
+})
 define(L, 'map', [p('self', L), p('value', Any)], (_c, l) => l!)
 define(L, 'filter', [p('self', L), p('value', B)], (_c, l) => l!)
 define(L, 'reduce', [p('self', L), p('value', Any), p('acc', Any)], (_c, l) => l!)
@@ -900,6 +947,13 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))
+defineGlobal('range', [p('start', N), p('end', N), opt('step', N)], (_c, a, b, c) => {
+  const [start, end] = [(a as NumberValue).data, (b as NumberValue).data]
+  const step = c ? (c as NumberValue).data : start <= end ? 1 : -1
+  finiteArgument('range', start, end, step)
+  if (step === 0) throw invalidArgument('range', 'a step other than 0', step)
+  return new ListValue(numberRange(start, end, step))
+})
 defineGlobal('pi', [], () => num(Math.PI))
 defineGlobal('e', [], () => num(Math.E))
 defineGlobal('atan2', [p('y', N), p('x', N)], (_c, y, x) => {
@@ -1159,8 +1213,28 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     fn = findMethod(subject, name)
     if (!fn && subject === NULL) return NULL
   } else fn = Object.hasOwn(globals, name.toLowerCase()) ? globals[name.toLowerCase()] : null
-  if (subject instanceof ListValue && ['reduce', 'filter', 'map', 'countwhere'].includes(name.toLowerCase()) && fn) {
+  if (subject instanceof ListValue && ['reduce', 'filter', 'map', 'countwhere', 'sortby'].includes(name.toLowerCase()) && fn) {
     const lower = name.toLowerCase()
+    if (lower === 'sortby') {
+      if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
+      if (args.length > 2) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
+      const direction = args[1] ? evalNode(args[1], scope) : NULL
+      if (!(direction instanceof NullValue) && !(direction instanceof StringValue)) throw new BaseEvalError(`Type error in "${name}", parameter "direction". Expected String, given ${direction.typeName}.`)
+      const sign = sortDirection(name, direction instanceof NullValue ? null : direction)
+      const keyed: Array<{ item: Value; key: Value; index: number }> = []
+      for (let i = 0; i < subject.length(); i++) {
+        const item = subject.get(i)
+        keyed.push({ item, key: evalNode(args[0], childScope(scope, { index: num(i), value: item })), index: i })
+      }
+      keyed.sort((a, b) => {
+        const nullA = a.key instanceof NullValue
+        const nullB = b.key instanceof NullValue
+        if (nullA || nullB) return nullA && nullB ? a.index - b.index : nullA ? 1 : -1
+        const order = compareForSort(a.key, b.key) as number
+        return (Number.isNaN(order) || order === 0 ? 0 : order * sign) || a.index - b.index
+      })
+      return new ListValue(keyed.map((entry) => entry.item))
+    }
     if (lower === 'reduce') {
       if (args.length < 2) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
       if (args.length > 2) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
