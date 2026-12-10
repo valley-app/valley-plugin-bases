@@ -648,7 +648,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
   )
 }
 
-function PropertyOptions({ controller, property, back }: { controller: BaseController; property: string; back: () => void }) {
+export function PropertyOptions({ controller, property, back, standalone }: { controller: BaseController; property: string; back: () => void; standalone?: boolean }) {
   const column = controller.available.find((item) => item.key === property)
   const readonly = controller.readonly
   const isFormula = property.startsWith('formula.')
@@ -661,7 +661,7 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
   return (
     <div className="base-menu base-property-options">
       <div className="base-menu-header">
-        <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={back} />
+        {!standalone && <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={back} />}
         <span className="base-menu-title">{text('editPropertyTitle', { name: column?.label ?? displayPropertyId(property) })}</span>
       </div>
       {isFormula && (

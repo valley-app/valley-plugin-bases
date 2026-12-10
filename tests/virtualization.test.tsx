@@ -191,6 +191,21 @@ describe.each(PLACES)('table windowing (%s)', (place) => {
     expect(document.activeElement).toHaveAttribute('data-property', 'note.rank')
   }, 20_000)
 
+  it('moves Tab and Shift+Tab across rows beyond the window', async () => {
+    const { container } = mount(place)
+    await ready(container)
+    const last = rowIds(container).at(-1)!
+    const next = `Notes/N${Number(last.replace(/\D/g, '')) + 1}.md`
+    expect(container.querySelector(`[data-row-path="${next}"]`)).toBeNull()
+    const cell = container.querySelector(`[data-row-path="${last}"] [data-property="note.rank"]`) as HTMLElement
+    act(() => cell.focus())
+    act(() => { fireEvent.keyDown(cell, { key: 'Tab' }) })
+    await waitFor(() => expect(document.activeElement?.closest('[data-row-path]')?.getAttribute('data-row-path')).toBe(next))
+    expect(document.activeElement).toHaveAttribute('data-property', 'file.name')
+    act(() => { fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true }) })
+    expect(document.activeElement).toBe(container.querySelector(`[data-row-path="${last}"] [data-property="note.rank"]`))
+  }, 20_000)
+
   it('renders every row below the threshold', async () => {
     const { container } = mount(place, TABLE, 150)
     await ready(container)

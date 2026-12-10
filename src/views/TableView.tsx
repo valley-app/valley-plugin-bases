@@ -2,12 +2,14 @@ import { React, api, text } from '../runtime'
 import { isMap, parseDocument } from 'yaml'
 import { Icon } from '../icons'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, displayDate, mismatchesType, type CellActions } from '../cells'
+import { fileMenuItems } from '../fileMenu'
 import { cellText, displayPropertyId, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
-import { actionValue, stringValue, useBaseViewActions } from '../viewActions'
+import { actionValue, stringValue, useBaseViewActions, useLiveBaseController } from '../viewActions'
 import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
+import { PropertyOptions } from '../menus'
 import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
 const MIN_WIDTH = 40
@@ -39,6 +41,25 @@ function contentText(column: BaseColumn, row: BaseRow): string {
   return cellText(row.cells[column.key])
 }
 
+/** A cell's value as the table shows it, as plain text (copying a cell). */
+export function cellDisplayText(column: BaseColumn, row: BaseRow): string {
+  if (column.kind === 'note') {
+    if (!row.hasFrontmatter) return ''
+    const widget = row.widgets[column.key] ?? column.widget ?? 'text'
+    const raw = row.raw[column.key]
+    if ((widget === 'date' || widget === 'datetime') && typeof raw === 'string') return displayDate(raw, widget === 'datetime')
+    if (widget === 'checkbox') return typeof raw === 'boolean' ? String(raw) : ''
+    const shown = rawCellText(widget, raw)
+    return (Array.isArray(shown) ? shown.join(', ') : shown).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target, label) => label ?? target)
+  }
+  const cell = row.cells[column.key]
+  if (cell && typeof cell === 'object' && cell.__baseValue === 'date') return displayDate(cell.value, cell.time)
+  return cellText(cell)
+}
+
+/** Columns whose cell stands for the row's own file. */
+const FILE_COLUMNS = new Set(['file.name', 'file.file', 'file.path', 'file.fullname', 'file.basename'])
+
 function hasGroupSummary(summaries: Record<string, BaseSummary> | undefined): boolean {
   return Boolean(summaries && Object.values(summaries).some((summary) => summary.value !== null || summary.name))
 }
@@ -65,6 +86,11 @@ function contentExtra(column: BaseColumn, row: BaseRow): number {
   return 0
 }
 
+/** Property options opened from a column header: the display name, and the formula of a formula column. */
+function HeaderPropertyOptions({ controller, property, close }: { controller: BaseController; property: string; close: () => void }) {
+  return <PropertyOptions controller={useLiveBaseController(controller)} property={property} back={close} standalone />
+}
+
 export function TableView({ controller, view, rows, actions }: { controller: BaseController; view: BaseEvaluatedView; rows: BaseRow[]; actions: CellActions }) {
   const { readonly } = controller
   const rootRef = React.useRef<HTMLDivElement>(null)
@@ -77,6 +103,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   const [dragColumn, setDragColumn] = React.useState<string | null>(null)
   const multiplier = HEIGHT_MULTIPLIER[String(view.options.rowHeight ?? '')] ?? 1
   const rowHeight = ROW_HEIGHT * multiplier
+  const seed = React.useRef<{ row: string; column: string; text: string } | null>(null)
   const [focused, setFocused] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState<PendingFocus | null>(null)
   const groups = view.groups
@@ -113,6 +140,22 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const row = mountedRow(model.keyIndex.get(pending.key))
     if (row) { pending.done = true; pending.then(row) }
   })
+
+  const cellElement = (rowId: string, columnKey: string): HTMLElement | undefined => {
+    const rowElement = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-row-path]') ?? [])].find((item) => item.dataset.rowPath === rowId)
+    return [...(rowElement?.querySelectorAll<HTMLElement>('[data-property]') ?? [])].find((item) => item.dataset.property === columnKey)
+  }
+  const lastEditing = React.useRef(editing)
+  // An edit that ends with Enter or Escape leaves focus nowhere: hand it back to the cell so the keyboard keeps its place.
+  React.useLayoutEffect(() => {
+    const previous = lastEditing.current
+    lastEditing.current = editing
+    if (seed.current && !(editing && seed.current.row === editing.row && seed.current.column === editing.column)) seed.current = null
+    if (!previous || editing) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    if (document.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
+  }, [editing])
 
   const cellSchema = actionValue({ row: { type: 'string', minLength: 1, maxLength: 32768 }, column: { enum: view.columns.map(column => column.key) } })
   const cell = (value: { row: string; column: string }) => {
@@ -196,7 +239,12 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     if (readonly) return
     const current = view.sort.find((rule) => rule.property === column.key)
     const values = view.rows.map((row) => row.cells[column.key])
+    const header = event.currentTarget as HTMLElement
     openMenuAt([
+      column.kind === 'formula'
+        ? { id: 'edit-formula', label: text('editFormulaMenu'), onSelect: () => editProperty(column, header) }
+        : { id: 'edit-property', label: text('editPropertyMenu'), onSelect: () => editProperty(column, header) },
+      { type: 'separator' as const },
       { id: 'hide', label: text('hideColumn'), onSelect: () => controller.setOrder(view.columns.filter((item) => item.key !== column.key).map((item) => item.key)) },
       { id: 'summarize', label: text('summarize'), submenu: summaryMenu(column.key, values) },
       ...(!UNGROUPABLE.has(column.key) && column.widget !== 'aliases' ? [{ id: 'group', label: text('groupByProperty'), onSelect: () => controller.setGroupBy({ property: column.key, direction: 'ASC' }) }] : []),
@@ -205,6 +253,15 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       { id: 'desc', label: text('sortZA'), type: 'checkbox' as const, checked: current?.direction === 'DESC', onSelect: () => controller.setSortProperty(column.key, 'DESC') },
       ...(current ? [{ id: 'clear', label: text('clearSort'), danger: true, onSelect: () => controller.setSortProperty(column.key, 'NONE') }] : []),
     ], event.clientX, event.clientY)
+  }
+  const editProperty = (column: BaseColumn, anchor: HTMLElement): void => {
+    controller.setPopoverDraft(true)
+    void api.ui.openPopover(({ close }) => (
+      <div className="base-popover" onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
+        <HeaderPropertyOptions controller={controller} property={column.key} close={close} />
+      </div>
+    ), anchor.isConnected ? { anchor, align: 'start', gap: 4 } : { x: 0, y: 0 }, { width: 260, className: 'base-host-popover', ariaLabel: text('editPropertyTitle', { name: column.label }) })
+      .finally(() => controller.setPopoverDraft(false))
   }
   const summaryMenu = (key: string, values: unknown[]) => {
     const current = view.summaries?.[key]?.name
@@ -265,8 +322,21 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         data-property={column.key}
         style={{ gridColumn: index + 1 }}
         tabIndex={-1}
-        onClick={() => { if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key }) }}
-        onKeyDown={(event) => navigate(event, row, column)}
+        onClick={(event) => {
+          if (!event.currentTarget.contains(document.activeElement)) event.currentTarget.focus({ preventScroll: true })
+          if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key })
+        }}
+        onKeyDownCapture={(event) => {
+          if (!isEditing || event.key !== 'Tab' || event.target === event.currentTarget) return
+          const next = adjacentCell(event.currentTarget, event.shiftKey ? -1 : 1)
+          if (!next) return
+          event.preventDefault()
+          event.stopPropagation()
+          closeEditor.current?.()
+          setEditing(null)
+          next()
+        }}
+        onKeyDown={(event) => navigate(event, row, column, widget)}
       >
         <div className={`base-table-cell${numeric ? ' is-number' : ''}${widget === 'checkbox' || typeof row.cells[column.key] === 'boolean' ? ' is-checkbox' : ''}${mismatch ? ' base-type-mismatch' : ''}`} data-property-type={widget} title={mismatch ? text('typeMismatch') : undefined}>
           {column.kind === 'note' ? (
@@ -280,11 +350,12 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
                 editing={isEditing}
                 onEditingChange={(value) => setEditing(value ? { row: row.id, column: column.key } : null)}
                 closeRef={closeEditor}
+                seed={isEditing && seed.current?.row === row.id && seed.current.column === column.key ? seed.current.text : undefined}
                 onSave={(value) => controller.editProperty(row.id, displayPropertyId(column.key), value)}
               />
             ) : null
           ) : column.key === 'file.name' ? (
-            <a href="#" className="base-link" onClick={(event) => { event.preventDefault(); event.stopPropagation(); actions.openFile(row.id, event) }}>{cellText(row.cells[column.key])}</a>
+            <a href="#" className="base-link" data-base-link={row.id} onClick={(event) => { event.preventDefault(); event.stopPropagation(); actions.openFile(row.id, event) }}>{cellText(row.cells[column.key])}</a>
           ) : (
             <CellValue cell={row.cells[column.key]} actions={actions} />
           )}
@@ -293,24 +364,59 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     )
   }
 
-  const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn): void => {
+  /** Moves focus to the cell in the row `step` rows away, mounting that row first when it is outside the rendered window. */
+  const focusRowCell = (from: HTMLElement, step: 1 | -1, pick: (row: HTMLElement) => HTMLElement | null | undefined): (() => void) | null => {
+    let index = Number(from.closest<HTMLElement>('[data-virtual-index]')?.dataset.virtualIndex) + step
+    while (model.items[index] && model.items[index].kind !== 'row') index += step
+    if (!model.items[index]) return null
+    return () => {
+      const mounted = mountedRow(index)
+      if (mounted) pick(mounted)?.focus()
+      else reveal(index, (row) => pick(row)?.focus())
+    }
+  }
+  /** The cell Tab (1) or Shift+Tab (-1) moves to: the next cell in the row, else the first or last cell of the next or previous row. */
+  const adjacentCell = (cell: HTMLElement, step: 1 | -1): (() => void) | null => {
+    const sibling = step === 1 ? cell.nextElementSibling : cell.previousElementSibling
+    if (sibling instanceof HTMLElement) return () => sibling.focus()
+    return focusRowCell(cell, step, (row) => {
+      const cells = row.querySelectorAll<HTMLElement>('[data-property]')
+      return step === 1 ? cells[0] : cells[cells.length - 1]
+    })
+  }
+
+  const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn, widget: string | undefined): void => {
     if (event.target !== event.currentTarget) return
     const cell = event.currentTarget as HTMLElement
-    const rowEl = cell.parentElement
-    let next: Element | null | undefined = null
-    if (event.key === 'ArrowRight') next = cell.nextElementSibling
-    if (event.key === 'ArrowLeft') next = cell.previousElementSibling
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      let index = Number(rowEl?.dataset.virtualIndex) + step
-      while (model.items[index] && model.items[index].kind !== 'row') index += step
-      if (!model.items[index]) return
-      const property = `[data-property="${CSS.escape(column.key)}"]`
-      next = mountedRow(index)?.querySelector(property)
-      if (!next) { event.preventDefault(); reveal(index, (row) => row.querySelector<HTMLElement>(property)?.focus()); return }
+    const editableCell = column.kind === 'note' && row.hasFrontmatter && !readonly
+    let move: (() => void) | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      const next = event.key === 'ArrowRight' ? cell.nextElementSibling : cell.previousElementSibling
+      if (next instanceof HTMLElement) move = () => next.focus()
     }
-    if (event.key === 'Enter' && column.kind === 'note' && row.hasFrontmatter && !readonly) { event.preventDefault(); setEditing({ row: row.id, column: column.key }); return }
-    if (next instanceof HTMLElement) { event.preventDefault(); next.focus() }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const property = `[data-property="${CSS.escape(column.key)}"]`
+      move = focusRowCell(cell, event.key === 'ArrowDown' ? 1 : -1, (target) => target.querySelector<HTMLElement>(property))
+      if (!move) return
+    }
+    if (event.key === 'Tab') move = adjacentCell(cell, event.shiftKey ? -1 : 1)
+    if (move) { event.preventDefault(); move(); return }
+    if (api.ui.hasModKey(event) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'c') {
+      event.preventDefault()
+      void api.ui.writeClipboardText(cellDisplayText(column, row)).catch(() => undefined)
+      return
+    }
+    if (!editableCell || widget === 'unknown') return
+    if (widget === 'checkbox') {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); cell.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click() }
+      return
+    }
+    if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); setEditing({ row: row.id, column: column.key }); return }
+    const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+    if (!typed || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (widget !== 'date' && widget !== 'datetime') seed.current = { row: row.id, column: column.key, text: event.key }
+    setEditing({ row: row.id, column: column.key })
   }
 
   const summaryRow = (summaries: Record<string, BaseSummary> | undefined, className: string, allRows: BaseRow[], index?: number) => (
@@ -351,11 +457,19 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       data-virtual-index={index}
       style={{ gridTemplateColumns: template, minWidth: totalWidth, height: multiplier > 1 ? rowHeight : undefined }}
       onContextMenu={(event) => {
-        if ((event.target as HTMLElement).closest('input')) return
+        const target = event.target as HTMLElement
+        if (target.closest('input')) return
         event.preventDefault()
+        const cellElement = target.closest<HTMLElement>('[data-property]')
+        const column = view.columns.find((item) => item.key === cellElement?.dataset.property)
+        const links = [...(cellElement?.querySelectorAll<HTMLElement>('[data-base-link]') ?? [])].map((link) => link.dataset.baseLink!).filter(Boolean)
+        const link = target.closest<HTMLElement>('[data-base-link]')?.dataset.baseLink || (column && FILE_COLUMNS.has(column.key) ? row.id : links.length === 1 ? links[0] : '')
+        const anchor = cellElement ?? event.currentTarget
+        if (link || !column) { openMenuAt(fileMenuItems(link || row.id, anchor, actions.openFile), event.clientX, event.clientY); return }
+        const value = cellDisplayText(column, row)
         openMenuAt([
-          { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-          { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
+          ...(value ? [{ id: 'copy-value', label: text('copyValue'), onSelect: () => void api.ui.writeClipboardText(value).catch(() => undefined) }, { type: 'separator' as const }] : []),
+          ...fileMenuItems(row.id, anchor, actions.openFile),
         ], event.clientX, event.clientY)
       }}
     >

@@ -90,7 +90,7 @@ const css = `
 .base-tr { display:grid; position:relative; width:100%; min-height:var(--base-row-height); background:var(--surface-color-alt); }
 .base-td { position:relative; display:flex; align-items:center; min-width:0; height:var(--base-row-height); box-sizing:border-box;
   box-shadow:inset -1px 0 0 var(--base-border), inset 0 -1px 0 var(--base-border); white-space:nowrap; outline:none; }
-.base-td:focus-visible, .base-td.is-editing { box-shadow:0 0 0 2px var(--accent-color); border-radius:2px; z-index:1; }
+.base-td:focus-visible, .base-row .base-td:focus, .base-td.is-editing { box-shadow:0 0 0 2px var(--accent-color); border-radius:2px; z-index:1; }
 .base-row .base-td { height:var(--base-body-row-height, var(--base-row-height)); }
 .is-multiline .base-row .base-td { align-items:flex-start; padding-top:5px; white-space:normal; }
 .is-multiline .base-row .base-cell-text { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; }
