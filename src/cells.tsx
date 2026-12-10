@@ -4,6 +4,7 @@ import { assetUrlForRelPath } from '@valley/plugin-sdk/fileTypes'
 import { React, api, text } from './runtime'
 import { Icon } from './icons'
 import type { BaseCell, BaseColumn } from './engine/types'
+import { calendarDate } from './engine/library'
 
 export interface CellActions {
   resolveLink: (reference: string) => string | null
@@ -26,7 +27,7 @@ export function formatDate(date: Date, pattern: string): string {
       case 'mmm': return MONTHS[date.getMonth()].slice(0, 3)
       case 'mm': return pad(date.getMonth() + 1)
       case 'm': return String(date.getMonth() + 1)
-      case 'yyyy': return String(date.getFullYear())
+      case 'yyyy': return String(date.getFullYear()).padStart(4, '0')
       case 'yy': return String(date.getFullYear()).slice(-2)
     }
     return token
@@ -45,8 +46,7 @@ export function formatTime(date: Date): string {
 export function parseLocalDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value)
   if (!match) return null
-  const date = new Date(+match[1], +match[2] - 1, +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
-  return Number.isNaN(date.getTime()) ? null : date
+  return calendarDate(+match[1], +match[2], +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
 }
 
 export function displayDate(value: string, time: boolean): string {

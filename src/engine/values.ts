@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, DIFF_UNITS, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, calendarDate, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -1021,8 +1021,10 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   const text = (input as StringValue).data
   const parsed = DateValue.parse(text)
   if (parsed) return parsed
-  if (/^\d{12}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12)), true)
-  if (/^\d{8}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8)), false)
+  if (/^\d{8}(\d{4})?$/.test(text)) {
+    const date = calendarDate(+text.slice(0, 4), +text.slice(4, 6), +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12))
+    return date ? new DateValue(date, text.length === 12) : NULL
+  }
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))

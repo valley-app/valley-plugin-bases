@@ -193,6 +193,18 @@ export function isoWeek(date: Date): { week: number; year: number } {
 
 const daysInMonth = (year: number, month: number): number => new Date(utcDay(year, month + 1, 0)).getUTCDate()
 
+/** Whether a year, month (1–12) and day name a real calendar day (no 30 February, no month 13). */
+export const isCalendarDay = (year: number, month: number, day: number): boolean => month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month - 1)
+
+/** A local date from calendar parts, with years below 100 kept as written; parts that would roll over give null. */
+export function calendarDate(year: number, month: number, day: number, hours = 0, minutes = 0, seconds = 0): Date | null {
+  if (!isCalendarDay(year, month, day) || hours > 23 || minutes > 59 || seconds > 59) return null
+  const date = new Date(0)
+  date.setFullYear(year, month - 1, day)
+  date.setHours(hours, minutes, seconds, 0)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export function addMonths(date: Date, months: number): Date {
   const out = new Date(date)
   const total = out.getFullYear() * 12 + out.getMonth() + months

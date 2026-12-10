@@ -53,7 +53,7 @@ The toolbar shows the view picker and the result count on the left, and **Sort**
 
 A property's type (its header icon, filter operators and the editor for empty cells) is the type assigned in Valley's property settings, otherwise the type of its first value; a property that holds numbers in some notes and text in others is typed as text. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.
 
-Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text.
+Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text. Dates are shown with four-digit years, and years below 100 stay as written: `0001-01-01` is the first of January of year 1, never 1901.
 
 ### Large bases
 

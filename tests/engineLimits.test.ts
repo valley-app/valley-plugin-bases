@@ -5,13 +5,15 @@ import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { evaluateBase } from '../src/engine/document'
 import type { BaseCell } from '../src/engine/types'
 import { formulaProblem } from '../src/FormulaInput'
+import { displayDate, formatDate, parseLocalDate } from '../src/cells'
+import { parseMoment } from '../src/calendarLayout'
 
 const note = (relPath: string, frontmatter: Record<string, unknown>): IndexEntry => ({
   relPath, title: relPath.replace(/^.*\//, '').replace(/\.md$/, ''), kind: 'note', aliases: [], frontmatter,
   mtimeMs: 1, ctimeMs: 1, size: 1, links: [], linkPaths: [], embedPaths: [], tags: [],
 }) as IndexEntry
 
-const ENTRIES = [note('Limits/Probe.md', { text: `${'a'.repeat(40)}!`, n: 2 })]
+const ENTRIES = [note('Limits/Probe.md', { text: `${'a'.repeat(40)}!`, n: 2, d1: '0001-01-01' })]
 
 const cells = (formulas: Record<string, string>): Record<string, BaseCell> => {
   const lines = Object.entries(formulas).map(([key, value]) => `  ${key}: ${JSON.stringify(value)}`).join('\n')
@@ -94,5 +96,28 @@ describe('formula engine limits', () => {
       inClass: '/^[(+)]+$/.matches("(+)")',
     })
     expect([group, optional, exact, escaped, inClass]).toEqual([true, true, true, true, true])
+  })
+})
+
+const dateText = (cell: BaseCell): string => (cell && typeof cell === 'object' && cell.__baseValue === 'date' ? cell.value : `not a date: ${JSON.stringify(cell)}`)
+
+describe('dates at the edges of the calendar', () => {
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+
+  it('keeps year 1 as year 1 in formulas, compact dates and the calendar', () => {
+    const { property, literal, compact, year, stamp } = cells({ property: 'd1', literal: 'date("0001-01-01")', compact: 'date("00010101")', year: 'date("00010101").year', stamp: 'date("000101010830").hour' })
+    expect([dateText(property), dateText(literal), dateText(compact)]).toEqual(['0001-01-01', '0001-01-01', '0001-01-01'])
+    expect(year).toBe(1)
+    expect(stamp).toBe(8)
+    expect(parseMoment(null, '0001-01-01')!.date.getFullYear()).toBe(1)
+  })
+
+  it('displays year 1 with four digits in every date format', () => {
+    const date = parseLocalDate('0001-01-01')!
+    expect(date.getFullYear()).toBe(1)
+    expect(formatDate(date, 'dd.mm.yyyy')).toBe('01.01.0001')
+    expect(formatDate(date, 'yyyy-mm-dd')).toBe('0001-01-01')
+    expect(displayDate('0099-12-31', false)).toMatch(/0099/)
+    expect(parseLocalDate('0045-06-15T08:30')!.getFullYear()).toBe(45)
   })
 })
