@@ -20,6 +20,9 @@ export type Node =
 
 const MAX_NESTING = 200
 
+/** A syntax error specific enough to show in the cell; other syntax errors leave the cell empty. */
+export class FormulaSyntaxError extends Error {}
+
 /** A group that repeats while something inside it repeats too, such as `(a+)+`: such patterns can take exponential time on a near match. */
 function repeatsRepetition(pattern: string): boolean {
   const groups: boolean[] = []
@@ -73,7 +76,7 @@ function tokenize(src: string): Token[] {
         if (src[i] === '/' && !bracket) break
         i++
       }
-      if (i >= n) throw new Error('Unclosed regular expression')
+      if (i >= n) throw new FormulaSyntaxError('Unclosed regular expression')
       const pattern = src.slice(begin, i++)
       const flagsStart = i
       while (i < n && /[a-z]/i.test(src[i])) i++
@@ -87,7 +90,7 @@ function tokenize(src: string): Token[] {
         if (src[i] === '\\' && i + 1 < n && src[i + 1] === 'u') {
           const escape = /^(?:\{([0-9a-fA-F]{1,6})\}|([0-9a-fA-F]{4}))/.exec(src.slice(i + 2, i + 10))
           const code = escape ? parseInt(escape[1] ?? escape[2], 16) : -1
-          if (code < 0 || code > 0x10ffff) throw new Error('Invalid Unicode escape in a text: use \\uXXXX with four hexadecimal digits or \\u{X} with one to six')
+          if (code < 0 || code > 0x10ffff) throw new FormulaSyntaxError('Invalid Unicode escape in a text: use \\uXXXX with four hexadecimal digits or \\u{X} with one to six')
           s += String.fromCodePoint(code)
           i += 2 + escape![0].length
         } else if (src[i] === '\\' && i + 1 < n) {
@@ -103,6 +106,7 @@ function tokenize(src: string): Token[] {
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? '') && tokens.at(-1)?.t !== 'id' && tokens.at(-1)?.v !== ')' && tokens.at(-1)?.v !== ']')) {
       const num = /^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i))![0]
       i += num.length
+      if (i < n && /[\p{L}\p{N}_$]/u.test(src[i])) throw new FormulaSyntaxError(`Invalid number "${num}${/^[\p{L}\p{N}_$.]*/u.exec(src.slice(i))![0]}"`)
       tokens.push({ t: 'num', v: num })
       continue
     }
@@ -113,6 +117,9 @@ function tokenize(src: string): Token[] {
       continue
     }
     const two = src.slice(i, i + 2)
+    const three = src.slice(i, i + 3)
+    if (three === '===' || three === '!==') throw new FormulaSyntaxError(`Unsupported operator ${three}: use ${three.slice(0, 2)}`)
+    if (two === '**') throw new FormulaSyntaxError('Unsupported operator **: use pow(), as in 2.pow(10)')
     if (TWO_CHAR_OPS.has(two)) { tokens.push({ t: 'op', v: two }); i += 2; continue }
     tokens.push({ t: 'op', v: c })
     i++
@@ -141,7 +148,7 @@ class Parser {
   }
 
   private parseExpr(minPrec: number): Node {
-    if (++this.depth > MAX_NESTING) throw new Error('Expression is nested too deeply')
+    if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
     try { return this.parseChain(minPrec) } finally { this.depth-- }
   }
 
@@ -162,7 +169,7 @@ class Parser {
     const tok = this.peek()
     if (tok && tok.t === 'op' && (tok.v === '-' || tok.v === '+' || tok.v === '!')) {
       this.next()
-      if (++this.depth > MAX_NESTING) throw new Error('Expression is nested too deeply')
+      if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
       try { return { k: 'unary', op: tok.v, arg: this.parseUnary() } } finally { this.depth-- }
     }
     return this.parsePostfix(this.parsePrimary())
@@ -256,7 +263,11 @@ const cache = new Map<string, Node>()
 export function parseExpression(src: string): Node {
   const cached = cache.get(src)
   if (cached) return cached
-  const node = new Parser(tokenize(src)).parse()
+  let node: Node
+  try { node = new Parser(tokenize(src)).parse() } catch (error) {
+    if (!(error instanceof FormulaSyntaxError)) throw error
+    node = { k: 'fail', message: error.message }
+  }
   if (cache.size >= 2048) cache.delete(cache.keys().next().value!)
   cache.set(src, node)
   return node

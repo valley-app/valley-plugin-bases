@@ -1419,7 +1419,11 @@ export function parseExpression(source: string): Node | null {
   let node = parsed.get(source)
   if (node !== undefined) return node
   if (parsed.size >= 4096) { parsed.clear(); parseFailures.clear() }
-  try { node = parse(source) } catch (error) { node = null; parseFailures.set(source, failure(error)) }
+  try { node = parse(source) } catch (error) {
+    const message = failure(error)
+    node = error instanceof RangeError ? { k: 'fail', message } : null
+    parseFailures.set(source, message)
+  }
   parsed.set(source, node)
   return node
 }

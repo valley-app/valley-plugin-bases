@@ -134,6 +134,10 @@ describe('dates at the edges of the calendar', () => {
     expect(serializeValue(new DateValue(new Date(Number.NaN), false))).toEqual({ __baseValue: 'error', message: 'Invalid date' })
     expect(new DateValue(new Date(Number.NaN)).toString()).toBe('Invalid date')
   })
+})
+
+describe('formula texts, operators and references at their limits', () => {
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
 
   it('repeats text to its full length and refuses absurd counts with a clear error', () => {
     const started = performance.now()
@@ -172,5 +176,29 @@ describe('dates at the edges of the calendar', () => {
   it('keeps the sign of negative infinity', () => {
     const { overflow, divided, positive, nan } = cells({ overflow: '-1e308 * 10', divided: '-1 / 0', positive: '1e308 * 10', nan: '0 / 0' })
     expect([numberText(overflow), numberText(divided), numberText(positive), numberText(nan)]).toEqual(['-∞', '-∞', '∞', 'NaN'])
+  })
+
+  it('shows specific syntax failures as errors and keeps other syntax errors empty', () => {
+    const formulas = {
+      flag: '/a/z.matches("a")', group: '/(/.matches("a")', klass: '/[/.matches("a")', unclosed: 'text.matches(/abc)', power: '2 ** 10', hex: '0x10 + 1',
+      strict: 'n === 2', deep: `${'('.repeat(5000)}1${')'.repeat(5000)}`, escape: '"\\u12" + text', syntax: '1 +', trailing: 'n n',
+    }
+    const result = cells(formulas)
+    expect(message(result.flag)).toMatch(/Invalid flags/)
+    expect(message(result.group)).toMatch(/Invalid regular expression/)
+    expect(message(result.klass)).toBe('Unclosed regular expression')
+    expect(message(result.unclosed)).toBe('Unclosed regular expression')
+    expect(message(result.power)).toBe('Unsupported operator **: use pow(), as in 2.pow(10)')
+    expect(message(result.hex)).toBe('Invalid number "0x10"')
+    expect(message(result.strict)).toBe('Unsupported operator ===: use ==')
+    expect(message(result.deep)).toBe('Expression is nested too deeply')
+    expect(message(result.escape)).toMatch(/^Invalid Unicode escape in a text/)
+    expect(result.syntax).toBeNull()
+    expect(result.trailing).toBeNull()
+    for (const key of ['flag', 'group', 'power', 'hex', 'strict', 'deep', 'escape'] as const) expect(formulaProblem(formulas[key])).toBe(message(result[key]))
+    expect(formulaProblem('1 +')).not.toBeNull()
+    const view = evaluateBase('filters: 2 ** 10\nviews:\n  - type: table\n    name: Filtered\n', 'Limits/Filtered.base', ENTRIES).views[0]
+    expect(view.rows).toHaveLength(0)
+    expect(view.filterError).toEqual({ expression: '2 ** 10', message: 'Unsupported operator **: use pow(), as in 2.pow(10)' })
   })
 })
