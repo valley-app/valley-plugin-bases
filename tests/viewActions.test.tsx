@@ -33,6 +33,7 @@ vi.mock('maplibre-gl', () => ({
     hasImage() { return true }
     getSource() { return { setData() {} } }
     fitBounds() {}
+    resize() {}
     remove() {}
   },
   LngLatBounds: class { extend() {} getCenter() { return [8, 47] } },

@@ -33,6 +33,10 @@ Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a n
 
 Without a `columnSize` entry a table column is as wide as its longest value or its header (icon, name and, on a sorted column, the sort arrow), up to 300 pixels; a header that fits in 300 pixels is never cut off at the automatic width. A view with any other `type` shows a notice naming the type instead of a layout; its filters still apply and the toolbar still shows its result count.
 
+### Map
+
+Without `center` and `defaultZoom` the map frames every marker of the view. It frames them again when the rows change (the realm index finishes loading, a filter changes) until you move the map yourself, and a map laid out without room (a collapsed embed, a hidden tab) frames its markers once it gets room. A changed `center` or `defaultZoom` always applies.
+
 ### Kanban
 
 Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
