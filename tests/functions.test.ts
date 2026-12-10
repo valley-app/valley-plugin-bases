@@ -4,6 +4,7 @@ import {
   evaluateValue, fromJS, type BaseRealm, type Scope, type Value,
 } from '../src/engine/values'
 import { summarizeValues } from '../src/engine/document'
+import { graphemeCount, truncate, words } from '../src/engine/library'
 import { SUMMARY_NAMES, summaryNamesFor } from '../src/summaries'
 import en from '../locales/en.json'
 
@@ -331,5 +332,77 @@ describe('list functions', () => {
     expect(error('range(0, 5, 0)')).toBe('Invalid argument in "range": expected a step other than 0, given 0.')
     expect(error('range(0, 1 / 0)')).toBe('Invalid argument in "range": expected a finite number, given ∞.')
     expect(value('range(nothing, 3)')).toBeNull()
+  })
+})
+
+describe('string functions', () => {
+  it('pads to a length in characters, never splitting a character', () => {
+    expect(value('"7".padStart(3, "0")')).toBe('007')
+    expect(value('"7".padEnd(3)')).toBe('7  ')
+    expect(value('"ab".padStart(7, "xy")')).toBe('xyxyxab')
+    expect(value('"long".padStart(2, "0")')).toBe('long')
+    expect(value('"a".padStart(4, "")')).toBe('a')
+    expect(value('"a".padStart(3, "😀")')).toBe('😀😀a')
+    expect(value('"👍🏽".padEnd(3, "-")')).toBe('👍🏽--')
+    expect(value('"x".padStart(nothing)')).toBeNull()
+    expect(value('nothing.padStart(3)')).toBeNull()
+    expect((value('"".padEnd(10000, "ab")') as string).length).toBe(10_000)
+    expect(error('"a".padStart(10001)')).toBe('Invalid argument in "padStart": expected a whole number from 0 to 10000, given 10001.')
+    expect(error('"a".padEnd(-1)')).toBe('Invalid argument in "padEnd": expected a whole number from 0 to 10000, given -1.')
+    expect(error('"a".padEnd(2.5)')).toBe('Invalid argument in "padEnd": expected a whole number from 0 to 10000, given 2.5.')
+    expect(error('"a".padEnd(3, 0)')).toBe('Type error in "padEnd", parameter "fill". Expected String, given Number.')
+  })
+
+  it('keeps title() and adds titleCase() for hyphens and repeated spaces', () => {
+    expect(value('"jean-luc  PICARD".title()')).toBe('Jean-luc  Picard')
+    expect(value('"jean-luc  PICARD".titleCase()')).toBe('Jean-Luc  Picard')
+    expect(value('"élan vital–über".titleCase()')).toBe('Élan Vital–Über')
+    expect(value('"  leading\\ttab".titleCase()')).toBe('  Leading\tTab')
+    expect(value('"".titleCase()')).toBe('')
+  })
+
+  it('slugifies with diacritics removed and other scripts kept', () => {
+    expect(value('"Grüße Welt".slugify()')).toBe('grusse-welt')
+    expect(value('"STRASSE ẞ".slugify()')).toBe('strasse-ss')
+    expect(value('"  Crème brûlée — 2 Personen!  ".slugify()')).toBe('creme-brulee-2-personen')
+    expect(value('"Ærøskøbing Łódź".slugify()')).toBe('aeroskobing-lodz')
+    expect(value('"東京 タワー".slugify()')).toBe('東京-タワー')
+    expect(value('"ガイド".slugify()')).toBe('ガイド')
+    expect(value('"Привет мир".slugify()')).toBe('привет-мир')
+    expect(value('"नमस्ते दुनिया".slugify()')).toBe('नमस्ते-दुनिया')
+    expect(value('"ﬁle①".slugify()')).toBe('file1')
+    expect(value('"!!!".slugify()')).toBe('')
+  })
+
+  it('splits words with Unicode segmentation', () => {
+    expect(value('"Hello, world! It\'s 2026.".words()')).toEqual(['Hello', 'world', 'It\'s', '2026'])
+    expect(value('"Grüße — Welt".words()')).toEqual(['Grüße', 'Welt'])
+    expect(value('"   ".words()')).toEqual([])
+    expect(value('"".words()')).toEqual([])
+  })
+
+  it('truncates by characters with a default ellipsis', () => {
+    expect(value('"Hello world".truncate(5)')).toBe('Hell…')
+    expect(value('"Hello world".truncate(8, "...")')).toBe('Hello...')
+    expect(value('"Hello".truncate(5)')).toBe('Hello')
+    expect(value('"Hello".truncate(10)')).toBe('Hello')
+    expect(value('"Hello".truncate(2, "...")')).toBe('He')
+    expect(value('"Hello".truncate(0)')).toBe('')
+    expect(value('"Hello".truncate(3, "")')).toBe('Hel')
+    expect(value('"😀😀😀😀".truncate(3)')).toBe('😀😀…')
+    expect(value('"👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧".truncate(2)')).toBe('👨‍👩‍👧…')
+    expect(value('"ééé".truncate(2)')).toBe('é…')
+    expect(error('"Hello".truncate(-2)')).toBe('Invalid argument in "truncate": expected a whole number from 0 to 10000, given -2.')
+    expect(value('"Hello".truncate(nothing)')).toBeNull()
+  })
+})
+
+describe('text segmentation without Intl.Segmenter', () => {
+  it('falls back to code points and a Unicode word pattern', () => {
+    expect(words('Hello, world! It’s 2026.', null)).toEqual(['Hello', 'world', 'It’s', '2026'])
+    expect(words('Grüße — Welt', null)).toEqual(['Grüße', 'Welt'])
+    expect(graphemeCount('a😀b', null)).toBe(3)
+    expect(truncate('😀😀😀😀', 3, '…', null)).toBe('😀😀…')
+    expect(truncate('a😀', 1, '', null)).toBe('a')
   })
 })

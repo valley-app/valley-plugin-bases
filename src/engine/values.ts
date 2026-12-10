@@ -5,7 +5,9 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
-import { BaseEvalError, MAX_ITEMS, clean, gcd, invalidArgument, lcm, numberRange, quantile, roundSignificant, roundTo, showArgument, variance } from './library'
+import {
+  BaseEvalError, MAX_ITEMS, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+} from './library'
 
 export { BaseEvalError }
 
@@ -667,6 +669,21 @@ define(S, 'containsAll', [p('self', S), many('values', S)], (_c, s, ...values) =
   return bool(values.every((value) => text.includes((value as StringValue).data.toLowerCase())))
 })
 define(S, 'slice', [p('self', S), p('start', N), opt('end', N)], (_c, s, start, end) => str((s as StringValue).data.slice((start as NumberValue).data, end ? (end as NumberValue).data : undefined)))
+const textLength = (name: string, value: Value | null): number => {
+  const length = (value as NumberValue).data
+  if (!Number.isInteger(length) || length < 0 || length > MAX_TEXT) throw invalidArgument(name, `a whole number from 0 to ${MAX_TEXT}`, length)
+  return length
+}
+define(S, 'padStart', [p('self', S), p('length', N), opt('fill', S)], (_c, s, length, fill) => str(padText((s as StringValue).data, textLength('padStart', length), fill ? (fill as StringValue).data : ' ', false)))
+define(S, 'padEnd', [p('self', S), p('length', N), opt('fill', S)], (_c, s, length, fill) => str(padText((s as StringValue).data, textLength('padEnd', length), fill ? (fill as StringValue).data : ' ', true)))
+define(S, 'truncate', [p('self', S), p('length', N), opt('suffix', S)], (_c, s, length, suffix) => {
+  const value = s as StringValue
+  const text = truncate(value.data, textLength('truncate', length), suffix ? (suffix as StringValue).data : '…')
+  return text === value.data ? value : str(text)
+})
+define(S, 'titleCase', [p('self', S)], (_c, s) => str(titleCase((s as StringValue).data)))
+define(S, 'slugify', [p('self', S)], (_c, s) => str(slugify((s as StringValue).data)))
+define(S, 'words', [p('self', S)], (_c, s) => new ListValue(words((s as StringValue).data)))
 define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => str((s as StringValue).data.repeat(Math.max(0, Math.min(10_000, (count as NumberValue).data)))))
 
 const integerArgument = (name: string, value: number, expected = 'an integer'): number => {
