@@ -181,3 +181,36 @@ describe.each(PLACES)('Timestamps in text columns (%s)', (place) => {
     expect(screen.getByText('mail@example.com').getAttribute('role')).toBe('link')
   })
 })
+
+describe('Column types with mixed values', () => {
+  const entries = (values: unknown[]) => values.map((value, index) => ({ relPath: `N${index}.md`, title: `N${index}`, kind: 'note' as const, mtimeMs: 1, frontmatter: { value } }))
+  const column = (values: unknown[]) => evaluateBase('views:\n  - type: table\n    name: T\n    order: [file.name, value]\n', 'T.base', entries(values)).views[0].columns[1]
+
+  it('types a column that mixes numbers and text as text', () => {
+    expect(column([12, '12', 'twelve'])).toMatchObject({ widget: 'text', icon: 'text' })
+    expect(column([42, 'forty-two', [4, 2], 4.2])).toMatchObject({ widget: 'text', icon: 'text' })
+  })
+
+  it('keeps number for numbers only and the first type for other mixes', () => {
+    expect(column([12, 3.75, null, ''])).toMatchObject({ widget: 'number', icon: 'binary' })
+    expect(column(['2026-04-01', 'April 2026', 20260401])).toMatchObject({ widget: 'date' })
+    expect(column([true, 'yes', 1])).toMatchObject({ widget: 'checkbox' })
+  })
+})
+
+describe.each(PLACES)('Mixed column header (%s)', (place) => {
+  it('shows the text type icon, renders an empty cell as text and keeps each value in its own form', async () => {
+    const notes = { 'A.md': { measure: 12 }, 'B.md': { measure: 'twelve' }, 'C.md': { other: 1 } }
+    const { container } = mount(place, 'views:\n  - type: table\n    name: T\n    order: [file.name, measure]\n', notes)
+    const header = await waitFor(() => {
+      const node = [...container.querySelectorAll('.base-th')].find((th) => th.textContent?.includes('measure'))
+      if (!node) throw new Error('no header')
+      return node
+    })
+    expect(header.querySelector('.base-table-header-icon')!.getAttribute('data-property-type')).toBe('text')
+    const typeIn = (path: string) => container.querySelector(`.base-row[data-row-path="${path}"] .base-table-cell[data-property-type]`)!.getAttribute('data-property-type')
+    expect(typeIn('C.md')).toBe('text')
+    expect(typeIn('B.md')).toBe('text')
+    expect(typeIn('A.md')).toBe('number')
+  })
+})

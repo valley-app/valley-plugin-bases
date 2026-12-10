@@ -448,12 +448,15 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   for (const [key, widget] of Object.entries(propertyTypes)) assigned.set(key.toLowerCase(), widget === 'list' ? 'multitext' : widget)
   for (const [key, widget] of Object.entries(RESERVED_WIDGETS)) assigned.set(key, widget)
   const firstSeen = new Map<string, string>()
+  const withText = new Set<string>()
   for (const source of sources) {
     for (const [key, value] of Object.entries(source.frontmatter)) {
       const lower = key.toLowerCase()
+      if (typeof value === 'string' && value !== '') withText.add(lower)
       if (value !== null && value !== undefined && !firstSeen.get(lower)) firstSeen.set(lower, valueWidget(value))
     }
   }
+  for (const [key, widget] of firstSeen) if (widget === 'number' && withText.has(key)) firstSeen.set(key, 'text')
   const widgetOf = (key: string): string => assigned.get(key.toLowerCase()) ?? firstSeen.get(key.toLowerCase()) ?? 'text'
   const noteKeys = [...new Set(sources.flatMap((source) => Object.keys(source.frontmatter)))]
   const allProperties = new Set<string>([

@@ -420,7 +420,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
             >
               <div className="base-table-header">
                 <span className="base-table-header-label">
-                  <span className="base-table-header-icon"><Icon name={column.icon} size={14} /></span>
+                  <span className="base-table-header-icon" data-property-type={column.widget}><Icon name={column.icon} size={14} /></span>
                   <span className="base-table-header-name">{column.label}</span>
                 </span>
               </div>
