@@ -64,8 +64,8 @@ export function KanbanView({ controller, view, rows, actions }: { controller: Ba
     labels.splice(to, 0, labels.splice(from, 1)[0])
     controller.patch({ groupOrder: labels.filter((label) => label !== '') })
   }
-  const newCard = (group: BaseGroup): void => {
-    void controller.newNote(false, undefined, undefined, writable ? { [displayPropertyId(groupBy.property)]: groupValue(group, view) } : undefined)
+  const newCard = (group: BaseGroup, anchor: HTMLElement): void => {
+    void controller.newNote(false, undefined, undefined, writable ? { [displayPropertyId(groupBy.property)]: groupValue(group, view) } : undefined, { anchor, align: 'start', gap: 4 })
   }
   const accepts = (index: number): boolean => {
     const current = drag.current
@@ -138,7 +138,7 @@ export function KanbanView({ controller, view, rows, actions }: { controller: Ba
                   />
                 ))}
               </div>
-              <button type="button" className="base-kanban-new" disabled={controller.readonly} onClick={() => newCard(group)}>
+              <button type="button" className="base-kanban-new" disabled={controller.readonly} onClick={(event) => newCard(group, event.currentTarget)}>
                 <Icon name="plus" size={14} />
                 <span>{text('new')}</span>
               </button>

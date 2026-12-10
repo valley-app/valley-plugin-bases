@@ -5,7 +5,8 @@ import { parseBaseConfiguration, serializeBaseViews, viewSourceIndex, type BaseE
 import { evaluateBase, cellText, displayPropertyId } from './engine/document'
 import type { BaseEvaluatedView, BaseRow } from './engine/types'
 import { createPropertyMutations } from './propertyMutations'
-import type { MountedPluginView } from '@valley/plugin-sdk'
+import type { MountedPluginView, UiMenuTarget } from '@valley/plugin-sdk'
+import { openNotePopover, type CreatedNote } from './NotePopover'
 import { uiText } from './localization'
 
 export interface BaseEditorProps {
@@ -99,14 +100,15 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const config: BaseEditableView = raw.views[index] ?? {}
   const readonly = !store || store.isFrozen() || !snapshot?.file
   const context = React.useMemo(() => ({}), [session, relPath, source])
+  const notePopovers = React.useMemo(() => new Set<() => void>(), [])
   const mutations = React.useRef<{ context: object; owner: ReturnType<typeof createPropertyMutations> } | null>(null)
   React.useEffect(() => {
     const owner = createPropertyMutations(session, (path, frontmatter) => {
       setEntries((entries) => entries.map((entry) => (entry.relPath === path ? { ...entry, frontmatter } : entry)))
     })
     mutations.current = { context, owner }
-    return () => { mutations.current = null; void owner.dispose() }
-  }, [session, context])
+    return () => { mutations.current = null; for (const dismiss of [...notePopovers]) dismiss(); void owner.dispose() }
+  }, [session, context, notePopovers])
   React.useEffect(() => {
     let live = true
     const update = (): void => {
@@ -191,11 +193,12 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const openFile = async (path: string, event?: { metaKey: boolean; ctrlKey: boolean }): Promise<void> => {
     if (session.isActive() && mutations.current?.context === context) await api.workspace.openFile(path, undefined, { newTab: event ? api.ui.hasModKey(event) : false })
   }
-  const newNote = async (strict = false, beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values?: Record<string, unknown>): Promise<void> => {
+  const newNote = async (strict = false, beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values?: Record<string, unknown>, target?: UiMenuTarget): Promise<void> => {
     const owner = mutations.current?.context === context ? mutations.current.owner : null
     if (!owner || !view) { if (strict) throw Object.assign(new Error('The exact Base note owner is unavailable.'), { outcome: 'not-applied' }); return }
     const noteColumns = view.columns.filter((column) => column.kind === 'note').map((column) => displayPropertyId(column.key))
-    try { await owner.newNote([raw.filters, config.filters], relPath, noteColumns, beforeEffect, expectedPath, values) }
+    const show = target ? (note: CreatedNote) => mutations.current?.owner === owner && openNotePopover(session, target, note, (dismiss) => { notePopovers.add(dismiss); return () => { notePopovers.delete(dismiss) } }) : undefined
+    try { await owner.newNote([raw.filters, config.filters], relPath, noteColumns, beforeEffect, expectedPath, values, show) }
     catch (reason) { if (mutations.current?.owner === owner && session.isActive()) setError(String(reason)); if (strict) throw reason }
   }
   const editProperty = (path: string, key: string, value: unknown, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => editProperties(path, { [key]: value }, guard)

@@ -2,6 +2,7 @@ import { isMap, parse, parseDocument, stringify } from 'yaml'
 import type { BaseSession } from './runtime'
 import { newNoteDefaults } from './files'
 import { uiText } from './localization'
+import type { CreatedNote } from './NotePopover'
 
 export function createPropertyMutations(session: BaseSession, publish: (path: string, frontmatter: Record<string, unknown>) => void) {
   const api = session.api
@@ -26,7 +27,7 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
   }
   const owner = {
     dispose,
-    newNote(filters: unknown[], relPath: string, columns: string[] = [], beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values: Record<string, unknown> = {}): Promise<void> {
+    newNote(filters: unknown[], relPath: string, columns: string[] = [], beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values: Record<string, unknown> = {}, show?: (note: CreatedNote) => boolean): Promise<void> {
       const accepted = structuredClone(filters)
       const assigned = structuredClone(values)
       return accept(async () => {
@@ -45,6 +46,7 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
           assertActive()
           const created = await api.realm.writeFileGuarded(path, output, null)
           if (created.ok) {
+            if (show?.({ path, content: output, baseline: created.baseline })) return
             try {
               assertActive()
               await api.workspace.openFile(path, undefined, { newTab: false })

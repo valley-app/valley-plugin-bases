@@ -1,4 +1,5 @@
 import { React, api, text } from '../runtime'
+import type { UiMenuTarget } from '@valley/plugin-sdk'
 import { Icon } from '../icons'
 import { Picker, openMenuAt } from '../menuKit'
 import { formatTime, type CellActions } from '../cells'
@@ -118,7 +119,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     const previous = event.row.raw[endKey]
     void controller.editProperties(event.row.id, { [endName]: formatMoment(bounded, typeof previous === 'string' ? previous : event.row.raw[startKey], true) }).catch(() => {})
   }
-  const create = (day: Date, minutes?: number): void => {
+  const create = (target: UiMenuTarget, day: Date, minutes?: number): void => {
     if (controller.readonly) return
     const values: Record<string, unknown> = {}
     if (editableStart) {
@@ -129,7 +130,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
         if (editableEnd && endName) values[endName] = formatMoment(addMinutes(start, DEFAULT_TIMED_MINUTES), undefined, true)
       }
     }
-    void controller.newNote(false, undefined, undefined, values)
+    void controller.newNote(false, undefined, undefined, values, target)
   }
   const open = (event: CalendarEvent, mouse: React.MouseEvent): void => {
     mouse.preventDefault()
@@ -227,7 +228,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
                 style={{ gridColumn: `${column + 1}`, gridRow: '1 / -1' }}
                 data-day={dayKey(day)}
                 aria-label={new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(day)}
-                onClick={(mouse) => { if (mouse.target === mouse.currentTarget || (mouse.target as HTMLElement).classList.contains('base-calendar-day-number')) create(day) }}
+                onClick={(mouse) => { if (mouse.target === mouse.currentTarget || (mouse.target as HTMLElement).classList.contains('base-calendar-day-number')) create({ anchor: mouse.currentTarget, align: 'start', gap: 4 }, day) }}
                 {...dropTarget(id)}
                 onDrop={(dom) => {
                   const current = drag.current
@@ -277,7 +278,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
               const id = `allday:${dayKey(day)}`
               return (
                 <div key={id} className={`base-calendar-day${target === id ? ' is-drop-target' : ''}`} style={{ gridColumn: `${column + 1}`, gridRow: '1 / -1' }} data-day={dayKey(day)}
-                  onClick={(mouse) => { if (mouse.target === mouse.currentTarget) create(day) }}
+                  onClick={(mouse) => { if (mouse.target === mouse.currentTarget) create({ anchor: mouse.currentTarget, align: 'start', gap: 4 }, day) }}
                   {...dropTarget(id)}
                   onDrop={(dom) => {
                     const current = drag.current
@@ -302,7 +303,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
               <div key={id} className={`base-calendar-column${target === id ? ' is-drop-target' : ''}`} data-day={dayKey(day)}
                 onClick={(mouse) => {
                   const minutes = minutesAt(mouse, mouse.currentTarget)
-                  if (mouse.target === mouse.currentTarget) create(day, Number.isFinite(minutes) ? minutes : undefined)
+                  if (mouse.target === mouse.currentTarget) create({ x: mouse.clientX, y: mouse.clientY }, day, Number.isFinite(minutes) ? minutes : undefined)
                 }}
                 {...dropTarget(id)}
                 onDrop={(dom) => {

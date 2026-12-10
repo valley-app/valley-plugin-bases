@@ -297,6 +297,17 @@ const css = `
 .base-popover { --base-border:var(--border-light, var(--border-medium)); box-sizing:border-box; padding:0;
   color:var(--menu-text, var(--text-color)); font-size:var(--small-font-size, 0.8125rem); }
 .base-menu { display:flex; flex-direction:column; gap:2px; }
+.base-note-popover { display:flex; flex-direction:column; gap:6px; max-height:min(70vh, 640px); min-height:0; }
+.base-note-header { display:flex; align-items:center; gap:6px; padding-bottom:6px; border-bottom:1px solid var(--base-border); }
+.base-note-title { flex:1 1 auto; min-width:0; height:30px; box-sizing:border-box; padding:0 6px; border:1px solid transparent; border-radius:var(--control-radius, var(--radius-sm));
+  background:transparent; color:var(--text-color); font:inherit; font-size:var(--normal-font-size, 0.9375rem); font-weight:var(--font-semi-bold, 600); outline:none; }
+.base-note-title:hover { border-color:var(--control-border, var(--border-medium)); }
+.base-note-title:focus { border-color:var(--control-focus-border, var(--accent-color)); background:var(--control-bg, var(--container-color-alt)); }
+.base-note-title[aria-invalid] { border-color:var(--control-invalid-border, var(--danger)); }
+.base-note-open { flex:0 0 auto; color:var(--text-secondary); }
+.base-note-message { margin:0; padding:0 6px; color:var(--warning-color, var(--color-orange)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
+.base-note-message.is-conflict { color:var(--negative-color, var(--danger)); }
+.base-note-editor { flex:1 1 auto; min-height:180px; overflow:auto; }
 .base-menu-search.search-field { flex:0 0 auto; margin:0 0 4px; }
 .base-menu-empty { padding:12px 8px; color:var(--text-secondary); text-align:center; }
 .base-menu-section { display:flex; flex-direction:column; gap:1px; }

@@ -126,7 +126,7 @@ export default function BaseEditor(props: BaseEditorProps) {
             <ToolbarButton icon="list-filter" label={text('filter')} active={filterActive} danger={Boolean(filterError)} title={filterError} onClick={(event) => openMenu(event, () => <FilterMenu controller={controller} />, 'end', 'is-wide')} />
             <ToolbarButton icon="list" label={text('properties')} onClick={(event) => openMenu(event, () => <PropertiesMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="search" label={text('search')} active={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(!searchOpen) }} />
-            <ToolbarButton icon="plus" label={text('new')} disabled={readonly} onClick={() => void controller.newNote()} />
+            <ToolbarButton icon="plus" label={text('new')} disabled={readonly} onClick={(event) => void controller.newNote(false, undefined, undefined, undefined, { anchor: event.currentTarget, align: 'end', gap: 4 })} />
           </div>
         </div>
       )}

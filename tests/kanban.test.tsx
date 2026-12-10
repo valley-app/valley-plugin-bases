@@ -146,12 +146,15 @@ describe.each(PLACES)('Kanban view (%s)', (place) => {
     expect((await savedBase()).views[0].groupBy).toEqual({ property: 'status', direction: 'ASC' })
   })
 
-  it('creates a new note in a column with that column value', async () => {
+  it('creates a new note in a column with that column value and shows it in a popover at the column button', async () => {
     const { container, mock } = mount(place)
+    const popover = vi.spyOn(mock.api.ui, 'openPopover')
     await waitFor(() => expect(column(container, 'Review')).toBeTruthy())
-    fireEvent.click(within(column(container, 'Review')).getByRole('button', { name: 'New' }))
+    const button = within(column(container, 'Review')).getByRole('button', { name: 'New' })
+    fireEvent.click(button)
     await waitFor(async () => expect(await mock.api.realm.readFile('Untitled.md')).toContain('status: Review'))
-    expect(mock.api.workspace.openFile).toHaveBeenCalledWith('Untitled.md', undefined, { newTab: false })
+    await waitFor(() => expect(popover).toHaveBeenCalledWith(expect.any(Function), { anchor: button, align: 'start', gap: 4 }, expect.objectContaining({ width: 520, ariaLabel: 'New note' })))
+    expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
   })
 })
 
