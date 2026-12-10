@@ -351,3 +351,41 @@ describe('new note popover after a save conflict', () => {
     expect(await mock.api.realm.stat('Bracken.md')).toBeNull()
   })
 })
+
+describe.each(PLACES)('new note popover filter notice (%s)', (place) => {
+  const notice = "This note doesn't match the filters of this view, so it won't appear here."
+  async function openWith(source: string) {
+    const harness = mount(place, source)
+    const button = await screen.findByRole('button', { name: 'New' })
+    await waitFor(() => expect(button).not.toBeDisabled())
+    fireEvent.click(button)
+    await waitFor(() => expect(harness.editors).toHaveLength(1))
+    return { ...harness, editor: harness.editors[0] }
+  }
+
+  it('says nothing when the new note matches the view', async () => {
+    await openWith('filters: status == "Todo"\nviews:\n  - type: table\n    name: Grove\n    order: [file.name, status]\n')
+    expect(screen.queryByText(notice)).toBeNull()
+  })
+
+  it('warns when the base filters leave the new note out', async () => {
+    await openWith('filters: file.name.startsWith("Fern")\nviews:\n  - type: table\n    name: Grove\n    order: [file.name]\n')
+    expect(screen.getByRole('status')).toHaveTextContent(notice)
+  })
+
+  it('warns when the view filters leave the new note out', async () => {
+    await openWith('views:\n  - type: table\n    name: Grove\n    filters: points > 3\n    order: [file.name, points]\n')
+    expect(screen.getByText(notice)).toBeInTheDocument()
+  })
+
+  it('updates the notice live when a rename changes whether the note matches', async () => {
+    await openWith('views:\n  - type: table\n    name: Grove\n    filters: file.name.startsWith("Fern")\n    order: [file.name]\n')
+    expect(screen.getByText(notice)).toBeInTheDocument()
+    fireEvent.change(title(), { target: { value: 'Fern walk' } })
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
+    fireEvent.change(title(), { target: { value: 'Moss' } })
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByText(notice)).toBeInTheDocument())
+  })
+})

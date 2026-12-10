@@ -6,7 +6,9 @@ import { evaluateBase, cellText, displayPropertyId } from './engine/document'
 import type { BaseEvaluatedView, BaseRow } from './engine/types'
 import { createPropertyMutations } from './propertyMutations'
 import type { MountedPluginView, UiMenuTarget } from '@valley/plugin-sdk'
-import { openNotePopover, type CreatedNote } from './NotePopover'
+import { openNotePopover, type CreatedNote, type NoteFilterCheck } from './NotePopover'
+import type { IndexEntry } from '@valley/plugin-sdk/types'
+import { parse, stringify } from 'yaml'
 import { uiText } from './localization'
 
 export interface BaseEditorProps {
@@ -190,6 +192,22 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   }
 
   const rows = React.useMemo(() => searchRows(view, search), [view, search])
+  /** Whether a note with this content would be a row of the active view, judged by the base's and the view's filters. */
+  const noteMatches = (path: string, note: string): boolean => {
+    const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {})
+    let frontmatter: Record<string, unknown> = {}
+    try { frontmatter = record(parse(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(note)?.[1] ?? '')) } catch { frontmatter = {} }
+    let root: Record<string, unknown> = {}
+    try { root = record(parse(content)) } catch { return true }
+    const now = Date.now()
+    const known = entries.find((entry) => entry.relPath === path)
+    const entry: IndexEntry = { ...(known ?? { relPath: path, title: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, ''), kind: 'note', mtimeMs: now, ctimeMs: now, size: note.length }), frontmatter }
+    const probe = stringify({ filters: root.filters ?? null, formulas: root.formulas ?? {}, views: [{ type: 'table', name: 'probe', filters: config.filters ?? null }] })
+    const result = evaluateBase(probe, relPath, [...entries.filter((other) => other.relPath !== path), entry], thisPath, { propertyTypes: types, view: 0 })
+    return !result.views[0] || result.views[0].rows.some((row) => row.id === path)
+  }
+  const latestMatches = React.useRef(noteMatches)
+  latestMatches.current = noteMatches
   const openFile = async (path: string, event?: { metaKey: boolean; ctrlKey: boolean }): Promise<void> => {
     if (session.isActive() && mutations.current?.context === context) await api.workspace.openFile(path, undefined, { newTab: event ? api.ui.hasModKey(event) : false })
   }
@@ -197,7 +215,11 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     const owner = mutations.current?.context === context ? mutations.current.owner : null
     if (!owner || !view) { if (strict) throw Object.assign(new Error('The exact Base note owner is unavailable.'), { outcome: 'not-applied' }); return }
     const noteColumns = view.columns.filter((column) => column.kind === 'note').map((column) => displayPropertyId(column.key))
-    const show = target ? (note: CreatedNote) => mutations.current?.owner === owner && openNotePopover(session, target, note, (dismiss) => { notePopovers.add(dismiss); return () => { notePopovers.delete(dismiss) } }) : undefined
+    const filter: NoteFilterCheck = {
+      matches: (path, note) => latestMatches.current(path, note),
+      subscribe: (listener) => { live.listeners.add(listener); return () => { live.listeners.delete(listener) } },
+    }
+    const show = target ? (note: CreatedNote) => mutations.current?.owner === owner && openNotePopover(session, target, note, (dismiss) => { notePopovers.add(dismiss); return () => { notePopovers.delete(dismiss) } }, filter) : undefined
     try { await owner.newNote([raw.filters, config.filters], relPath, noteColumns, beforeEffect, expectedPath, values, show) }
     catch (reason) { if (mutations.current?.owner === owner && session.isActive()) setError(String(reason)); if (strict) throw reason }
   }
@@ -224,7 +246,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    rows, available: view?.available ?? [], openFile, newNote, editProperty, editProperties,
+    rows, available: view?.available ?? [], openFile, newNote, noteMatches, editProperty, editProperties,
   }
   React.useLayoutEffect(() => {
     live.controller = controller

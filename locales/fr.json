@@ -113,6 +113,7 @@
   "bases.noteConflict": "Cette note a été modifiée ailleurs. Vos modifications ici ne sont pas encore enregistrées : écrasez le fichier avec elles ou abandonnez-les.",
   "bases.noteOverwrite": "Écraser",
   "bases.noteDiscard": "Abandonner mes modifications",
+  "bases.noteFilteredOut": "Cette note ne correspond pas aux filtres de cette vue ; elle n’apparaîtra donc pas ici.",
   "bases.noResults": "Aucun résultat",
   "bases.none": "Aucune",
   "bases.noneTrue": "Aucune des conditions suivantes n’est vraie",

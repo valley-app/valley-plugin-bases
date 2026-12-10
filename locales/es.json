@@ -113,6 +113,7 @@
   "bases.noteConflict": "Esta nota cambió en otro lugar. Tus cambios aquí aún no se han guardado: sobrescribe el archivo con ellos o descártalos.",
   "bases.noteOverwrite": "Sobrescribir",
   "bases.noteDiscard": "Descartar mis cambios",
+  "bases.noteFilteredOut": "Esta nota no cumple los filtros de esta vista, así que no aparecerá aquí.",
   "bases.noResults": "No hay resultados",
   "bases.none": "Ninguna",
   "bases.noneTrue": "No se cumple ninguna de las siguientes",

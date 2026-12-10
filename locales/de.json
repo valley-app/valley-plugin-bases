@@ -113,6 +113,7 @@
   "bases.noteConflict": "Diese Notiz wurde anderswo geändert. Deine Änderungen hier sind noch nicht gespeichert: Überschreibe die Datei damit oder verwirf sie.",
   "bases.noteOverwrite": "Überschreiben",
   "bases.noteDiscard": "Meine Änderungen verwerfen",
+  "bases.noteFilteredOut": "Diese Notiz entspricht nicht den Filtern dieser Ansicht und erscheint deshalb nicht hier.",
   "bases.noResults": "Keine Ergebnisse",
   "bases.none": "Keine",
   "bases.noneTrue": "Keines der folgenden trifft zu",

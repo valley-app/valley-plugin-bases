@@ -306,6 +306,7 @@ const css = `
 .base-note-title[aria-invalid] { border-color:var(--control-invalid-border, var(--danger)); }
 .base-note-open { flex:0 0 auto; color:var(--text-secondary); }
 .base-note-message { margin:0; padding:0 6px; color:var(--warning-color, var(--color-orange)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
+.base-note-notice { margin:0; padding:6px 8px; border-radius:var(--radius-sm); background:var(--container-color-alt, var(--hover-bg)); color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-note-message.is-conflict { color:var(--negative-color, var(--danger)); }
 .base-note-conflict { display:flex; flex-direction:column; gap:6px; }
 .base-note-actions { display:flex; flex-wrap:wrap; gap:6px; padding:0 6px; }

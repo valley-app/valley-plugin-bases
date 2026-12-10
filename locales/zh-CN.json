@@ -113,6 +113,7 @@
   "bases.noteConflict": "此笔记已在别处更改。你在此处的编辑尚未保存：用它们覆盖文件，或放弃它们。",
   "bases.noteOverwrite": "覆盖",
   "bases.noteDiscard": "放弃我的更改",
+  "bases.noteFilteredOut": "此笔记不符合此视图的筛选条件，因此不会显示在这里。",
   "bases.noResults": "没有结果",
   "bases.none": "无",
   "bases.noneTrue": "以下均不为真",

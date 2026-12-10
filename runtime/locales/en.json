@@ -113,6 +113,7 @@
   "bases.noteConflict": "This note changed elsewhere. Your edits here are not saved yet: overwrite the file with them or discard them.",
   "bases.noteOverwrite": "Overwrite",
   "bases.noteDiscard": "Discard my changes",
+  "bases.noteFilteredOut": "This note doesn't match the filters of this view, so it won't appear here.",
   "bases.noResults": "No results",
   "bases.none": "None",
   "bases.noneTrue": "None of the following are true",
