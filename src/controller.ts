@@ -16,6 +16,9 @@ export interface BaseEditorProps {
   source?: string
   editableSource?: boolean
   mountedView?: MountedPluginView
+  embedded?: boolean
+  /** Pipe-separated embed tokens from the note (`![[Plan.base|400]]` → `['400']`). */
+  embedOptions?: readonly string[]
 }
 
 function propertyTypes(): Record<string, string> {

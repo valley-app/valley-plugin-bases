@@ -194,6 +194,7 @@ const css = `
 /* Calendar */
 .base-calendar-view { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; }
 .base-calendar-view.is-embedded { height:560px; flex:0 0 auto; }
+.base-surface.has-embed-size .base-calendar-view.is-embedded { height:auto; flex:1 1 auto; min-height:0; }
 .base-calendar-toolbar { flex:0 0 auto; display:flex; align-items:center; gap:8px; height:40px; padding:0 8px; box-sizing:border-box; border-bottom:1px solid var(--base-border); }
 .base-calendar-nav { display:flex; align-items:center; gap:2px; }
 .base-calendar-today, .base-calendar-mode { height:26px; padding:0 10px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-secondary); font:inherit; cursor:pointer; white-space:nowrap; }

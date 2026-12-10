@@ -42,11 +42,23 @@ function ToolbarButton({ icon, label, onClick, active, showLabel = true, classNa
   )
 }
 
+/** An embed size token: `400` sets the height, `600x300` the width and height, in CSS pixels. */
+export function embedSize(options: readonly string[] | undefined): { width?: number; height?: number } | null {
+  for (const option of options ?? []) {
+    const match = /^\s*(\d+)(?:\s*x\s*(\d+))?\s*$/.exec(option)
+    if (!match) continue
+    const clamp = (value: number, min: number): number => Math.min(4000, Math.max(min, value))
+    return match[2] === undefined ? { height: clamp(Number(match[1]), 120) } : { width: clamp(Number(match[1]), 160), height: clamp(Number(match[2]), 120) }
+  }
+  return null
+}
+
 export default function BaseEditor(props: BaseEditorProps) {
   const controller = useBaseController(props)
   const { relPath, source } = props
   const { store, snapshot, doc, view, readonly, search, setSearch, searchOpen, setSearchOpen, error, rows } = controller
-  const embedded = source !== undefined || Boolean(props.thisPath && props.thisPath !== relPath)
+  const embedded = source !== undefined || Boolean(props.embedded) || Boolean(props.thisPath && props.thisPath !== relPath)
+  const size = embedded ? embedSize(props.embedOptions) : null
   const sourceView = useSourceView(relPath, props.tab?.id, embedded, controller)
   const CodeEditor = api.ui.CodeEditor
   const popover = usePopover(controller.guardInput, controller.setPopoverDraft)
@@ -95,7 +107,7 @@ export default function BaseEditor(props: BaseEditorProps) {
   const sortActive = Boolean(view && (view.sort.length || view.groupBy))
   const filterActive = Boolean(view && view.filters !== undefined && view.filters !== null)
   return (
-    <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}`} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
+    <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}${size ? ' has-embed-size' : ''}`} style={size ? { height: size.height, maxHeight: size.height, width: size.width, maxWidth: size.width ? '100%' : undefined } : undefined} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
       {!sourceView && view && (
         <div className="base-header">
           <div ref={toolbarRef} className={`base-toolbar${compact ? ' is-compact' : ''}`}>
