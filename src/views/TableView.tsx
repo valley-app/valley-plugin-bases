@@ -8,10 +8,13 @@ import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../eng
 import type { BaseController } from '../controller'
 import { actionValue, stringValue, useBaseViewActions } from '../viewActions'
 import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
+import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 300
 const ROW_HEIGHT = 30
+/** Space above a group heading (`.base-table-group` padding). */
+const GROUP_GAP = 10
 const HEIGHT_MULTIPLIER: Record<string, number> = { medium: 2, tall: 4, extra: 8 }
 /** Properties that cannot be grouped by (unique per file). */
 const UNGROUPABLE = new Set(['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename'])
@@ -33,6 +36,13 @@ function contentText(column: BaseColumn, row: BaseRow): string {
   }
   return cellText(row.cells[column.key])
 }
+
+function hasGroupSummary(summaries: Record<string, BaseSummary> | undefined): boolean {
+  return Boolean(summaries && Object.values(summaries).some((summary) => summary.value !== null || summary.name))
+}
+
+type TableItem = VirtualItem & { kind: 'heading' | 'summary' | 'row'; group: number; row?: BaseRow }
+type PendingFocus = { key: string; done?: boolean; then: (row: HTMLElement) => void }
 
 /** Extra horizontal room a cell needs beyond its text (chips, icons, checkbox). */
 function contentExtra(column: BaseColumn, row: BaseRow): number {
@@ -58,13 +68,49 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [font, setFont] = React.useState('13px sans-serif')
   const [headerFont, setHeaderFont] = React.useState('13px sans-serif')
-  const custom = (view.options.columnSize && typeof view.options.columnSize === 'object' ? view.options.columnSize : {}) as Record<string, number>
+  const custom = React.useMemo(() => (view.options.columnSize && typeof view.options.columnSize === 'object' ? view.options.columnSize : {}) as Record<string, number>, [view.options.columnSize])
   const [dragWidths, setDragWidths] = React.useState<Record<string, number> | null>(null)
   const [editing, setEditing] = React.useState<{ row: string; column: string } | null>(null)
   const closeEditor = React.useRef<(() => void) | null>(null)
   const [dragColumn, setDragColumn] = React.useState<string | null>(null)
   const multiplier = HEIGHT_MULTIPLIER[String(view.options.rowHeight ?? '')] ?? 1
   const rowHeight = ROW_HEIGHT * multiplier
+  const [focused, setFocused] = React.useState<string | null>(null)
+  const [pending, setPending] = React.useState<PendingFocus | null>(null)
+  const groups = view.groups
+  const model = React.useMemo(() => {
+    const items: TableItem[] = []
+    const groupRows: BaseRow[][] = []
+    const groupItems: number[][] = []
+    if (!groups) rows.forEach((row) => items.push({ key: row.id, size: rowHeight, kind: 'row', group: -1, row }))
+    else {
+      const byId = new Map(rows.map((row) => [row.id, row]))
+      groups.forEach((group, index) => {
+        const list = group.rowIds.map((id) => byId.get(id)).filter((row): row is BaseRow => Boolean(row))
+        groupRows.push(list)
+        items.push({ key: `heading:${index}`, size: ROW_HEIGHT + GROUP_GAP, kind: 'heading', group: index })
+        if (hasGroupSummary(group.summaries)) items.push({ key: `summary:${index}`, size: ROW_HEIGHT, kind: 'summary', group: index })
+        groupItems.push(list.map((row) => items.push({ key: `${index}:${row.id}`, size: rowHeight, kind: 'row', group: index, row }) - 1))
+      })
+    }
+    const keyIndex = new Map<string, number>()
+    const rowIndex = new Map<string, number>()
+    items.forEach((item, index) => { keyIndex.set(item.key, index); if (item.row && !rowIndex.has(item.row.id)) rowIndex.set(item.row.id, index) })
+    return { items, groupRows, groupItems, keyIndex, rowIndex }
+  }, [rows, groups, rowHeight])
+  const virtual = useVirtualRows(rootRef, model.items, rows.length > VIRTUAL_THRESHOLD, [
+    editing ? model.rowIndex.get(editing.row) : undefined,
+    focused === null ? undefined : model.keyIndex.get(focused),
+    pending ? model.keyIndex.get(pending.key) : undefined,
+  ])
+  const mountedRow = (index: number | undefined): HTMLElement | null => index === undefined ? null : rootRef.current?.querySelector<HTMLElement>(`[data-virtual-index="${index}"]`) ?? null
+  /** Mounts a row that is outside the rendered window and hands it over once it is in the DOM. */
+  const reveal = (index: number, then: (row: HTMLElement) => void): void => setPending({ key: model.items[index].key, then })
+  React.useLayoutEffect(() => {
+    if (!pending || pending.done) return
+    const row = mountedRow(model.keyIndex.get(pending.key))
+    if (row) { pending.done = true; pending.then(row) }
+  })
 
   const cellSchema = actionValue({ row: { type: 'string', minLength: 1, maxLength: 32768 }, column: { enum: view.columns.map(column => column.key) } })
   const cell = (value: { row: string; column: string }) => {
@@ -80,12 +126,17 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   useBaseViewActions(controller, {
     'cell-focus': { effect: 'write', schema: actionValue({ ...cellSchema.properties, edit: { type: 'boolean' } }), state: editing, run: value => {
       const target = value.edit ? editable(value) : cell(value)
+      const apply = (rowElement: HTMLElement | undefined | null): void => {
+        const element = [...(rowElement?.querySelectorAll<HTMLElement>('[data-property]') ?? [])].find(item => item.dataset.property === target.column.key)
+        if (!element) throw Object.assign(new Error('The exact Base cell is not mounted.'), { outcome: 'not-applied' })
+        // Close the open editor through its own finish path: Chromium does not dispatch blur while the window lacks OS focus.
+        if (editing && !(value.edit && editing.row === target.row.id && editing.column === target.column.key)) { closeEditor.current?.(); setEditing(null) }
+        element.focus(); if (value.edit) setEditing({ row: target.row.id, column: target.column.key })
+      }
       const rowElement = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-row-path]') ?? [])].find(item => item.dataset.rowPath === target.row.id)
-      const element = [...(rowElement?.querySelectorAll<HTMLElement>('[data-property]') ?? [])].find(item => item.dataset.property === target.column.key)
-      if (!element) throw Object.assign(new Error('The exact Base cell is not mounted.'), { outcome: 'not-applied' })
-      // Close the open editor through its own finish path: Chromium does not dispatch blur while the window lacks OS focus.
-      if (editing && !(value.edit && editing.row === target.row.id && editing.column === target.column.key)) { closeEditor.current?.(); setEditing(null) }
-      element.focus(); if (value.edit) setEditing({ row: target.row.id, column: target.column.key })
+      const index = model.rowIndex.get(target.row.id)
+      if (rowElement || index === undefined) return apply(rowElement)
+      return new Promise<void>((resolve, reject) => reveal(index, (row) => { try { apply(row); resolve() } catch (error) { reject(error) } }))
     } },
     'cell-inspect': { effect: 'read', schema: cellSchema, fileTargets: value => [{ kind: 'file', path: cell(value).row.id, fileOperation: 'read' }], run: async value => {
       const target = cell(value), file = await controller.api.realm.readTextDocument(target.row.id)
@@ -247,16 +298,20 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     if (event.key === 'ArrowRight') next = cell.nextElementSibling
     if (event.key === 'ArrowLeft') next = cell.previousElementSibling
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      let sibling = event.key === 'ArrowDown' ? rowEl?.nextElementSibling : rowEl?.previousElementSibling
-      while (sibling && !sibling.classList.contains('base-row')) sibling = event.key === 'ArrowDown' ? sibling.nextElementSibling : sibling.previousElementSibling
-      next = sibling?.querySelector(`[data-property="${CSS.escape(column.key)}"]`)
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      let index = Number(rowEl?.dataset.virtualIndex) + step
+      while (model.items[index] && model.items[index].kind !== 'row') index += step
+      if (!model.items[index]) return
+      const property = `[data-property="${CSS.escape(column.key)}"]`
+      next = mountedRow(index)?.querySelector(property)
+      if (!next) { event.preventDefault(); reveal(index, (row) => row.querySelector<HTMLElement>(property)?.focus()); return }
     }
     if (event.key === 'Enter' && column.kind === 'note' && row.hasFrontmatter && !readonly) { event.preventDefault(); setEditing({ row: row.id, column: column.key }); return }
     if (next instanceof HTMLElement) { event.preventDefault(); next.focus() }
   }
 
-  const summaryRow = (summaries: Record<string, BaseSummary> | undefined, className: string, allRows: BaseRow[]) => (
-    <div className={`base-tr ${className}`} style={{ gridTemplateColumns: template, minWidth: totalWidth }}>
+  const summaryRow = (summaries: Record<string, BaseSummary> | undefined, className: string, allRows: BaseRow[], index?: number) => (
+    <div className={`base-tr ${className}`} data-virtual-index={index} style={{ gridTemplateColumns: template, minWidth: totalWidth }}>
       {view.columns.map((column, index) => {
         const summary = summaries?.[column.key]
         return (
@@ -285,11 +340,12 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     </div>
   )
 
-  const rowElement = (row: BaseRow) => (
+  const rowElement = (row: BaseRow, index: number, key = row.id) => (
     <div
-      key={row.id}
+      key={key}
       className="base-tr base-row"
       data-row-path={row.id}
+      data-virtual-index={index}
       style={{ gridTemplateColumns: template, minWidth: totalWidth, height: multiplier > 1 ? rowHeight : undefined }}
       onContextMenu={(event) => {
         if ((event.target as HTMLElement).closest('input')) return
@@ -304,13 +360,48 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     </div>
   )
 
-  const groups = view.groups
-  const visible = new Set(rows.map((row) => row.id))
   const groupLabel = view.groupBy ? view.available.find((column) => column.key === view.groupBy!.property)?.label ?? displayPropertyId(view.groupBy.property) : ''
   const hasSummaries = Boolean(view.summaries && Object.keys(view.summaries).length)
 
+  const groupHeading = (index: number, itemIndex?: number) => (
+    <div key={itemIndex === undefined ? undefined : model.items[itemIndex].key} className="base-group-heading" data-virtual-index={itemIndex}>
+      <span className="base-group-property">{groupLabel}</span>
+      <span className="base-group-value">{groups![index].key === null ? text('none') : <CellValue cell={groups![index].key} actions={actions} />}</span>
+    </div>
+  )
+  const itemElement = (index: number) => {
+    const item = model.items[index]
+    if (item.kind === 'heading') return groupHeading(item.group, index)
+    if (item.kind === 'summary') return <React.Fragment key={item.key}>{summaryRow(groups![item.group].summaries, 'base-group-summary-row', model.groupRows[item.group], index)}</React.Fragment>
+    return rowElement(item.row!, index, item.key)
+  }
+  // One flat parent keeps every mounted row (and its focus or open editor) in place while the window moves.
+  const body = virtual.enabled ? (
+    <div className="base-tbody">{virtual.slots.map((slot) => 'gap' in slot ? <VirtualSpacer key={slot.key} slot={slot} anchorRef={virtual.anchorRef} /> : itemElement(slot.index))}</div>
+  ) : groups ? (
+    groups.map((group, index) => {
+      const groupRows = model.groupRows[index]
+      return (
+        <div key={index} className="base-table-group">
+          {groupHeading(index)}
+          {hasGroupSummary(group.summaries) && summaryRow(group.summaries, 'base-group-summary-row', groupRows)}
+          <div className="base-tbody">{model.groupItems[index].map((item) => rowElement(model.items[item].row!, item))}</div>
+        </div>
+      )
+    })
+  ) : (
+    <div className="base-tbody">{rows.map((row, index) => rowElement(row, index))}</div>
+  )
+
   return (
-    <div ref={rootRef} className={`base-view base-table-view${multiplier > 1 ? ' is-multiline' : ''}`} style={{ ['--base-body-row-height' as string]: `${rowHeight}px` }}>
+    <div ref={rootRef} className={`base-view base-table-view${multiplier > 1 ? ' is-multiline' : ''}${virtual.enabled ? ' is-windowed' : ''}`} style={{ ['--base-body-row-height' as string]: `${rowHeight}px` }}
+      onFocusCapture={(event) => {
+        const index = (event.target as HTMLElement).closest<HTMLElement>('[data-virtual-index]')?.dataset.virtualIndex
+        const key = index === undefined ? null : model.items[Number(index)]?.key ?? null
+        setFocused(key)
+        setPending((value) => value && value.done ? null : value)
+      }}
+      onBlurCapture={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocused(null) }}>
       <div className="base-table" style={{ width: `max(100%, ${totalWidth}px)` }}>
         <div className="base-thead base-tr" style={{ gridTemplateColumns: template, minWidth: totalWidth }}>
           {view.columns.map((column, index) => (
@@ -363,23 +454,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
             </div>
           ))}
         </div>
-        {groups ? (
-          groups.map((group, index) => {
-            const groupRows = group.rowIds.filter((id) => visible.has(id)).map((id) => rows.find((row) => row.id === id)!).filter(Boolean)
-            return (
-              <div key={index} className="base-table-group">
-                <div className="base-group-heading">
-                  <span className="base-group-property">{groupLabel}</span>
-                  <span className="base-group-value">{group.key === null ? text('none') : <CellValue cell={group.key} actions={actions} />}</span>
-                </div>
-                {group.summaries && Object.values(group.summaries).some((summary) => summary.value !== null || summary.name) && summaryRow(group.summaries, 'base-group-summary-row', groupRows)}
-                <div className="base-tbody">{groupRows.map(rowElement)}</div>
-              </div>
-            )
-          })
-        ) : (
-          <div className="base-tbody">{rows.map(rowElement)}</div>
-        )}
+        {body}
         {summaryRow(view.summaries, `base-table-footer${hasSummaries ? ' has-summaries' : ''}`, view.rows)}
       </div>
     </div>

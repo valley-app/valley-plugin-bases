@@ -119,6 +119,8 @@ const css = `
 .base-group-value .base-link { color:inherit; }
 .base-table-group { padding-top:10px; }
 .base-table-group:first-of-type { padding-top:0; }
+.base-virtual-spacer { flex:none; pointer-events:none; list-style:none; }
+.base-table-view.is-windowed .base-group-heading { height:auto; padding-top:10px; }
 .base-tr.base-group-summary-row { background:var(--container-color, var(--surface-color-alt)); }
 .base-table-footer { position:sticky; bottom:0; z-index:2; background:var(--surface-color-alt); }
 .base-table-footer .base-td { box-shadow:none; }
@@ -138,6 +140,8 @@ const css = `
 .base-cards-group { padding-bottom:16px; }
 .base-cards-group + .base-cards-group { padding-top:4px; border-top:1px solid var(--base-border); }
 .base-cards-group .base-group-heading { position:static; padding:4px 0 8px; height:auto; line-height:1.4; }
+.base-cards-view.is-windowed > .base-group-heading { position:static; padding:4px 0 8px; height:auto; line-height:1.4; }
+.base-cards-view.is-windowed > .base-group-heading.is-later { padding-top:8px; border-top:1px solid var(--base-border); }
 .base-card { display:flex; flex-direction:column; min-width:0; overflow:hidden; border-radius:var(--radius, 8px); background:var(--surface-color); cursor:pointer;
   box-shadow:0 0 0 1px var(--base-border); transition:box-shadow var(--duration-fast, .12s) ease-in-out; }
 .base-card:hover { box-shadow:0 0 0 1px var(--border-medium); }
@@ -166,6 +170,9 @@ const css = `
 .base-list-nested { margin:0; padding-left:28px; list-style:disc; border-left:1px solid var(--base-border); margin-left:-18px; padding-left:46px; }
 .base-list-group + .base-list-group { margin-top:12px; }
 .base-list-group .base-group-heading { position:static; padding:0; }
+.base-list.is-windowed > .base-group-heading { position:static; padding:0; margin-left:-20px; }
+.base-list.is-none.is-windowed > .base-group-heading { margin-left:-4px; }
+.base-list.is-windowed > .base-group-heading.is-later { height:auto; padding-top:12px; }
 
 /* Kanban */
 .base-kanban-view { padding:12px; }
