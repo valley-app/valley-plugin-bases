@@ -470,7 +470,10 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath }:
   const operator = operators.find((item) => item.value === filter.operator) ?? operators[0]
   const commit = (next: SimpleFilter): void => {
     setFilter(next)
-    if (next.property) onChange(buildSimple(next, kindOf(next.property, properties.find((item) => item.key === next.property))))
+    if (!next.property) return
+    const nextKind = kindOf(next.property, properties.find((item) => item.key === next.property))
+    const nextOperator = operatorsFor(nextKind).find((item) => item.value === next.operator)
+    if (nextOperator?.noValue || next.value.trim()) onChange(buildSimple(next, nextKind))
   }
   useBaseViewActions(controller, {
     [`filter:${actionPath}:property`]: { effect: 'write', schema: { enum: [...new Set(properties.map(item => item.key))] }, state: filter, run: property => {
@@ -526,12 +529,22 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath }:
 }
 
 function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath }: { value: unknown; controller: BaseController; onChange: (value: FilterNode | undefined) => void; onRemove?: () => void; nested?: boolean; actionPath: string }) {
-  const { kind, items } = asGroup(value)
+  const group = asGroup(value)
+  const items = group.items
+  const [draftKind, setDraftKind] = React.useState<Conjunction | null>(null)
+  const [pending, setPending] = React.useState<number[]>([])
+  const nextPending = React.useRef(0)
+  const kind = items.length || nested ? group.kind : draftKind ?? group.kind
   const readonly = controller.readonly
-  const publish = (nextKind: Conjunction, nextItems: FilterNode[]): void => onChange(nextItems.length || nested ? ({ [nextKind]: nextItems } as FilterNode) : undefined)
+  const publish = (nextKind: Conjunction, nextItems: FilterNode[]): void => {
+    if (!nextItems.length && !nested) { setDraftKind(nextKind); if (items.length) onChange(undefined); return }
+    onChange({ [nextKind]: nextItems } as FilterNode)
+  }
+  const addRule = (): void => setPending((current) => [...current, nextPending.current++])
+  const dropPending = (id: number): void => setPending((current) => current.filter((item) => item !== id))
   useBaseViewActions(controller, {
     [`filter:${actionPath}:kind`]: { effect: 'write', schema: { enum: ['and', 'or', 'not'] }, state: value, run: next => publish(next, items) },
-    [`filter:${actionPath}:rule-add`]: { effect: 'write', schema: noValue, run: () => publish(kind, [...items, 'file.name == ""']) },
+    [`filter:${actionPath}:rule-add`]: { effect: 'write', schema: noValue, run: () => addRule() },
     [`filter:${actionPath}:group-add`]: { effect: 'write', schema: noValue, run: () => publish(kind, [...items, { and: [] }]) },
     ...(onRemove ? { [`filter:${actionPath}:remove`]: { effect: 'write' as const, schema: noValue, run: () => onRemove() } } : {}),
   })
@@ -553,8 +566,13 @@ function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath
           onChange={(next) => publish(kind, next === undefined ? items.filter((_, i) => i !== index) : items.map((existing, i) => (i === index ? next : existing)))}
           onRemove={() => publish(kind, items.filter((_, i) => i !== index))} />
       ))}
+      {pending.map((id, index) => (
+        <FilterRow key={`pending-${id}`} actionPath={`${actionPath}.${items.length + index}`} value="" label={items.length + index === 0 ? text('where') : joiner} controller={controller}
+          onChange={(next) => { if (!next.trim()) return; dropPending(id); publish(kind, [...items, next]) }}
+          onRemove={() => dropPending(id)} />
+      ))}
       <div className="base-filter-actions">
-        <MenuButton icon="plus" label={text('addFilter')} disabled={readonly} onClick={() => publish(kind, [...items, 'file.name == ""'])} />
+        <MenuButton icon="plus" label={text('addFilter')} disabled={readonly} onClick={addRule} />
         <MenuButton icon="plus" label={text('addFilterGroup')} disabled={readonly} onClick={() => publish(kind, [...items, { and: [] }])} />
       </div>
     </div>
