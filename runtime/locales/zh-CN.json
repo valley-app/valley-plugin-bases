@@ -394,5 +394,6 @@
   "bases.fn.string.titlecase": "将每个单词首字母大写（连字符后也是），保留原有空白。",
   "bases.fn.string.trim": "去除首尾空白的文本。",
   "bases.fn.string.truncate": "将文本截断为指定字符数，并以 … 或指定后缀结尾。",
+  "bases.fn.string.upper": "转换为大写的文本。",
   "bases.fn.string.words": "文本中的单词列表。"
 }

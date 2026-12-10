@@ -394,5 +394,6 @@
   "bases.fn.string.titlecase": "Le texte avec une majuscule à chaque mot, aussi après les traits d’union ; les espaces sont conservées.",
   "bases.fn.string.trim": "Le texte sans espaces au début ni à la fin.",
   "bases.fn.string.truncate": "Le texte raccourci au nombre de caractères donné, terminé par … ou un suffixe.",
+  "bases.fn.string.upper": "Le texte en majuscules.",
   "bases.fn.string.words": "Les mots du texte sous forme de liste."
 }

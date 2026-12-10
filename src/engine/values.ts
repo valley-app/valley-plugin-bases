@@ -660,6 +660,7 @@ define(S, 'replace', [p('value', S), p('pattern', S, R), p('replacement', S)], (
 })
 define(S, 'reverse', [p('self', S)], (_c, s) => str((s as StringValue).data.split('').reverse().join('')))
 define(S, 'lower', [p('self', S)], (_c, s) => str((s as StringValue).data.toLowerCase()))
+define(S, 'upper', [p('self', S)], (_c, s) => str((s as StringValue).data.toUpperCase()))
 define(S, 'split', [p('self', S), p('separator', S, R), opt('n', N)], (_c, s, sep, n) => {
   const value = (s as StringValue).data
   const separator = sep instanceof RegExpValue ? sep.regexp : (sep as StringValue).data

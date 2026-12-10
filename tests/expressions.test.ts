@@ -35,7 +35,7 @@ const CASES: Array<[string, string, string]> = [
   ["s_repeat", "\"ab\".repeat(3)", "ababab"],
   ["s_reverse", "text.reverse()", "noreH neerG"],
   ["s_plus_num", "text + 1", "Green Heron1"],
-  ["s_upper", "text.upper()", "Cannot find function \"upper\" on type String"],
+  ["s_upper", "text.upper()", "GREEN HERON"],
   ["s_index", "text[0]", "G"],
   ["s_any", "text.containsAny(\"Blue\", \"Green\")", "[x]"],
   ["s_is_type", "text.isType(\"string\")", "[x]"],

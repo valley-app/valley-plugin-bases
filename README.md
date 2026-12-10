@@ -133,6 +133,7 @@ Table summaries add **Variance**, **25th / 75th / 90th percentile** (`P25`, `P75
 | --- | --- | --- |
 | `s.padStart(length, fill?)`, `s.padEnd(length, fill?)` | text filled with spaces or `fill` to `length` characters | length 0–10 000; counts user-perceived characters, never splits one |
 | `s.truncate(length, suffix?)` | text cut to `length` characters, ending in `…` or `suffix` | a suffix longer than `length` is dropped; never splits a character |
+| `s.upper()` | the text in uppercase (`"Grüße".upper()` → `GRÜSSE`) | |
 | `s.titleCase()` | every word capitalised, also after hyphens; spacing kept | `title()` is unchanged |
 | `s.slugify()` | lowercase slug, Latin diacritics removed, `ß` → `ss`, other scripts kept (`"Grüße Welt"` → `grusse-welt`) | text without letters or digits gives `""` |
 | `s.words()` | the words as a list, by Unicode word segmentation | |

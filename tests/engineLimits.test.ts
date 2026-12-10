@@ -201,4 +201,11 @@ describe('formula texts, operators and references at their limits', () => {
     expect(view.rows).toHaveLength(0)
     expect(view.filterError).toEqual({ expression: '2 ** 10', message: 'Unsupported operator **: use pow(), as in 2.pow(10)' })
   })
+
+  it('upper-cases text with upper(), and the formula editor knows it', () => {
+    const { plain, sharp, empty } = cells({ plain: '"Green Heron".upper()', sharp: '"Grüße".upper()', empty: 'missing.upper()' })
+    expect([plain, sharp, empty]).toEqual(['GREEN HERON', 'GRÜSSE', null])
+    expect(formulaProblem('text.upper()')).toBeNull()
+    expect(formulaProblem('upper(text)')).not.toBeNull()
+  })
 })
