@@ -5,7 +5,7 @@ import { createMockValleyApi } from '@valley/plugin-testkit'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
-import { evaluateBase } from '../src/engine/document'
+import { cellText, evaluateBase } from '../src/engine/document'
 import { changeBase } from '../src/files'
 
 type Place = 'standalone' | 'embed' | 'code block'
@@ -28,7 +28,7 @@ function noteFile(frontmatter: Record<string, unknown>): string {
   return `---\n${Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n---\n# Body\n`
 }
 
-function mount(place: Place, source = TABLE, notes = NOTES) {
+function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string, Record<string, unknown>> = {}) {
   const files: Record<string, string> = Object.fromEntries(Object.entries(notes).map(([path, frontmatter]) => [path, noteFile(frontmatter)]))
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n\nAfter äöü\n`
   else files['Plants.base'] = source
@@ -36,7 +36,7 @@ function mount(place: Place, source = TABLE, notes = NOTES) {
   const mock = createMockValleyApi({
     manifest: { id: 'bases' },
     files,
-    indexEntries: Object.entries(notes).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
+    indexEntries: Object.entries(notes).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter, ...extra[relPath] })),
   })
   vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
     vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
@@ -303,5 +303,42 @@ describe.each(PLACES)('Automatic column width (%s)', (place) => {
     expect(after[2] - 24).toBeGreaterThanOrEqual(labelEnd('abundance'))
     expect(after[2] - before[2]).toBe(24)
     expect(after.slice(0, 2)).toEqual(before.slice(0, 2))
+  })
+})
+
+describe('Every link occurrence in file.links', () => {
+  const entry = (relPath: string, frontmatter: Record<string, unknown>, linkPaths: string[] = [], embedPaths: string[] = []) => ({
+    relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, ctimeMs: 1, size: 1, frontmatter, tags: [], links: linkPaths.map((path) => path.toLowerCase()), linkPaths, embedPaths,
+  })
+  const SOURCE = 'formulas:\n  all: file.links\n  count: file.links.length\n  shown: file.embeds.length\n  back: file.backlinks.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.all, formula.count, formula.shown, formula.back]\n'
+  const entries = [
+    entry('Probe.md', { link: '[[Target]]', links: ['[[Target]]', '[[Other]]'] }, ['Target', 'Target', 'Other', 'Target', 'Picture.png'], ['Picture.png']),
+    entry('Target.md', {}),
+    entry('Other.md', {}),
+  ]
+  const rows = () => Object.fromEntries(evaluateBase(SOURCE, 'Links.base', entries).views[0].rows.map((row) => [row.id.replace(/\.md$/, ''), row.cells]))
+
+  it('keeps a body link to a target the frontmatter also links, in document order', () => {
+    const probe = rows().Probe
+    expect(probe['formula.count']).toBe(5)
+    expect(cellText(probe['formula.all'])).toBe('Target, Target, Other, Target, Picture.png')
+  })
+
+  it('leaves embeds out of the links and counts each linking file once as a backlink', () => {
+    const all = rows()
+    expect(all.Probe['formula.shown']).toBe(1)
+    expect(all.Target['formula.back']).toBe(1)
+    expect(all.Other['formula.back']).toBe(1)
+  })
+})
+
+describe.each(PLACES)('Every link occurrence in file.links (%s)', (place) => {
+  it('counts a repeated link in the table', async () => {
+    const source = 'formulas:\n  count: file.links.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.count]\n'
+    const notes = { 'Probe.md': { link: '[[Asphodel]]' }, 'Asphodel.md': {} }
+    const { container } = mount(place, source, notes, { 'Probe.md': { linkPaths: ['Asphodel', 'Asphodel', 'Heather'], embedPaths: [] } })
+    await waitFor(() => expect(container.querySelectorAll('.base-tbody .base-tr, .base-table-row').length).toBeGreaterThan(0))
+    const probe = [...container.querySelectorAll('[role="row"], .base-tr')].find((row) => row.textContent?.includes('Probe'))!
+    expect([...probe.querySelectorAll('.base-td')].map((cell) => cell.textContent?.trim()).filter(Boolean).at(-1)).toBe('3')
   })
 })

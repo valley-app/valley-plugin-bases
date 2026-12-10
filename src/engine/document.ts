@@ -201,10 +201,15 @@ function frontmatterLinks(frontmatter: Record<string, unknown>): Array<{ link: s
 export function fileSource(entry: IndexEntry): BaseFileSource {
   const frontmatter = entry.frontmatter ?? {}
   const fmLinks = frontmatterLinks(frontmatter)
-  const fmTargets = new Set(fmLinks.map((ref) => ref.link.split('#')[0]))
   const embeds = entry.embedPaths ?? []
-  const embedSet = new Set(embeds)
-  const body = (entry.linkPaths ?? []).filter((target) => !embedSet.has(target) && !fmTargets.has(target))
+  // The index lists frontmatter links and embeds among its link paths; take each out once so repeated body links stay.
+  const counted = new Map<string, number>()
+  for (const target of [...fmLinks.map((ref) => ref.link.split('#')[0]), ...embeds]) counted.set(target, (counted.get(target) ?? 0) + 1)
+  const body = (entry.linkPaths ?? []).filter((target) => {
+    const left = counted.get(target) ?? 0
+    if (left) counted.set(target, left - 1)
+    return !left
+  })
   const raw = frontmatter.tags
   const fmTags = new Set((Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : []).map((tag) => String(tag).replace(/^#/, '').toLowerCase()))
   return {
