@@ -36,6 +36,8 @@
   "bases.duplicateViewName": "View name already exists.",
   "bases.editProperty": "Edit property",
   "bases.editPropertyTitle": "Edit {{name}}",
+  "bases.editPropertyMenu": "Edit property...",
+  "bases.editFormulaMenu": "Edit formula...",
   "bases.empty": "Empty",
   "bases.emptyValue": "Empty",
   "bases.emptyViewName": "View name cannot be empty.",

@@ -36,6 +36,8 @@
   "bases.duplicateViewName": "Dieser Ansichtsname existiert bereits.",
   "bases.editProperty": "Eigenschaft bearbeiten",
   "bases.editPropertyTitle": "{{name}} bearbeiten",
+  "bases.editPropertyMenu": "Eigenschaft bearbeiten …",
+  "bases.editFormulaMenu": "Formel bearbeiten …",
   "bases.empty": "Leer",
   "bases.emptyValue": "Leer",
   "bases.emptyViewName": "Der Ansichtsname darf nicht leer sein.",

@@ -1,7 +1,9 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
+import type { UiMenuItem } from '@valley/plugin-sdk'
+import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 
@@ -37,14 +39,39 @@ function mount(place: Place, source = TABLE) {
     files,
     indexEntries: Object.entries(FRONTMATTER).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
   })
+  vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+    vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
+    return () => {}
+  })
+  const popovers = vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, _target, options) => new Promise((resolve) => {
+    const panel = render(<div role="dialog" aria-label={options?.ariaLabel}>{content({ close })}</div>)
+    function close() { queueMicrotask(() => panel.unmount()); resolve() }
+  }))
+  const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
   register(mock.api)
+  const sourcePath = place === 'code block' ? 'Note.md' : 'Items.base'
+  const savedBase = async () => {
+    const content = await mock.api.realm.readFile(sourcePath)
+    return parse(place === 'code block' ? /```base\n([\s\S]*?)```/.exec(content)![1] : content)
+  }
   const element = place === 'standalone'
     ? <BaseEditor relPath="Items.base" />
     : place === 'embed'
       ? <BaseEditor relPath="Items.base" thisPath="Note.md" embedded />
       : <BaseEditor editableSource relPath="Note.md" thisPath="Note.md" source={source} />
-  return { mock, ...render(element) }
+  return { mock, menu, popovers, savedBase, ...render(element) }
 }
+
+type MenuSpy = { mock: { calls: unknown[][] } }
+const lastMenu = (menu: MenuSpy): UiMenuItem[] => menu.mock.calls.at(-1)![0] as UiMenuItem[]
+const menuIds = (menu: MenuSpy): string[] => lastMenu(menu).map((item) => item.id ?? '-')
+function choose(menu: MenuSpy, id: string): void {
+  const item = lastMenu(menu).find((entry) => entry.id === id)
+  if (!item) throw new Error(`No menu item ${id} in ${menuIds(menu).join(', ')}`)
+  act(() => { void item.onSelect?.({ newTab: false }) })
+}
+const headerOf = (container: HTMLElement, label: string): HTMLElement =>
+  [...container.querySelectorAll<HTMLElement>('.base-th')].find((node) => node.querySelector('.base-table-header-name')?.textContent === label)!
 
 const cellOf = (container: HTMLElement, row: string, property: string): HTMLElement =>
   container.querySelector<HTMLElement>(`[data-row-path="${row}"] [data-property="${property}"]`)!
@@ -155,5 +182,53 @@ describe.each(PLACES)('date cell icon (%s)', (place) => {
     expect(icon('note.at')).toBe(icon('note.when'))
     expect(header('note.when')).toContain(icon('note.when'))
     expect(header('note.at')).not.toContain(icon('note.at'))
+  })
+})
+
+const WITH_FORMULA = [
+  'formulas:',
+  '  shout: title + "!"',
+  'views:',
+  '  - type: table',
+  '    name: Items',
+  '    order: [file.name, title, when, formula.shout]',
+  '',
+].join('\n')
+
+describe.each(PLACES)('column header menu (%s)', (place) => {
+  it('offers Edit property... for a note column and saves its display name', async () => {
+    const { container, menu, savedBase } = mount(place, WITH_FORMULA)
+    await ready(container)
+    fireEvent.contextMenu(headerOf(container, 'title'))
+    await waitFor(() => expect(menuIds(menu)).toContain('edit-property'))
+    expect(menuIds(menu)).not.toContain('edit-formula')
+    expect(lastMenu(menu)[0].label).toBe('Edit property...')
+    expect(menuIds(menu)).toEqual(expect.arrayContaining(['hide', 'summarize', 'group', 'asc', 'desc']))
+    choose(menu, 'edit-property')
+    const dialog = await screen.findByRole('dialog', { name: 'Edit title' })
+    expect(dialog.querySelector('.is-back')).toBeNull()
+    const input = await waitFor(() => screen.getByRole('textbox', { name: 'Display name' }) as HTMLInputElement)
+    act(() => { input.focus() })
+    fireEvent.change(input, { target: { value: 'Heading' } })
+    fireEvent.blur(input)
+    await waitFor(async () => expect((await savedBase()).properties).toEqual({ 'note.title': { displayName: 'Heading' } }))
+    await waitFor(() => expect(headerOf(container, 'Heading')).toBeTruthy())
+  })
+
+  it('offers Edit formula... for a formula column and saves the formula', async () => {
+    const { container, menu, savedBase } = mount(place, WITH_FORMULA)
+    await ready(container)
+    fireEvent.contextMenu(headerOf(container, 'shout'))
+    await waitFor(() => expect(menuIds(menu)).toContain('edit-formula'))
+    expect(menuIds(menu)).not.toContain('edit-property')
+    expect(lastMenu(menu)[0].label).toBe('Edit formula...')
+    choose(menu, 'edit-formula')
+    await screen.findByRole('dialog', { name: 'Edit shout' })
+    const input = await screen.findByRole('combobox', { name: 'Formula' }) as HTMLTextAreaElement
+    expect(input.value).toBe('title + "!"')
+    act(() => { input.focus() })
+    fireEvent.change(input, { target: { value: 'title + "?"', selectionStart: 11, selectionEnd: 11 } })
+    fireEvent.blur(input)
+    await waitFor(async () => expect((await savedBase()).formulas.shout).toBe('title + "?"'))
   })
 })

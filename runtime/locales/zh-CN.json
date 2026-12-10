@@ -36,6 +36,8 @@
   "bases.duplicateViewName": "视图名称已存在。",
   "bases.editProperty": "编辑属性",
   "bases.editPropertyTitle": "编辑 {{name}}",
+  "bases.editPropertyMenu": "编辑属性…",
+  "bases.editFormulaMenu": "编辑公式…",
   "bases.empty": "空白",
   "bases.emptyValue": "空",
   "bases.emptyViewName": "视图名称不能为空。",

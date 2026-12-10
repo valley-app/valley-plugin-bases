@@ -6,8 +6,9 @@ import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../
 import { cellText, displayPropertyId, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
-import { actionValue, stringValue, useBaseViewActions } from '../viewActions'
+import { actionValue, stringValue, useBaseViewActions, useLiveBaseController } from '../viewActions'
 import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
+import { PropertyOptions } from '../menus'
 import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
 const MIN_WIDTH = 40
@@ -63,6 +64,11 @@ function contentExtra(column: BaseColumn, row: BaseRow): number {
     return Array.isArray(shown) ? shown.length * 30 : 0
   }
   return 0
+}
+
+/** Property options opened from a column header: the display name, and the formula of a formula column. */
+function HeaderPropertyOptions({ controller, property, close }: { controller: BaseController; property: string; close: () => void }) {
+  return <PropertyOptions controller={useLiveBaseController(controller)} property={property} back={close} standalone />
 }
 
 export function TableView({ controller, view, rows, actions }: { controller: BaseController; view: BaseEvaluatedView; rows: BaseRow[]; actions: CellActions }) {
@@ -196,7 +202,12 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     if (readonly) return
     const current = view.sort.find((rule) => rule.property === column.key)
     const values = view.rows.map((row) => row.cells[column.key])
+    const header = event.currentTarget as HTMLElement
     openMenuAt([
+      column.kind === 'formula'
+        ? { id: 'edit-formula', label: text('editFormulaMenu'), onSelect: () => editProperty(column, header) }
+        : { id: 'edit-property', label: text('editPropertyMenu'), onSelect: () => editProperty(column, header) },
+      { type: 'separator' as const },
       { id: 'hide', label: text('hideColumn'), onSelect: () => controller.setOrder(view.columns.filter((item) => item.key !== column.key).map((item) => item.key)) },
       { id: 'summarize', label: text('summarize'), submenu: summaryMenu(column.key, values) },
       ...(!UNGROUPABLE.has(column.key) && column.widget !== 'aliases' ? [{ id: 'group', label: text('groupByProperty'), onSelect: () => controller.setGroupBy({ property: column.key, direction: 'ASC' }) }] : []),
@@ -205,6 +216,15 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       { id: 'desc', label: text('sortZA'), type: 'checkbox' as const, checked: current?.direction === 'DESC', onSelect: () => controller.setSortProperty(column.key, 'DESC') },
       ...(current ? [{ id: 'clear', label: text('clearSort'), danger: true, onSelect: () => controller.setSortProperty(column.key, 'NONE') }] : []),
     ], event.clientX, event.clientY)
+  }
+  const editProperty = (column: BaseColumn, anchor: HTMLElement): void => {
+    controller.setPopoverDraft(true)
+    void api.ui.openPopover(({ close }) => (
+      <div className="base-popover" onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
+        <HeaderPropertyOptions controller={controller} property={column.key} close={close} />
+      </div>
+    ), anchor.isConnected ? { anchor, align: 'start', gap: 4 } : { x: 0, y: 0 }, { width: 260, className: 'base-host-popover', ariaLabel: text('editPropertyTitle', { name: column.label }) })
+      .finally(() => controller.setPopoverDraft(false))
   }
   const summaryMenu = (key: string, values: unknown[]) => {
     const current = view.summaries?.[key]?.name

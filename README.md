@@ -49,6 +49,10 @@ Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `!
 
 The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters. When a filter expression of the view or the base cannot be evaluated (a syntax error, an unknown function, a wrong argument), Filter turns red and its tooltip names the expression and the error; rows on which a filter fails do not match.
 
+### Table columns
+
+Right-clicking a column header offers **Edit property...** (or **Edit formula...** on a formula column), **Hide column**, **Summarize...**, **Group by this property** (not on per-file properties such as the name) and **Sort A → Z** / **Z → A**. **Edit property...** opens the property's options at the header: its display name, saved in the base as `properties.<id>.displayName`. **Edit formula...** opens the same options with the formula's name and expression, saved under `formulas`. A property's type is not set here: it follows the property's values (see below).
+
 ### Values in cells
 
 A property's type (its header icon, filter operators and the editor for empty cells) is the type assigned in Valley's property settings, otherwise the type of its first value; a property that holds numbers in some notes and text in others is typed as text. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.

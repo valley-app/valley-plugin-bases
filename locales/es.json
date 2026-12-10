@@ -36,6 +36,8 @@
   "bases.duplicateViewName": "Ese nombre de vista ya existe.",
   "bases.editProperty": "Editar propiedad",
   "bases.editPropertyTitle": "Editar {{name}}",
+  "bases.editPropertyMenu": "Editar propiedad…",
+  "bases.editFormulaMenu": "Editar fórmula…",
   "bases.empty": "Vacía",
   "bases.emptyValue": "Vacío",
   "bases.emptyViewName": "El nombre de la vista no puede estar vacío.",
