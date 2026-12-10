@@ -147,7 +147,7 @@ export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof IconValue) return { __baseValue: 'icon', value: value.data }
   if (value instanceof TagValue) return { __baseValue: 'tag', value: value.data }
   if (value instanceof StringValue) return value.data
-  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : '∞' }
+  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : value.data > 0 ? '∞' : '-∞' }
   if (value instanceof BooleanValue) return value.data
   if (value instanceof TagsValue) return { __baseValue: 'list', kind: 'tags', items: value.values().map((item) => serializeValue(item, realm)) }
   if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)) }

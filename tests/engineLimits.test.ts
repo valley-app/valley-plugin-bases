@@ -168,4 +168,9 @@ describe('dates at the edges of the calendar', () => {
     const row = evaluateBase('views:\n  - type: table\n    name: Gone\n    order: [file.name, formula.removed]\n', 'Limits/Gone.base', ENTRIES).views[0].rows[0]
     expect(message(row.cells['formula.removed'])).toBe('Cannot find formula "removed"')
   })
+
+  it('keeps the sign of negative infinity', () => {
+    const { overflow, divided, positive, nan } = cells({ overflow: '-1e308 * 10', divided: '-1 / 0', positive: '1e308 * 10', nan: '0 / 0' })
+    expect([numberText(overflow), numberText(divided), numberText(positive), numberText(nan)]).toEqual(['-∞', '-∞', '∞', 'NaN'])
+  })
 })
