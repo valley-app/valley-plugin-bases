@@ -248,3 +248,12 @@ describe('Warning colour for mismatched values', () => {
     expect(rule).not.toMatch(/#[0-9a-f]{3,6}|rgb\(/i)
   })
 })
+
+describe.each(PLACES)('Unknown view type (%s)', (place) => {
+  it('shows the banner and still counts the results', async () => {
+    const { container } = mount(place, 'views:\n  - type: gallery\n    name: Shelf\n    order: [file.name]\n')
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    expect(within(toolbar(container)).getByText('2 results')).toBeTruthy()
+    expect(within(container).getByRole('alert').textContent).toContain('gallery')
+  })
+})

@@ -85,7 +85,7 @@ export default function BaseEditor(props: BaseEditorProps) {
   }, true)
   const [compact, setCompact] = React.useState(false)
   const needed = React.useRef(0)
-  const count = view?.type === 'unsupported' ? 0 : rows.length
+  const count = rows.length
   React.useLayoutEffect(() => { setCompact(false) }, [view?.name, count])
   React.useLayoutEffect(() => {
     const toolbar = toolbarRef.current

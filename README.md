@@ -31,6 +31,8 @@ Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a n
 | `kanban` | One column per `groupBy` value | `groupOrder`, `columnWidth`, `image`, `imageFit`, `imageAspectRatio` |
 | `calendar` | Month, week or day calendar | `startDate`, `endDate`, `weekStartDay` (`monday` or `sunday`) |
 
+A view with any other `type` shows a notice naming the type instead of a layout; its filters still apply and the toolbar still shows its result count.
+
 ### Kanban
 
 Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
