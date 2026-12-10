@@ -145,3 +145,15 @@ describe('date picker across a frozen draft', () => {
     await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toContain('when: 2026-12-20'))
   })
 })
+
+describe.each(PLACES)('date cell icon (%s)', (place) => {
+  it('shows the calendar for dates and for dates with a time, while the header keeps its own icon', async () => {
+    const { container } = mount(place)
+    await ready(container)
+    const icon = (property: string): string => cellOf(container, 'Alpha.md', property).querySelector('.base-date-icon')!.innerHTML
+    const header = (property: string): string => [...container.querySelectorAll<HTMLElement>('.base-th')].find((node) => node.textContent === property.replace('note.', ''))!.querySelector('.base-table-header-icon')!.innerHTML
+    expect(icon('note.at')).toBe(icon('note.when'))
+    expect(header('note.when')).toContain(icon('note.when'))
+    expect(header('note.at')).not.toContain(icon('note.at'))
+  })
+})

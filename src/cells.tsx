@@ -346,7 +346,7 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   React.useEffect(() => () => picker.current?.abort(), [])
   return (
     <span ref={anchor} className="base-cell-text" title={error || undefined}>
-      {raw ? <><Icon name={time ? 'clock' : 'calendar'} size={13} className="base-date-icon" />{displayDate(raw, time)}</> : null}
+      {raw ? <><Icon name="calendar" size={13} className="base-date-icon" />{displayDate(raw, time)}</> : null}
     </span>
   )
 }

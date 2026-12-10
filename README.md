@@ -55,7 +55,7 @@ A property's type (its header icon, filter operators and the editor for empty ce
 
 Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text.
 
-Clicking a date or date and time cell opens Valley's date picker at the cell. Picking a day, **Today**, **Now** or a time writes `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` into the note; a new day keeps the cell's time of day. **Clear** empties the property, and Escape or a click outside leaves it unchanged. The picker stays up while focus is in it and closes when the edit moves to another cell.
+Date and date and time cells show a calendar icon in front of the value. Clicking a date or date and time cell opens Valley's date picker at the cell. Picking a day, **Today**, **Now** or a time writes `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` into the note; a new day keeps the cell's time of day. **Clear** empties the property, and Escape or a click outside leaves it unchanged. The picker stays up while focus is in it and closes when the edit moves to another cell.
 
 ### Large bases
 
