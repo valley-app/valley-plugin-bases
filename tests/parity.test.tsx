@@ -6,6 +6,7 @@ import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { evaluateBase } from '../src/engine/document'
+import { changeBase } from '../src/files'
 
 type Place = 'standalone' | 'embed' | 'code block'
 const PLACES: Place[] = ['standalone', 'embed', 'code block']
@@ -255,5 +256,33 @@ describe.each(PLACES)('Unknown view type (%s)', (place) => {
     await waitFor(() => expect(toolbar(container)).toBeTruthy())
     expect(within(toolbar(container)).getByText('2 results')).toBeTruthy()
     expect(within(container).getByRole('alert').textContent).toContain('gallery')
+  })
+})
+
+describe('Implicit default view', () => {
+  it('is a table named View for a base without views or an empty file', () => {
+    expect(evaluateBase('', 'Empty.base', []).views.map((view) => [view.type, view.name])).toEqual([['table', 'View']])
+    expect(evaluateBase('filters: price > 1\n', 'Plain.base', []).views.map((view) => view.name)).toEqual(['View'])
+  })
+
+  it('writes the view as View the first time it changes, keeping the rest of the file', () => {
+    const sort = { sort: [{ property: 'file.name', direction: 'DESC' }] }
+    expect(parse(changeBase('', 0, sort))).toEqual({ views: [{ type: 'table', name: 'View', ...sort }] })
+    expect(changeBase('# keep\nfilters: price > 1\n', 0, sort)).toMatch(/^# keep\nfilters: price > 1\nviews:\n {2}- type: table\n {4}name: View\n/)
+    expect(parse(changeBase('null\n', 0, sort))).toEqual({ views: [{ type: 'table', name: 'View', ...sort }] })
+    expect(parse(changeBase('views: []\n', 0, sort)).views).toEqual([{ type: 'table', name: 'View', ...sort }])
+    expect(parse(changeBase('', null, { filters: 'price > 1' }))).toEqual({ filters: 'price > 1' })
+  })
+})
+
+describe.each(PLACES)('Base without views (%s)', (place) => {
+  it('shows View in the toolbar and saves a header sort into a view named View', async () => {
+    const { container, savedBase } = mount(place, 'filters: abundance > 0\n')
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    expect(toolbarButton(container, 'View')).toBeTruthy()
+    const header = [...container.querySelectorAll('.base-th')].find((th) => th.textContent?.includes('name')) as HTMLElement
+    fireEvent.click(header)
+    await waitFor(async () => expect((await savedBase()).views).toEqual([{ type: 'table', name: 'View', sort: [{ property: 'file.name', direction: 'ASC' }] }]))
+    expect((await savedBase()).filters).toBe('abundance > 0')
   })
 })

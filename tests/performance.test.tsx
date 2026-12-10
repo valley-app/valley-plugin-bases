@@ -51,7 +51,7 @@ describe('evaluating one view', () => {
     expect(evaluateBase(SOURCE, 'Plan.base', entries, undefined, { view: 9 }).views.map((view) => Boolean(view.deferred))).toEqual([true, false])
     expect(evaluateBase(SOURCE, 'Plan.base', entries, undefined, { view: -3 }).views.map((view) => Boolean(view.deferred))).toEqual([false, true])
     expect(evaluateBase(SOURCE, 'Plan.base', entries).views.every((view) => !view.deferred)).toBe(true)
-    expect(evaluateBase('views: []\n', 'Plan.base', entries, undefined, { view: 0 }).views.map((view) => [view.name, Boolean(view.deferred), view.rows.length])).toEqual([['Table', false, 300]])
+    expect(evaluateBase('views: []\n', 'Plan.base', entries, undefined, { view: 0 }).views.map((view) => [view.name, Boolean(view.deferred), view.rows.length])).toEqual([['View', false, 300]])
   })
 })
 

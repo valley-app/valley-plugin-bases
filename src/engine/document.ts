@@ -344,6 +344,9 @@ function parseView(raw: Record<string, unknown>, index: number, issues: string[]
   return view
 }
 
+/** The name of the table a base without views shows, and writes when that view is first changed. */
+export const DEFAULT_VIEW_NAME = 'View'
+
 export interface BaseFilterError { expression: string; message: string }
 
 export function evalFilter(node: unknown, scope: Scope, errors?: BaseFilterError[]): boolean {
@@ -487,7 +490,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     const view = parseView(raw, index, issues)
     if (view) views.push(view)
   })
-  if (!views.length && !rawViews.length) views.push({ type: 'table', name: 'Table', options: {} })
+  if (!views.length && !rawViews.length) views.push({ type: 'table', name: DEFAULT_VIEW_NAME, options: {} })
 
   const baseErrors: BaseFilterError[] = []
   const baseRows = rows.filter((row) => evalFilter(config.filters, row.scope, baseErrors))

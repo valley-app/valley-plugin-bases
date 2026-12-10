@@ -1,12 +1,18 @@
-import { parseDocument, parse, isMap, isSeq } from 'yaml'
+import { parseDocument, parse, isMap, isScalar, isSeq } from 'yaml'
 import { guardedCreatedFileRevert, type ValleyPluginApi } from '@valley/plugin-sdk'
 import { normalizeRelPathOpt } from '@valley/plugin-sdk/paths'
 import type { BaseSession } from './runtime'
+import { DEFAULT_VIEW_NAME } from './engine/document'
 export const EMPTY_BASE = 'views:\n  - type: table\n    name: Table\n    order:\n      - file.name\n'
 export function changeBase(content: string, view: number | null, patch: Record<string, unknown>): string {
   const doc = parseDocument(content)
+  if (!doc.errors.length && (doc.contents === null || isScalar(doc.contents) && doc.contents.value === null)) (doc as { contents: unknown }).contents = doc.createNode({})
   if (doc.errors.length || !isMap(doc.contents)) throw new Error('Invalid base YAML')
-  const views = doc.get('views')
+  let views = doc.get('views')
+  if (view === 0 && (!isSeq(views) || !views.items.length)) {
+    doc.set('views', doc.createNode([{ type: 'table', name: DEFAULT_VIEW_NAME }]))
+    views = doc.get('views')
+  }
   const target = view === null ? doc.contents : isSeq(views) ? views.items[view] : null
   if (!isMap(target)) throw new Error('The view no longer exists')
   for (const [key, value] of Object.entries(patch)) {

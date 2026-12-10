@@ -20,7 +20,7 @@ The package’s `manifest.name` and `manifest.description` catalog entries trans
 
 ## Views
 
-Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
+Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. A base without views (an empty file included) shows one table named `View`; the first change to it writes that view as `- type: table` with `name: View`. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
 
 | `type` | Layout | View keys |
 | --- | --- | --- |
