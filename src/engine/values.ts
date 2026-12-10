@@ -5,7 +5,7 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
-import { BaseEvalError, gcd, invalidArgument, lcm, roundSignificant, roundTo, showArgument } from './library'
+import { BaseEvalError, clean, gcd, invalidArgument, lcm, quantile, roundSignificant, roundTo, showArgument, variance } from './library'
 
 export { BaseEvalError }
 
@@ -764,16 +764,62 @@ define(L, 'latest', [p('self', L)], (_c, l) => {
 })
 define(L, 'median', [p('self', L)], (_c, l) => (l as ListValue).median())
 define(L, 'mean', [p('self', L)], (_c, l) => (l as ListValue).mean())
-define(L, 'max', [p('self', L)], (_c, l) => {
-  const numbers = (l as ListValue).numbers()
-  return numbers.length ? num(Math.max(...numbers)) : NULL
-})
-define(L, 'min', [p('self', L)], (_c, l) => {
-  const numbers = (l as ListValue).numbers()
-  return numbers.length ? num(Math.min(...numbers)) : NULL
-})
+const extreme = (numbers: number[], pick: (a: number, b: number) => number): Value => (numbers.length ? num(numbers.reduce((a, b) => pick(a, b))) : NULL)
+define(L, 'max', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.max))
+define(L, 'min', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.min))
 define(L, 'sum', [p('self', L)], (_c, l) => (l as ListValue).sum())
 define(L, 'stddev', [p('self', L)], (_c, l) => (l as ListValue).stddev())
+const nullable = (value: number | null): Value => (value === null ? NULL : num(value))
+define(L, 'variance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), false)))
+define(L, 'sampleVariance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), true)))
+define(L, 'sampleStddev', [p('self', L)], (_c, l) => {
+  const result = variance((l as ListValue).numbers(), true)
+  return result === null ? NULL : num(clean(Math.sqrt(result)))
+})
+define(L, 'product', [p('self', L)], (_c, l) => {
+  const numbers = (l as ListValue).numbers()
+  return numbers.length ? mathResult('product', clean(numbers.reduce((a, b) => a * b, 1))) : NULL
+})
+define(L, 'cumsum', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  let total = 0
+  return new ListValue(list.data.map((_item, index) => {
+    const item = list.get(index)
+    if (item instanceof NumberValue) total = clean(total + item.data)
+    return num(total)
+  }))
+})
+define(L, 'range', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  const numbers = list.numbers()
+  if (numbers.length) return num(clean(numbers.reduce((a, b) => Math.max(a, b)) - numbers.reduce((a, b) => Math.min(a, b))))
+  const dates = list.dates().map((date) => date.getTime())
+  return dates.length ? DurationValue.fromMilliseconds(dates.reduce((a, b) => Math.max(a, b)) - dates.reduce((a, b) => Math.min(a, b))) : NULL
+})
+const defineQuantile = (name: string, scale: number): void => define(L, name, [p('self', L), p(scale === 100 ? 'percentile' : 'quantile', N)], (_c, l, q) => {
+  const wanted = (q as NumberValue).data
+  if (!(wanted >= 0 && wanted <= scale)) throw invalidArgument(name, `a number from 0 to ${scale}`, wanted)
+  const numbers = (l as ListValue).numbers().sort((a, b) => a - b)
+  return numbers.length ? num(quantile(numbers, wanted / scale)) : NULL
+})
+defineQuantile('percentile', 100)
+defineQuantile('quantile', 1)
+define(L, 'mode', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  const buckets = new Map<string, Array<{ value: Value; count: number }>>()
+  const order: Array<{ value: Value; count: number }> = []
+  for (let i = 0; i < list.length(); i++) {
+    const value = list.get(i)
+    if (value instanceof NullValue) continue
+    const key = `${value.typeName}:${value.toString()}`
+    const bucket = buckets.get(key) ?? []
+    let entry = bucket.find((candidate) => strictEquals(candidate.value, value))
+    if (!entry) { entry = { value, count: 0 }; bucket.push(entry); order.push(entry); buckets.set(key, bucket) }
+    entry.count++
+  }
+  return order.reduce<{ value: Value; count: number } | null>((best, entry) => (!best || entry.count > best.count ? entry : best), null)?.value ?? NULL
+})
+define(L, 'countDistinct', [p('self', L)], (_c, l) => num((l as ListValue).unique().values().filter((value) => !(value instanceof NullValue)).length))
 define(L, 'join', [p('self', L), p('separator', S)], (_c, l, sep) => (l as ListValue).join((sep as StringValue).data))
 define(L, 'reverse', [p('self', L)], (_c, l) => (l as ListValue).derive((l as ListValue).data.slice().reverse()))
 define(L, 'flat', [p('self', L)], (_c, l) => (l as ListValue).flatten())
@@ -787,6 +833,7 @@ define(L, 'sort', [p('self', L)], (_c, l) => (l as ListValue).sort())
 define(L, 'map', [p('self', L), p('value', Any)], (_c, l) => l!)
 define(L, 'filter', [p('self', L), p('value', B)], (_c, l) => l!)
 define(L, 'reduce', [p('self', L), p('value', Any), p('acc', Any)], (_c, l) => l!)
+define(L, 'countWhere', [p('self', L), p('value', B)], (_c, l) => l!)
 
 define(O, 'isEmpty', [p('self', O)], (_c, o) => bool((o as ObjectValue).isEmpty()))
 define(O, 'keys', [p('self', O)], (_c, o) => new ListValue((o as ObjectValue).keys()))
@@ -1112,7 +1159,7 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     fn = findMethod(subject, name)
     if (!fn && subject === NULL) return NULL
   } else fn = Object.hasOwn(globals, name.toLowerCase()) ? globals[name.toLowerCase()] : null
-  if (subject instanceof ListValue && ['reduce', 'filter', 'map'].includes(name.toLowerCase()) && fn) {
+  if (subject instanceof ListValue && ['reduce', 'filter', 'map', 'countwhere'].includes(name.toLowerCase()) && fn) {
     const lower = name.toLowerCase()
     if (lower === 'reduce') {
       if (args.length < 2) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
@@ -1123,6 +1170,11 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     }
     if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
     if (args.length > 1) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
+    if (lower === 'countwhere') {
+      let count = 0
+      for (let i = 0; i < subject.length(); i++) if (testValue(args[0], childScope(scope, { index: num(i), value: subject.get(i) }))) count++
+      return num(count)
+    }
     const out: Value[] = []
     for (let i = 0; i < subject.length(); i++) {
       const item = subject.get(i)
@@ -1209,10 +1261,13 @@ export function summaryScope(values: Value[], realm: BaseRealm, today: Date): Sc
 
 /** Built-in summaries, keyed by the first non-null value's type. */
 export const DEFAULT_SUMMARIES: Array<[TypeRef, Record<string, string>]> = [
-  [N, { Average: 'values.mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)' }],
+  [N, {
+    Average: 'values.mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)',
+    Variance: 'values.variance().round(2)', P25: 'values.percentile(25)', P75: 'values.percentile(75)', P90: 'values.percentile(90)',
+  }],
   [D, { Earliest: 'values.earliest()', Latest: 'values.latest()', Range: '(values.latest() - values.earliest())' }],
   [B, { Checked: 'values.filter(value == true).length', Unchecked: 'values.filter(value == false).length' }],
-  [Any, { Empty: 'values.filter(value.isType("null")).length', Filled: 'values.filter(!value.isType("null")).length', Unique: 'values.unique().length' }],
+  [Any, { Empty: 'values.filter(value.isType("null")).length', Filled: 'values.filter(!value.isType("null")).length', Unique: 'values.unique().length', CountDistinct: 'values.countDistinct()', Mode: 'values.mode()' }],
 ]
 
 export function summaryFormulasFor(sample: Value | undefined): Record<string, string> {

@@ -3,6 +3,9 @@ import {
   BooleanValue, DateValue, DurationValue, ErrorValue, ListValue, NULL, NullValue, NumberValue, ObjectValue, StringValue,
   evaluateValue, fromJS, type BaseRealm, type Scope, type Value,
 } from '../src/engine/values'
+import { summarizeValues } from '../src/engine/document'
+import { SUMMARY_NAMES, summaryNamesFor } from '../src/summaries'
+import en from '../locales/en.json'
 
 const realm: BaseRealm = { resolve: () => null, backlinks: () => [] }
 const TODAY = new Date(2026, 11, 10, 15, 30)
@@ -141,5 +144,111 @@ describe('math functions', () => {
     expect(Object.is(value('(-0.4).round()'), 0)).toBe(true)
     expect(Object.is(value('(-6).mod(3)'), 0)).toBe(true)
     expect(value('(1e-300).ln()')).toBeCloseTo(-690.7755, 3)
+  })
+})
+
+describe('statistics on lists', () => {
+  it.each([
+    ['[3, 1, 2].sum()', 6],
+    ['[3, 1, 2].mean()', 2],
+    ['[3, 1, 4, 2].median()', 2.5],
+    ['[3, 1, 2].min()', 1],
+    ['[3, 1, 2].max()', 3],
+    ['[2, 4, 4, 4, 5, 5, 7, 9].stddev()', 2],
+    ['[2, 4, 4, 4, 5, 5, 7, 9].variance()', 4],
+    ['[2, 4, 4, 4, 5, 5, 7, 9].sampleVariance()', 4.57142857142857],
+    ['[2, 4, 4, 4, 5, 5, 7, 9].sampleStddev()', 2.13808993529939],
+    ['[0.1, 0.2, 0.3].variance()', 0.00666666666666667],
+    ['[5].variance()', 0],
+    ['[1, 2, 3, 4].percentile(50)', 2.5],
+    ['[1, 2, 3, 4].percentile(25)', 1.75],
+    ['[1, 2, 3, 4].percentile(0)', 1],
+    ['[1, 2, 3, 4].percentile(100)', 4],
+    ['[4, 1, 3, 2].quantile(0.75)', 3.25],
+    ['[0.1, 0.2].quantile(0.5)', 0.15],
+    ['[7].percentile(90)', 7],
+    ['[1, 5, 9].range()', 8],
+    ['[0.3, 0.1].range()', 0.2],
+    ['[2, 3, 4].product()', 24],
+    ['[0.1, 3].product()', 0.3],
+    ['[1, "a", 1, null, 2, "a", "a"].countDistinct()', 3],
+    ['[1, 2, 3, 4].countWhere(value > 2)', 2],
+    ['[1, 2, 3].countWhere(index == 0)', 1],
+  ])('%s = %s', (source, expected) => expect(value(source)).toBe(expected))
+
+  it('finds the most frequent value, ties going to the first one seen', () => {
+    expect(value('[3, 1, 3, 2, 1].mode()')).toBe(3)
+    expect(value('["b", "a", "a", "b"].mode()')).toBe('b')
+    expect(value('["oak", null, null, "ash", "oak"].mode()')).toBe('oak')
+    expect(value('[1, "1", "1"].mode()')).toBe('1')
+    expect(value('[[1, 2], [1, 2], [3]].mode()')).toEqual([1, 2])
+  })
+
+  it('builds cumulative sums without floating noise, carrying the total over non-numbers', () => {
+    expect(value('[1, 2, 3].cumsum()')).toEqual([1, 3, 6])
+    expect(value('[0.1, 0.2, 0.3].cumsum()')).toEqual([0.1, 0.3, 0.6])
+    expect(value('[1, null, "x", 2].cumsum()')).toEqual([1, 1, 1, 3])
+    expect(value('[].cumsum()')).toEqual([])
+  })
+
+  it('measures the range of dates as a duration', () => {
+    expect(value('[date("2026-01-01"), date("2026-01-11"), date("2026-01-05")].range()')).toEqual({ ms: 10 * 86_400_000 })
+    expect(value('[2, date("2026-01-01"), 7].range()')).toBe(5)
+  })
+
+  it('returns null for empty lists and for lists without numbers', () => {
+    for (const fn of ['mode()', 'range()', 'variance()', 'sampleVariance()', 'sampleStddev()', 'percentile(50)', 'quantile(0.5)', 'product()', 'min()', 'max()', 'sum()', 'median()', 'stddev()']) {
+      expect(value(`[].${fn}`)).toBeNull()
+    }
+    for (const fn of ['range()', 'variance()', 'percentile(50)', 'product()']) expect(value(`["a", null].${fn}`)).toBeNull()
+    expect(value('[4].sampleVariance()')).toBeNull()
+    expect(value('[].countDistinct()')).toBe(0)
+    expect(value('[].countWhere(value > 1)')).toBe(0)
+    expect(value('nothing.variance()')).toBeNull()
+    expect(value('[1, 2].percentile(nothing)')).toBeNull()
+  })
+
+  it('rejects out-of-range percentiles and wrong types', () => {
+    expect(error('[1, 2].percentile(120)')).toBe('Invalid argument in "percentile": expected a number from 0 to 100, given 120.')
+    expect(error('[1, 2].percentile(-1)')).toBe('Invalid argument in "percentile": expected a number from 0 to 100, given -1.')
+    expect(error('[1, 2].quantile(1.5)')).toBe('Invalid argument in "quantile": expected a number from 0 to 1, given 1.5.')
+    expect(error('[1, 2].quantile(0 / 0)')).toBe('Invalid argument in "quantile": expected a number from 0 to 1, given NaN.')
+    expect(error('[1, 2].percentile("50")')).toBe('Type error in "percentile", parameter "percentile". Expected Number, given String.')
+    expect(error('[1, 2].countWhere()')).toBe('Cannot call function "countWhere", not enough arguments.')
+    expect(error('(5).variance()')).toBe('Cannot find function "variance" on type Number')
+    expect(error('[1e200, 1e200].product()')).toBe('Invalid argument in "product": the result is too large to represent.')
+  })
+
+  it('treats an erroring countWhere condition as false, like filter', () => {
+    expect(value('[1, "a", 3].countWhere(value.sqrt() > 1)')).toBe(1)
+  })
+
+  it('handles large lists without exhausting the stack', () => {
+    const many = Array.from({ length: 200_000 }, (_, index) => index)
+    expect(value('items.max()', { items: many })).toBe(199_999)
+    expect(value('items.min()', { items: many })).toBe(0)
+    expect(value('items.range()', { items: many })).toBe(199_999)
+    expect(value('items.percentile(50)', { items: many })).toBe(99_999.5)
+  })
+})
+
+describe('column summaries', () => {
+  it('offers the new summaries per column type, each with a locale name', () => {
+    expect(summaryNamesFor([null, 3, 4])).toEqual(['Average', 'Min', 'Max', 'Sum', 'Range', 'Median', 'Stddev', 'Variance', 'P25', 'P75', 'P90', 'Empty', 'Filled', 'Unique', 'CountDistinct', 'Mode'])
+    expect(summaryNamesFor(['a'])).toEqual(['Empty', 'Filled', 'Unique', 'CountDistinct', 'Mode'])
+    expect(summaryNamesFor([true])).toEqual(['Checked', 'Unchecked', 'Empty', 'Filled', 'Unique', 'CountDistinct', 'Mode'])
+    for (const key of Object.values(SUMMARY_NAMES)) expect(en).toHaveProperty(`bases.${key}`)
+  })
+
+  it('computes the new summaries', () => {
+    expect(summarizeValues([2, 4, 4, 4, 5, 5, 7, 9], 'Variance')).toBe(4)
+    expect(summarizeValues([1, 2, 3, 4, 5], 'P25')).toBe(2)
+    expect(summarizeValues([1, 2, 3, 4, 5], 'P75')).toBe(4)
+    expect(summarizeValues([1, 2, 3, 4, 5], 'P90')).toBe(4.6)
+    expect(summarizeValues(['oak', 'ash', 'oak', null, ''], 'Mode')).toBe('oak')
+    expect(summarizeValues(['oak', 'ash', 'oak', null, ''], 'CountDistinct')).toBe(2)
+    expect(summarizeValues([null, null], 'Mode')).toBeNull()
+    expect(summarizeValues([1, 1.5, 1], 'Mode')).toBe(1)
+    expect(summarizeValues([0.1, 0.2, 0.3], 'Variance')).toBe(0.01)
   })
 })
