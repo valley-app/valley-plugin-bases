@@ -10,7 +10,7 @@ import type { BaseController } from '../controller'
 import { actionValue, stringValue, useBaseViewActions, useLiveBaseController } from '../viewActions'
 import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
 import { PropertyOptions } from '../menus'
-import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
+import { VIRTUAL_CELL_BUDGET, VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 300
@@ -127,7 +127,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     items.forEach((item, index) => { keyIndex.set(item.key, index); if (item.row && !rowIndex.has(item.row.id)) rowIndex.set(item.row.id, index) })
     return { items, groupRows, groupItems, keyIndex, rowIndex }
   }, [rows, groups, rowHeight])
-  const virtual = useVirtualRows(rootRef, model.items, rows.length > VIRTUAL_THRESHOLD, [
+  const virtual = useVirtualRows(rootRef, model.items, rows.length > VIRTUAL_THRESHOLD || rows.length * Math.max(1, view.columns.length) > VIRTUAL_CELL_BUDGET, [
     editing ? model.rowIndex.get(editing.row) : undefined,
     focused === null ? undefined : model.keyIndex.get(focused),
     pending ? model.keyIndex.get(pending.key) : undefined,

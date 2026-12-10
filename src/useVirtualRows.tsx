@@ -2,6 +2,8 @@ import { React } from './runtime'
 
 /** Views with more rows than this render only the rows near the visible area. */
 export const VIRTUAL_THRESHOLD = 200
+/** Tables with more cells than this (rows times columns) window their rows too, so wide tables stay light. */
+export const VIRTUAL_CELL_BUDGET = 6000
 const OVERSCAN = 400
 const INITIAL = 1200
 

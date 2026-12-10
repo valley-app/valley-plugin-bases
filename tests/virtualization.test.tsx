@@ -241,6 +241,41 @@ describe.each(PLACES)('table windowing (%s)', (place) => {
   }, 30_000)
 })
 
+const WIDE_PROPERTIES = Array.from({ length: 120 }, (_, index) => `p${index}`)
+const WIDE = [
+  'formulas:',
+  ...Array.from({ length: 30 }, (_, index) => `  f${index}: rank + ${index}`),
+  'views:',
+  '  - type: table',
+  '    name: Rows',
+  `    order: [file.name, ${WIDE_PROPERTIES.join(', ')}, ${Array.from({ length: 30 }, (_, index) => `formula.f${index}`).join(', ')}]`,
+  '    sort:',
+  '      - property: rank',
+  '        direction: ASC',
+  '',
+].join('\n')
+
+describe.each(PLACES)('wide table windowing (%s)', (place) => {
+  it('windows 200 rows of 150 columns by their cell count', async () => {
+    const { container } = mount(place, WIDE, 200)
+    await ready(container)
+    const rows = container.querySelectorAll('.base-row')
+    expect(rows.length).toBeGreaterThan(5)
+    expect(rows.length).toBeLessThan(60)
+    expect(view(container).classList.contains('is-windowed')).toBe(true)
+    expect(rows[0].querySelectorAll('[data-property]').length).toBeGreaterThanOrEqual(150)
+    expect(spacerTotal(container) + rows.length * 30).toBe(200 * 30)
+    expect(container.querySelector('[data-row-path="Notes/N0.md"] [data-property="formula.f2"]')?.textContent).toBe('2')
+  }, 20_000)
+
+  it('keeps every row of a narrow table below the row threshold', async () => {
+    const { container } = mount(place, TABLE, 200)
+    await ready(container)
+    expect(container.querySelectorAll('.base-row')).toHaveLength(200)
+    expect(view(container).classList.contains('is-windowed')).toBe(false)
+  }, 20_000)
+})
+
 describe('windowing scroll contexts', () => {
   it('follows the note scroller around a code block that is only partly visible', async () => {
     const { container } = mount('code block')
