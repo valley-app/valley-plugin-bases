@@ -198,6 +198,7 @@ const css = `
 .base-kanban-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:32px 16px; color:var(--text-secondary); text-align:center; }
 .base-kanban-placeholder > .base-icon { color:var(--text-tertiary, var(--text-secondary)); }
 .base-kanban-placeholder-title { color:var(--text-color); font-weight:var(--font-semi-bold, 600); font-size:var(--normal-font-size, 0.9375rem); }
+.base-empty-rows .base-empty-new { margin-top:6px; border:1px solid var(--base-border); }
 .base-kanban-placeholder .base-picker { margin-top:6px; border:1px solid var(--base-border); }
 
 /* Calendar */

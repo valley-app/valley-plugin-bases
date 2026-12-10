@@ -173,6 +173,18 @@ export default function BaseEditor(props: BaseEditorProps) {
       {!sourceView && view && view.type === 'table' && <TableView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'cards' && <CardsView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'list' && <ListView view={view} rows={rows} actions={actions} />}
+      {!sourceView && view && rows.length === 0 && ['table', 'cards', 'list'].includes(view.type) && (
+        <div className="base-kanban-placeholder base-empty-rows">
+          <Icon name={viewIcon(view.type)} size={28} />
+          <div className="base-kanban-placeholder-title">{text(search ? 'emptySearch' : 'emptyRows')}</div>
+          {!readonly && <div className="base-kanban-placeholder-text">{text('emptyRowsHint')}</div>}
+          {!readonly && (
+            <button type="button" className="base-toolbar-button base-empty-new" onClick={(event) => void controller.newNote(false, undefined, undefined, undefined, { anchor: event.currentTarget, align: 'start', gap: 4 })}>
+              <Icon name="plus" size={16} /><span className="base-toolbar-label">{text('newNoteDialog')}</span>
+            </button>
+          )}
+        </div>
+      )}
       {!sourceView && view && view.type === 'kanban' && <KanbanView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'calendar' && <CalendarView controller={controller} view={view} rows={rows} actions={actions} embedded={embedded} scope={relPath} />}
       {!sourceView && view && view.type === 'map' && <MapView controller={controller} view={view} rows={rows} actions={actions} embedded={embedded} />}

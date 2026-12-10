@@ -20,11 +20,11 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setup(activePath: string | null = null) {
+function setup(activePath: string | null = null, overrides: Record<string, string> = {}) {
   const mock = createMockValleyApi({
     manifest: { id: 'bases' },
     activePath,
-    files: { 'Alpha.md': '---\nstatus: Todo\n---\n# Alpha\n', 'Plan.base': TABLE, 'Note.md': `# Plan\n\n![[Plan.base#Grove]]\n`, 'Block.md': `# Block\n\n\`\`\`base\n${TABLE}\`\`\`\n` },
+    files: { 'Alpha.md': '---\nstatus: Todo\n---\n# Alpha\n', 'Plan.base': TABLE, 'Note.md': `# Plan\n\n![[Plan.base#Grove]]\n`, 'Block.md': `# Block\n\n\`\`\`base\n${TABLE}\`\`\`\n`, ...overrides },
     indexEntries: [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: { status: 'Todo' } }],
   })
   vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
@@ -204,5 +204,58 @@ describe('palette commands choose the active base', () => {
       expect(result.ok).toBe(false)
       if (!result.ok) expect(result.error.message).toBe('This base is read-only.')
     }
+  })
+})
+
+describe.each(PLACES)('empty view state (%s)', (place) => {
+  const EMPTY = 'views:\n  - type: table\n    name: Grove\n    filters: status == "Done"\n    order: [file.name, status]\n'
+  function mountEmpty(source = EMPTY) {
+    const harness = setup(null, { 'Plan.base': source, 'Block.md': `# Block\n\n\`\`\`base\n${source}\`\`\`\n` })
+    const mounted = render(place === 'standalone'
+      ? <BaseEditor relPath="Plan.base" tab={{ id: target.tabId }} mountedView={target} />
+      : place === 'embed'
+        ? <BaseEditor relPath="Plan.base" thisPath="Note.md" viewName="Grove" />
+        : <BaseEditor editableSource relPath="Block.md" thisPath="Block.md" source={source} />)
+    cleanups.push(mounted.unmount)
+    return { ...harness, mounted }
+  }
+
+  it('offers New when the view has no rows and opens the New popover from it', async () => {
+    const { panels, mock } = mountEmpty()
+    expect(await screen.findByText('No notes in this view')).toBeInTheDocument()
+    const button = await screen.findByRole('button', { name: 'New note' })
+    fireEvent.click(button)
+    const note = await waitFor(() => { const panel = panels.find((item) => item.options?.ariaLabel === 'New note'); expect(panel).toBeTruthy(); return panel! })
+    expect((note.target as { anchor: Element }).anchor).toBe(button)
+    await waitFor(async () => expect(await mock.api.realm.readFile('Untitled.md')).toContain('status: Done'))
+    expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
+  })
+
+  it('names the search when it hides every row', async () => {
+    const { mounted } = mountEmpty(TABLE)
+    await waitFor(() => expect(mounted.container.querySelector('.base-toolbar')).not.toBeNull())
+    expect(screen.queryByText('No notes in this view')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(await screen.findByPlaceholderText('Search...'), { target: { value: 'nothing like this' } })
+    expect(await screen.findByText('No notes match the search')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New note' })).toBeInTheDocument()
+  })
+})
+
+describe('empty view state without editing', () => {
+  it('shows no New action in a read-only base', async () => {
+    setup()
+    const mounted = render(<BaseEditor relPath="Note.md" thisPath="Note.md" source={'views:\n  - type: list\n    name: Grove\n    filters: status == "Done"\n'} />)
+    cleanups.push(mounted.unmount)
+    expect(await screen.findByText('No notes in this view')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New note' })).toBeNull()
+  })
+
+  it('leaves calendar and board views to their own layout', async () => {
+    setup()
+    const mounted = render(<BaseEditor editableSource relPath="Block.md" thisPath="Block.md" source={'views:\n  - type: kanban\n    name: Board\n    filters: status == "Done"\n'} />)
+    cleanups.push(mounted.unmount)
+    await waitFor(() => expect(mounted.container.querySelector('.base-toolbar')).not.toBeNull())
+    expect(screen.queryByText('No notes in this view')).toBeNull()
   })
 })
