@@ -2,7 +2,8 @@ import { React, api, text } from '../runtime'
 import { isMap, parseDocument } from 'yaml'
 import { Icon } from '../icons'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, displayDate, mismatchesType, type CellActions } from '../cells'
+import { fileMenuItems } from '../fileMenu'
 import { cellText, displayPropertyId, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
@@ -39,6 +40,25 @@ function contentText(column: BaseColumn, row: BaseRow): string {
   }
   return cellText(row.cells[column.key])
 }
+
+/** A cell's value as the table shows it, as plain text (copying a cell). */
+export function cellDisplayText(column: BaseColumn, row: BaseRow): string {
+  if (column.kind === 'note') {
+    if (!row.hasFrontmatter) return ''
+    const widget = row.widgets[column.key] ?? column.widget ?? 'text'
+    const raw = row.raw[column.key]
+    if ((widget === 'date' || widget === 'datetime') && typeof raw === 'string') return displayDate(raw, widget === 'datetime')
+    if (widget === 'checkbox') return typeof raw === 'boolean' ? String(raw) : ''
+    const shown = rawCellText(widget, raw)
+    return (Array.isArray(shown) ? shown.join(', ') : shown).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target, label) => label ?? target)
+  }
+  const cell = row.cells[column.key]
+  if (cell && typeof cell === 'object' && cell.__baseValue === 'date') return displayDate(cell.value, cell.time)
+  return cellText(cell)
+}
+
+/** Columns whose cell stands for the row's own file. */
+const FILE_COLUMNS = new Set(['file.name', 'file.file', 'file.path', 'file.fullname', 'file.basename'])
 
 function hasGroupSummary(summaries: Record<string, BaseSummary> | undefined): boolean {
   return Boolean(summaries && Object.values(summaries).some((summary) => summary.value !== null || summary.name))
@@ -304,7 +324,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
               />
             ) : null
           ) : column.key === 'file.name' ? (
-            <a href="#" className="base-link" onClick={(event) => { event.preventDefault(); event.stopPropagation(); actions.openFile(row.id, event) }}>{cellText(row.cells[column.key])}</a>
+            <a href="#" className="base-link" data-base-link={row.id} onClick={(event) => { event.preventDefault(); event.stopPropagation(); actions.openFile(row.id, event) }}>{cellText(row.cells[column.key])}</a>
           ) : (
             <CellValue cell={row.cells[column.key]} actions={actions} />
           )}
@@ -371,11 +391,19 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       data-virtual-index={index}
       style={{ gridTemplateColumns: template, minWidth: totalWidth, height: multiplier > 1 ? rowHeight : undefined }}
       onContextMenu={(event) => {
-        if ((event.target as HTMLElement).closest('input')) return
+        const target = event.target as HTMLElement
+        if (target.closest('input')) return
         event.preventDefault()
+        const cellElement = target.closest<HTMLElement>('[data-property]')
+        const column = view.columns.find((item) => item.key === cellElement?.dataset.property)
+        const links = [...(cellElement?.querySelectorAll<HTMLElement>('[data-base-link]') ?? [])].map((link) => link.dataset.baseLink!).filter(Boolean)
+        const link = target.closest<HTMLElement>('[data-base-link]')?.dataset.baseLink || (column && FILE_COLUMNS.has(column.key) ? row.id : links.length === 1 ? links[0] : '')
+        const anchor = cellElement ?? event.currentTarget
+        if (link || !column) { openMenuAt(fileMenuItems(link || row.id, anchor, actions.openFile), event.clientX, event.clientY); return }
+        const value = cellDisplayText(column, row)
         openMenuAt([
-          { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-          { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
+          ...(value ? [{ id: 'copy-value', label: text('copyValue'), onSelect: () => void api.ui.writeClipboardText(value).catch(() => undefined) }, { type: 'separator' as const }] : []),
+          ...fileMenuItems(row.id, anchor, actions.openFile),
         ], event.clientX, event.clientY)
       }}
     >

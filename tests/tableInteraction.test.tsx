@@ -19,11 +19,11 @@ const TABLE = [
 ].join('\n')
 
 const NOTES: Record<string, string> = {
-  'Alpha.md': '---\ntitle: Alpha\nwhen: 2026-12-01\nat: 2026-12-01T09:30\n---\n# Alpha\n',
+  'Alpha.md': '---\ntitle: Alpha\nwhen: 2026-12-01\nat: 2026-12-01T09:30\nrelated: "[[Beta]]"\n---\n# Alpha\n',
   'Beta.md': '---\ntitle: Beta\nwhen: 2026-11-02\nat: 2026-11-02T18:05\n---\n# Beta\n',
 }
 const FRONTMATTER: Record<string, Record<string, unknown>> = {
-  'Alpha.md': { title: 'Alpha', when: '2026-12-01', at: '2026-12-01T09:30' },
+  'Alpha.md': { title: 'Alpha', when: '2026-12-01', at: '2026-12-01T09:30', related: '[[Beta]]' },
   'Beta.md': { title: 'Beta', when: '2026-11-02', at: '2026-11-02T18:05' },
 }
 
@@ -230,5 +230,101 @@ describe.each(PLACES)('column header menu (%s)', (place) => {
     fireEvent.change(input, { target: { value: 'title + "?"', selectionStart: 11, selectionEnd: 11 } })
     fireEvent.blur(input)
     await waitFor(async () => expect((await savedBase()).formulas.shout).toBe('title + "?"'))
+  })
+})
+
+const WITH_LINK = TABLE.replace('order: [file.name, title, when, at]', 'order: [file.name, title, when, related]')
+
+describe.each(PLACES)('cell context menu (%s)', (place) => {
+  it('offers the file actions the host supports on a file cell', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'file.name'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(menuIds(menu).filter((id) => id !== '-')).toEqual(['open', 'open-tab', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
+    expect(lastMenu(menu).find((item) => item.id === 'reveal-system')!.label).toBe('Reveal in Finder')
+    expect(lastMenu(menu).find((item) => item.id === 'delete')!.danger).toBe(true)
+    choose(menu, 'copy-path')
+    expect(clipboard).toHaveBeenCalledWith('Alpha.md')
+    choose(menu, 'reveal-files')
+    expect(mock.api.workspace.revealInFiles).toHaveBeenCalledWith('Alpha.md')
+    choose(menu, 'reveal-system')
+    choose(menu, 'open-default')
+    expect(mock.osFileActions).toEqual(expect.arrayContaining([expect.objectContaining({ action: 'openWithDefaultApp', relPath: 'Alpha.md' })]))
+    const open = vi.spyOn(mock.api.workspace, 'openFile')
+    choose(menu, 'open-tab')
+    expect(open).toHaveBeenCalledWith('Alpha.md', undefined, { newTab: true })
+  })
+
+  it('acts on the linked file from a link cell', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
+    await waitFor(() => expect(cellOf(container, 'Alpha.md', 'note.related').querySelector('[data-base-link]')).toBeTruthy())
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'note.related'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(menuIds(menu)).toContain('open')
+    expect(menuIds(menu)).not.toContain('copy-value')
+    choose(menu, 'copy-path')
+    expect(clipboard).toHaveBeenCalledWith('Beta.md')
+  })
+
+  it('renames the file in place through the guarded rename', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'file.name'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    choose(menu, 'rename')
+    await screen.findByRole('dialog', { name: 'Rename Alpha.md' })
+    const input = screen.getByRole('textbox', { name: 'File name' }) as HTMLInputElement
+    expect(input.value).toBe('Alpha')
+    fireEvent.change(input, { target: { value: 'sub/Gamma' } })
+    fireEvent.submit(input.closest('form')!)
+    expect(await screen.findByRole('alert')).toHaveTextContent('slash')
+    fireEvent.change(input, { target: { value: 'Gamma' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => expect(mock.api.realm.renameTextDocumentGuarded).toHaveBeenCalledWith('Alpha.md', 'Gamma.md', expect.any(String)))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rename Alpha.md' })).toBeNull())
+    expect(await mock.api.realm.readFile('Gamma.md')).toContain('title: Alpha')
+  })
+
+  it('moves the file to the trash only after confirmation and offers undo', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    const confirm = vi.spyOn(mock.api.ui, 'confirm').mockResolvedValueOnce('cancel').mockResolvedValueOnce('delete')
+    const undo = vi.spyOn(mock.api.undo, 'push')
+    fireEvent.contextMenu(cellOf(container, 'Beta.md', 'note.title'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    choose(menu, 'delete')
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    expect(confirm.mock.calls[0][0].title).toBe('Delete Beta.md')
+    expect(mock.api.realm.trashTextDocumentGuarded).not.toHaveBeenCalled()
+    choose(menu, 'delete')
+    await waitFor(() => expect(mock.api.realm.trashTextDocumentGuarded).toHaveBeenCalledWith('Beta.md', expect.any(String)))
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1))
+    expect(await mock.api.realm.readFile('Beta.md')).toBe('')
+    await act(async () => { await undo.mock.calls[0][0].undo() })
+    expect(await mock.api.realm.readFile('Beta.md')).toContain('title: Beta')
+  })
+
+  it('copies the shown value of other cells, followed by the row file actions', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'note.title'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(menuIds(menu)[0]).toBe('copy-value')
+    expect(lastMenu(menu)[0].label).toBe('Copy value')
+    expect(menuIds(menu)).toEqual(expect.arrayContaining(['open', 'rename', 'copy-path', 'delete']))
+    choose(menu, 'copy-value')
+    expect(clipboard).toHaveBeenLastCalledWith('Alpha')
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'note.when'))
+    await waitFor(() => expect(menu).toHaveBeenCalledTimes(2))
+    choose(menu, 'copy-value')
+    expect(clipboard).toHaveBeenLastCalledWith(cellOf(container, 'Alpha.md', 'note.when').textContent)
+    expect(clipboard.mock.calls.at(-1)![0]).toMatch(/2026/)
+    choose(menu, 'copy-path')
+    expect(clipboard).toHaveBeenLastCalledWith('Alpha.md')
   })
 })
