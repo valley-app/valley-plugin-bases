@@ -388,6 +388,9 @@ interface Row {
   values: Map<string, Value>
 }
 
+/** Files and folders whose name starts with a dot are hidden and not part of any base. */
+const HIDDEN_PATH = /(?:^|\/)\./
+
 export function evaluateBase(content: string, relPath: string, entries: readonly IndexEntry[], thisPath?: string, options: EvaluateOptions = {}): BaseEvaluation {
   const name = basename(relPath).replace(/\.[^.]+$/, '')
   const issues: string[] = []
@@ -404,7 +407,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const config = parsed
 
   const today = options.today ?? new Date()
-  const sources = entries.filter((entry) => !entry.excluded).map(fileSource).sort((a, b) => a.path.localeCompare(b.path))
+  const sources = entries.filter((entry) => !entry.excluded && !HIDDEN_PATH.test(entry.relPath)).map(fileSource).sort((a, b) => a.path.localeCompare(b.path))
   const realm = createRealm(sources)
   const properties = isRecord(config.properties)
     ? Object.fromEntries(Object.entries(config.properties).map(([key, value]) => [normalizePropertyId(key), value]))
@@ -414,7 +417,8 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const propertyTypes = options.propertyTypes ?? {}
 
   const thisTarget = thisPath ?? relPath
-  const thisSource = sources.find((source) => source.path === thisTarget) ?? { path: thisTarget, ctime: 0, mtime: 0, size: 0, frontmatter: {}, links: [], embeds: [], inlineTags: [] }
+  const thisEntry = HIDDEN_PATH.test(thisTarget) ? entries.find((entry) => entry.relPath === thisTarget) : undefined
+  const thisSource = (thisEntry ? fileSource(thisEntry) : sources.find((source) => source.path === thisTarget)) ?? { path: thisTarget, ctime: 0, mtime: 0, size: 0, frontmatter: {}, links: [], embeds: [], inlineTags: [] }
   const makeScope = (source: BaseFileSource, thisScope: Scope | null): Scope => {
     const cache = new Map<string, Value>()
     const evaluating = new Set<string>()

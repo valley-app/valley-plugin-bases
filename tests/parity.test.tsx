@@ -342,3 +342,28 @@ describe.each(PLACES)('Every link occurrence in file.links (%s)', (place) => {
     expect([...probe.querySelectorAll('.base-td')].map((cell) => cell.textContent?.trim()).filter(Boolean).at(-1)).toBe('3')
   })
 })
+
+describe('Hidden folders', () => {
+  const entry = (relPath: string, frontmatter: Record<string, unknown> = {}) => ({ relPath, title: relPath.replace(/^.*\//, '').replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, frontmatter })
+  const entries = [entry('Visible.md'), entry('Notes/v1.2/Kept.md'), entry('.archive/Old.md'), entry('Notes/.trash/Deep.md'), entry('Notes/.Dotted.md'), entry('.drafts/Note.md', { least: 2 })]
+  const ids = (source: string, thisPath?: string) => evaluateBase(source, 'Plants.base', entries, thisPath).views[0].rows.map((row) => row.id)
+
+  it('leaves files in folders and files whose name starts with a dot out of a base without filters', () => {
+    expect(ids('')).toEqual(['Notes/v1.2/Kept.md', 'Visible.md'])
+    expect(ids('views:\n  - type: table\n    name: All\n')).toEqual(['Notes/v1.2/Kept.md', 'Visible.md'])
+  })
+
+  it('does not reach hidden files through filters, but keeps the note a base is shown in', () => {
+    expect(ids('filters: file.inFolder(".archive")\n')).toEqual([])
+    expect(evaluateBase('formulas:\n  least: this.least\nviews:\n  - type: table\n    name: All\n    order: [formula.least]\n', 'Plants.base', entries, '.drafts/Note.md').views[0].rows.map((row) => row.cells['formula.least'])).toEqual([2, 2])
+  })
+})
+
+describe.each(PLACES)('Hidden folders (%s)', (place) => {
+  it('counts only visible files in a base without filters', async () => {
+    const { container } = mount(place, 'views:\n  - type: table\n    name: All\n', { ...NOTES, '.archive/Old.md': { habitat: 'fen' }, 'Plants/.trash/Gone.md': { habitat: 'fen' } })
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    await waitFor(() => expect(within(toolbar(container)).getByText('2 results')).toBeTruthy())
+    expect(container.textContent).not.toContain('fen')
+  })
+})
