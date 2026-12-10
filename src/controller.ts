@@ -97,6 +97,8 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const active = chosen ?? Math.max(0, viewName ? raw.views.findIndex((item) => item.name === viewName) : 0)
   const doc = React.useMemo(() => evaluateBase(content, relPath, entries, thisPath, { propertyTypes: types, view: active }), [content, relPath, entries, thisPath, types, active])
   const requestedView = viewName ? doc.views.findIndex((item) => item.name === viewName) : -1
+  /** The embed's `#view` when the base has no view of that name and the first view is shown in its place. */
+  const missingView = viewName && chosen === null && requestedView < 0 && doc.views.length ? viewName : null
   const index = Math.min(active, Math.max(0, doc.views.length - 1))
   const view = doc.views[index]
   const config: BaseEditableView = raw.views[index] ?? {}
@@ -246,7 +248,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    rows, available: view?.available ?? [], openFile, newNote, noteMatches, editProperty, editProperties,
+    rows, available: view?.available ?? [], missingView, openFile, newNote, noteMatches, editProperty, editProperties,
   }
   React.useLayoutEffect(() => {
     live.controller = controller

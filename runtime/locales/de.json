@@ -123,6 +123,7 @@
   "bases.emptyRows": "Keine Notizen in dieser Ansicht",
   "bases.emptySearch": "Keine Notizen entsprechen der Suche",
   "bases.emptyRowsHint": "Neue Notizen erhalten die Eigenschaften und Filterwerte dieser Ansicht.",
+  "bases.viewNotFound": "Ansicht „{{name}}“ nicht gefunden. Stattdessen wird „{{view}}“ angezeigt.",
   "bases.noResults": "Keine Ergebnisse",
   "bases.none": "Keine",
   "bases.noneTrue": "Keines der folgenden trifft zu",

@@ -43,7 +43,7 @@ Each note appears on the day of its `startDate` property (`note.start`, a formul
 
 Dragging an event to another day (or to a time in week and day view, snapped to 15 minutes) writes the new start and moves the end by the same amount, keeping each value's date-only or date-time form, in one undoable edit. Dragging an event's trailing edge changes only `endDate`. Clicking an event opens its note, with Cmd or Ctrl in a new tab; clicking an empty day creates a note dated that day, and an empty time slot a note with that start and a one-hour end. Dates computed by a formula are shown but not dragged. `weekStartDay` sets the first column. Without `startDate` the view asks for a date property.
 
-Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels.
+Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels. When the base has no view of the embed's name, the embed says so, naming the missing view, and shows the first view until you pick another.
 
 ### Toolbar
 

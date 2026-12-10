@@ -160,6 +160,7 @@ export default function BaseEditor(props: BaseEditorProps) {
           <span className="base-search-count">{text('showingCount', { count })}</span>
         </div>
       )}
+      {!sourceView && controller.missingView && view && <div className="base-view-missing" role="status">{text('viewNotFound', { name: controller.missingView, view: view.name })}</div>}
       {(snapshot?.error || error) && (
         <div className="base-error" role="alert">
           <p>{snapshot?.error || error}</p>

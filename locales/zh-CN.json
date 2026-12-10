@@ -123,6 +123,7 @@
   "bases.emptyRows": "此视图中没有笔记",
   "bases.emptySearch": "没有符合搜索条件的笔记",
   "bases.emptyRowsHint": "新笔记会获得此视图的属性和筛选值。",
+  "bases.viewNotFound": "未找到视图“{{name}}”。改为显示“{{view}}”。",
   "bases.noResults": "没有结果",
   "bases.none": "无",
   "bases.noneTrue": "以下均不为真",

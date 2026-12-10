@@ -123,6 +123,7 @@
   "bases.emptyRows": "No notes in this view",
   "bases.emptySearch": "No notes match the search",
   "bases.emptyRowsHint": "New notes get the properties and filter values of this view.",
+  "bases.viewNotFound": "View \"{{name}}\" not found. Showing \"{{view}}\" instead.",
   "bases.noResults": "No results",
   "bases.none": "None",
   "bases.noneTrue": "None of the following are true",

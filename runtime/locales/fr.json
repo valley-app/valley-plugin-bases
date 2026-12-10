@@ -123,6 +123,7 @@
   "bases.emptyRows": "Aucune note dans cette vue",
   "bases.emptySearch": "Aucune note ne correspond à la recherche",
   "bases.emptyRowsHint": "Les nouvelles notes reçoivent les propriétés et les valeurs de filtre de cette vue.",
+  "bases.viewNotFound": "Vue « {{name}} » introuvable. « {{view}} » est affichée à la place.",
   "bases.noResults": "Aucun résultat",
   "bases.none": "Aucune",
   "bases.noneTrue": "Aucune des conditions suivantes n’est vraie",
