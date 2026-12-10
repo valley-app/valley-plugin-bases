@@ -89,13 +89,18 @@ function ExternalLink({ href, label }: { href: string; label: string }) {
   )
 }
 
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\w:.+-])/
+
 function PlainValues({ value }: { value: string }) {
   const preferences = normalizeLinkPreferences(api.settings.core.get('linkActions'))
   const parts: React.ReactNode[] = []
   let copied = 0
+  let plain = 0
   for (const match of value.matchAll(/(^|[\s(])(?=[+\p{L}\d])/gu)) {
     const from = match.index! + match[0].length
-    if (from < copied) continue
+    if (from < copied || from < plain) continue
+    const stamp = ISO_TIMESTAMP.exec(value.slice(from))
+    if (stamp) { plain = from + stamp[0].length; continue }
     const link = recognizeLinkValue(value.slice(from), api.getState().dateFormat)
     if (!link || !preferences[link.target.category].recognize) continue
     parts.push(value.slice(copied, from), <span key={from} className="base-link is-external" role="link" tabIndex={0}

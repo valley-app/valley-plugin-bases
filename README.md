@@ -47,6 +47,10 @@ Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `!
 
 The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters. When a filter expression of the view or the base cannot be evaluated (a syntax error, an unknown function, a wrong argument), Filter turns red and its tooltip names the expression and the error; rows on which a filter fails do not match.
 
+### Values in cells
+
+Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text.
+
 ### Large bases
 
 Table, list and cards views with more than 200 rows mount only the rows near the visible area, plus a margin above and below; spacers keep the full scroll height, so scrolling and the scrollbar behave as if every row were there. The window follows whatever scrolls the view: its own scroller in a `.base` tab or embed, and also the note around an embed or a ```` ```base ```` block. Summaries, search, sorting and grouping still use every row. The focused cell and a cell being edited stay mounted when they scroll out of view, and arrow keys or a focus request bring a row that is not mounted into view. Cards are windowed by whole rows of cards, with the column count taken from the view width.

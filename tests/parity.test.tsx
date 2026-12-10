@@ -162,3 +162,22 @@ describe.each(PLACES)('Filter error state (%s)', (place) => {
     expect(within(toolbar(container)).getByText('1 result')).toBeTruthy()
   })
 })
+
+describe.each(PLACES)('Timestamps in text columns (%s)', (place) => {
+  const notes = {
+    'Yarrow.md': { common: 'Common Yarrow', recorded: '2026-05-14T08:30:00' },
+    'Bergamot.md': { common: 'Wild Bergamot', recorded: '2026-06-02 17:05' },
+    'Sorrel.md': { common: 'mail@example.com', recorded: 'seen 2026-06-03' },
+  }
+  const source = 'views:\n  - type: table\n    name: All\n    order: [file.name, common, recorded]\n'
+
+  it('renders an ISO date and time in a text property as plain text', async () => {
+    const { container } = mount(place, source, notes)
+    await waitFor(() => expect(container.querySelectorAll('tbody tr, .base-row').length).toBeGreaterThan(0))
+    const cell = await waitFor(() => screen.getByText('2026-05-14T08:30:00'))
+    expect(cell.closest('.base-link, [role="link"]')).toBeNull()
+    expect(screen.getByText('2026-06-02 17:05').closest('.base-link, [role="link"]')).toBeNull()
+    expect(screen.getByText('seen 2026-06-03').querySelector('[role="link"]')).toBeNull()
+    expect(screen.getByText('mail@example.com').getAttribute('role')).toBe('link')
+  })
+})
