@@ -1,6 +1,6 @@
 # Bases
 
-Turn notes into databases. Bases builds tables, cards and lists from your files and their properties, with filters, sorting, groups and formulas, and keeps everything in plain Markdown.
+Turn notes into databases. Bases builds tables, cards, lists, boards and calendars from your files and their properties, with filters, sorting, groups and formulas, and keeps everything in plain Markdown.
 
 ![A card view with cover images built from note properties](gallery/dark/cards.png)
 
@@ -8,8 +8,9 @@ Turn notes into databases. Bases builds tables, cards and lists from your files 
 
 A `.base` file describes which notes to include and how to show them. Each note's properties become columns.
 
-- **Table**, **cards** and **list** layouts, each saved as a named view.
+- **Table**, **cards**, **list**, **map**, **kanban** and **calendar** layouts, each saved as a named view.
 - Cover images on cards come straight from a note property.
+- **Kanban boards** turn any property into columns: drag a card to change its status, drag columns to reorder them, and add a note straight into a column.
 - Sort, filter and choose visible properties from the toolbar.
 
 ## Groups and formulas

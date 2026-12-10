@@ -55,7 +55,7 @@ export interface BaseGroup {
 export interface BaseSortRule { property: string; direction: 'ASC' | 'DESC' }
 
 export interface BaseEvaluatedView {
-  type: 'table' | 'cards' | 'list' | 'map' | 'unsupported'
+  type: 'table' | 'cards' | 'list' | 'map' | 'kanban' | 'calendar' | 'unsupported'
   name: string
   columns: BaseColumn[]
   rows: BaseRow[]

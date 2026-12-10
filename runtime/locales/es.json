@@ -216,5 +216,15 @@
   "auto.f7dbc5e55b77": "Table of realm files",
   "auto.fa7374513f37": "[latitude, longitude]",
   "auto.fcc570f94cb3": "Read a Base file and its revision baseline",
-  "menu.newBase": "Nueva base"
+  "menu.newBase": "Nueva base",
+  "bases.kanban": "Kanban",
+  "bases.calendar": "Calendario",
+  "bases.columnWidth": "Ancho de columna",
+  "bases.kanbanAddColumns": "Añadir columnas",
+  "bases.kanbanChooseGroup": "Elige una propiedad para agrupar",
+  "bases.calendarStartDate": "Fecha de inicio",
+  "bases.calendarEndDate": "Fecha de fin",
+  "bases.calendarWeekStart": "La semana empieza el",
+  "bases.calendarMonday": "Lunes",
+  "bases.calendarSunday": "Domingo"
 }

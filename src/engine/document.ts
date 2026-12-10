@@ -508,7 +508,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     const order = (view.order ?? ['file.name']).filter((id) => splitPropertyId(id).type !== 'file' || FILE_PROPERTIES.includes(id))
     const keys = new Set([...order, 'file.name', 'file.path', 'file.ext'])
     if (view.groupBy) keys.add(view.groupBy.property)
-    for (const option of ['image', 'coordinates', 'markerIcon', 'markerColor']) if (typeof view.options[option] === 'string' && view.options[option]) keys.add(normalizePropertyId(view.options[option] as string))
+    for (const option of ['image', 'coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate']) if (typeof view.options[option] === 'string' && view.options[option]) keys.add(normalizePropertyId(view.options[option] as string))
     const toRow = (row: Row): BaseRow => {
       const cells: Record<string, BaseCell> = {}
       const raw: Record<string, unknown> = {}
@@ -540,6 +540,12 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
       buckets.sort((a, b) => compareGroupKeys(a.key, b.key, direction))
       const empty = buckets.findIndex((bucket) => strictEquals(bucket.key, NULL))
       if (empty >= 0 && empty < buckets.length - 1) buckets.push(...buckets.splice(empty, 1))
+      if (view.type === 'kanban' && Array.isArray(view.options.groupOrder)) {
+        const wanted = [...new Set(view.options.groupOrder.map((value) => (value === null || value === undefined ? '' : String(value))))]
+        const label = (key: Value): string => cellText(serializeValue(key, realm))
+        const listed = wanted.map((name) => buckets.find((bucket) => label(bucket.key) === name) ?? (name ? { key: new StringValue(name) as Value, rows: [] } : null)).filter((bucket): bucket is { key: Value; rows: Row[] } => bucket !== null)
+        buckets.splice(0, buckets.length, ...listed, ...buckets.filter((bucket) => !listed.includes(bucket)))
+      }
       ordered = buckets.flatMap((bucket) => bucket.rows)
       groups = buckets.map((bucket) => ({
         key: serializeValue(bucket.key, realm),
@@ -550,7 +556,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
       }))
     }
 
-    const known = ['table', 'cards', 'list', 'map'].includes(view.type)
+    const known = ['table', 'cards', 'list', 'map', 'kanban', 'calendar'].includes(view.type)
     return {
       type: known ? (view.type as BaseEvaluatedView['type']) : 'unsupported',
       name: view.name,

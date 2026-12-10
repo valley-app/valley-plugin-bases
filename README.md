@@ -1,6 +1,6 @@
 # Bases
 
-Database views of realm files and their properties, with filters, formulas, tables, cards, and lists.
+Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.
 
 This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
 
@@ -17,6 +17,24 @@ Valley ships this core plugin as a verified release artifact in its application 
 - `vendor/`: pinned SDK, testkit, and build-tool archives for independent development.
 
 The package’s `manifest.name` and `manifest.description` catalog entries translate its identity, including while disabled. Missing translations fall back to this package’s English catalog. A plugin never falls back to Valley’s catalog or another plugin’s catalog.
+
+## Views
+
+Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
+
+| `type` | Layout | View keys |
+| --- | --- | --- |
+| `table` | Rows and columns | `columnSize`, `rowHeight`, `summaries` |
+| `cards` | Card grid | `cardSize`, `image`, `imageFit`, `imageAspectRatio` |
+| `list` | Bulleted or numbered list | `markers`, `separator`, `indentProperties` |
+| `map` | Markers from coordinates | `coordinates`, `markerIcon`, `markerColor`, `center`, `defaultZoom`, `minZoom`, `maxZoom`, `mapHeight` |
+| `kanban` | One column per `groupBy` value | `groupOrder`, `columnWidth`, `image`, `imageFit`, `imageAspectRatio` |
+
+### Kanban
+
+Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
+
+Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block.
 
 ## Development and releases
 

@@ -167,6 +167,30 @@ const css = `
 .base-list-group + .base-list-group { margin-top:12px; }
 .base-list-group .base-group-heading { position:static; padding:0; }
 
+/* Kanban */
+.base-kanban-view { padding:12px; }
+.base-kanban-board { display:flex; align-items:flex-start; gap:12px; min-height:100%; width:max-content; }
+.base-kanban-column { flex:0 0 var(--base-kanban-column-width, 280px); width:var(--base-kanban-column-width, 280px); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; padding:6px;
+  border-radius:var(--radius, 8px); background:var(--container-color, var(--container-color-alt)); box-shadow:0 0 0 1px var(--base-border); }
+.base-kanban-column.is-card-target { box-shadow:0 0 0 2px var(--accent-color); }
+.base-kanban-column.is-column-target { box-shadow:inset 3px 0 0 var(--accent-color), 0 0 0 1px var(--base-border); }
+.base-kanban-column-header { display:flex; align-items:center; gap:6px; min-height:26px; padding:0 4px; cursor:grab; user-select:none; }
+.base-kanban-column-header:active { cursor:grabbing; }
+.base-kanban-column-title { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--font-semi-bold, 600); }
+.base-kanban-column-title .base-link { color:inherit; }
+.base-kanban-column-count { flex:0 0 auto; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); font-variant-numeric:tabular-nums; }
+.base-kanban-cards { display:flex; flex-direction:column; gap:8px; min-height:8px; }
+.base-kanban-cards .base-card.is-draggable { cursor:grab; }
+.base-kanban-cards .base-card.is-draggable:active { cursor:grabbing; }
+.base-kanban-new { display:flex; align-items:center; gap:6px; height:28px; padding:0 6px; border:0; border-radius:var(--radius-sm); background:transparent; color:var(--text-secondary);
+  font:inherit; cursor:pointer; text-align:left; }
+.base-kanban-new:hover { background:var(--hover-bg); color:var(--text-color); }
+.base-kanban-new:disabled { opacity:.45; cursor:default; background:transparent; }
+.base-kanban-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:32px 16px; color:var(--text-secondary); text-align:center; }
+.base-kanban-placeholder > .base-icon { color:var(--text-tertiary, var(--text-secondary)); }
+.base-kanban-placeholder-title { color:var(--text-color); font-weight:var(--font-semi-bold, 600); font-size:var(--normal-font-size, 0.9375rem); }
+.base-kanban-placeholder .base-picker { margin-top:6px; border:1px solid var(--base-border); }
+
 /* Map */
 .base-map-view { overflow:hidden; min-height:200px; scrollbar-gutter:auto; }
 .base-map-view .base-map { position:absolute; inset:0; }

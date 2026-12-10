@@ -28,7 +28,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
   const table = () => baseResultTable(controller)
   const actions: Record<string, BaseViewAction> = {
     'view-rename': write(actionValue({ index: integer(), name }), value => rename(value.index, value.name)),
-    'view-add': write(actionValue({ name, type: { enum: ['table', 'cards', 'list', 'map'] } }), value => {
+    'view-add': write(actionValue({ name, type: { enum: ['table', 'cards', 'list', 'map', 'kanban', 'calendar'] } }), value => {
       if (views.some(view => view.name === value.name)) fail('The Base view name already exists.')
       controller.viewsPatch([...views, { name: value.name, type: value.type, order: ['file.name'] }]); controller.setActive(views.length)
     }),
@@ -62,15 +62,17 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, table().map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')); return path ? { path } : fail('The download destination saved no file.') }),
   }
   const options: Record<string, { key: string; schema: Record<string, unknown> }> = {
-    'view-layout': { key: 'type', schema: { enum: ['table', 'cards', 'list', 'map'] } }, 'table-row-height': { key: 'rowHeight', schema: { enum: ['', 'medium', 'tall', 'extra'] } },
+    'view-layout': { key: 'type', schema: { enum: ['table', 'cards', 'list', 'map', 'kanban', 'calendar'] } }, 'table-row-height': { key: 'rowHeight', schema: { enum: ['', 'medium', 'tall', 'extra'] } },
     'cards-size': { key: 'cardSize', schema: numberValue(50, 800) }, 'cards-image-property': { key: 'image', schema: { enum: ['', ...controller.available.filter(column => column.kind !== 'file' || column.key === 'file.file').map(column => displayPropertyId(column.key))] } }, 'cards-image-fit': { key: 'imageFit', schema: { enum: ['', 'contain'] } }, 'cards-image-aspect-ratio': { key: 'imageAspectRatio', schema: numberValue(0.25, 2.5) },
     'list-markers': { key: 'markers', schema: { enum: ['bullet', 'number', 'none'] } }, 'list-indent-properties': { key: 'indentProperties', schema: { type: 'boolean' } }, 'list-separator': { key: 'separator', schema: stringValue },
     'map-height': { key: 'mapHeight', schema: numberValue(200, 800) }, 'map-center': { key: 'center', schema: stringValue }, 'map-default-zoom': { key: 'defaultZoom', schema: numberValue(1, 18) }, 'map-min-zoom': { key: 'minZoom', schema: numberValue(0, 24) }, 'map-max-zoom': { key: 'maxZoom', schema: numberValue(0, 24) },
+    'kanban-column-width': { key: 'columnWidth', schema: numberValue(180, 480) },
+    'calendar-start-date': { key: 'startDate', schema: stringValue }, 'calendar-end-date': { key: 'endDate', schema: stringValue }, 'calendar-week-start': { key: 'weekStartDay', schema: { enum: ['monday', 'sunday'] } },
     'map-coordinate-property': { key: 'coordinates', schema: stringValue }, 'map-marker-icon-property': { key: 'markerIcon', schema: stringValue }, 'map-marker-color-property': { key: 'markerColor', schema: stringValue },
   }
   for (const [id, option] of Object.entries(options)) {
-    if (['coordinates', 'markerIcon', 'markerColor'].includes(option.key)) option.schema = { enum: ['', ...controller.available.filter(column => column.kind !== 'file').map(column => displayPropertyId(column.key))] }
-    actions[id] = write(option.schema, value => { const view = at(configureIndex); const patch = { [option.key]: value === '' && option.key !== 'separator' ? undefined : ['coordinates', 'markerIcon', 'markerColor'].includes(option.key) && value ? normalizePropertyId(value) : value }; if (configureIndex === controller.index) controller.patch(patch); else controller.viewsPatch(views.map((item, index) => index === configureIndex ? { ...view, ...patch } : item)) })
+    if (['coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate'].includes(option.key)) option.schema = { enum: ['', ...controller.available.filter(column => column.kind !== 'file').map(column => displayPropertyId(column.key))] }
+    actions[id] = write(option.schema, value => { const view = at(configureIndex); const patch = { [option.key]: value === '' && option.key !== 'separator' ? undefined : ['coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate'].includes(option.key) && value ? normalizePropertyId(value) : value }; if (configureIndex === controller.index) controller.patch(patch); else controller.viewsPatch(views.map((item, index) => index === configureIndex ? { ...view, ...patch } : item)) })
   }
   return actions
 }

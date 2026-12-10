@@ -187,17 +187,18 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const openFile = async (path: string, event?: { metaKey: boolean; ctrlKey: boolean }): Promise<void> => {
     if (session.isActive() && mutations.current?.context === context) await api.workspace.openFile(path, undefined, { newTab: event ? api.ui.hasModKey(event) : false })
   }
-  const newNote = async (strict = false, beforeEffect?: (path: string) => Promise<void>, expectedPath?: string): Promise<void> => {
+  const newNote = async (strict = false, beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values?: Record<string, unknown>): Promise<void> => {
     const owner = mutations.current?.context === context ? mutations.current.owner : null
     if (!owner || !view) { if (strict) throw Object.assign(new Error('The exact Base note owner is unavailable.'), { outcome: 'not-applied' }); return }
     const noteColumns = view.columns.filter((column) => column.kind === 'note').map((column) => displayPropertyId(column.key))
-    try { await owner.newNote([raw.filters, config.filters], relPath, noteColumns, beforeEffect, expectedPath) }
+    try { await owner.newNote([raw.filters, config.filters], relPath, noteColumns, beforeEffect, expectedPath, values) }
     catch (reason) { if (mutations.current?.owner === owner && session.isActive()) setError(String(reason)); if (strict) throw reason }
   }
-  const editProperty = async (path: string, key: string, value: unknown, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => {
+  const editProperty = (path: string, key: string, value: unknown, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => editProperties(path, { [key]: value }, guard)
+  const editProperties = async (path: string, values: Record<string, unknown>, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => {
     const owner = mutations.current?.context === context ? mutations.current.owner : null
     if (!owner) throw new Error('The base editor has closed.')
-    try { await owner.editProperty(path, key, value, guard) }
+    try { await owner.editProperties(path, values, guard) }
     catch (reason) {
       if (mutations.current?.owner === owner && session.isActive()) setError(String(reason))
       throw reason
@@ -214,7 +215,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    rows, available: view?.available ?? [], openFile, newNote, editProperty,
+    rows, available: view?.available ?? [], openFile, newNote, editProperty, editProperties,
   }
 }
 

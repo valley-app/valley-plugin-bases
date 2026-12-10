@@ -9,9 +9,9 @@ import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from 
 import { baseResultTable, controllerActions } from './controllerActions'
 import { uiText } from './localization'
 
-const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map' }
+const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map', kanban: 'square-kanban', calendar: 'calendar' }
 export const viewIcon = (type: string | undefined): string => VIEW_ICONS[type ?? 'table'] ?? 'file-question'
-const VIEW_TYPES = ['table', 'cards', 'list', 'map']
+const VIEW_TYPES = ['table', 'cards', 'list', 'map', 'kanban', 'calendar']
 
 function uniqueName(names: string[], base: string): string {
   if (!names.includes(base)) return base
@@ -123,9 +123,30 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
             onChange={(rowHeight) => update({ rowHeight: rowHeight || undefined })} />
         </div>
       )}
-      {type === 'cards' && (
+      {type === 'kanban' && (
+        <Slider label={text('columnWidth')} min={180} max={480} step={10} disabled={readonly} value={Number(raw.columnWidth) || 280} onChange={(columnWidth) => update({ columnWidth })} />
+      )}
+      {type === 'calendar' && (
         <>
-          <Slider label={text('cardSize')} min={50} max={800} step={10} disabled={readonly} value={Number(view.cardSize) || 200} onChange={(cardSize) => update({ cardSize })} />
+          {(['startDate', 'endDate'] as const).map((key) => (
+            <div key={key} className="base-option">
+              <span className="base-option-label">{text(key === 'startDate' ? 'calendarStartDate' : 'calendarEndDate')}</span>
+              <Picker label={text(key === 'startDate' ? 'calendarStartDate' : 'calendarEndDate')} value={typeof raw[key] === 'string' && raw[key] ? displayPropertyId(normalizePropertyId(raw[key] as string)) : ''} disabled={readonly} placeholder={text('property')}
+                options={properties.filter((option) => !option.value.startsWith('file.') || option.value === 'file.ctime' || option.value === 'file.mtime')}
+                onChange={(value) => update({ [key]: value ? normalizePropertyId(value) : undefined })} />
+            </div>
+          ))}
+          <div className="base-option">
+            <span className="base-option-label">{text('calendarWeekStart')}</span>
+            <Picker label={text('calendarWeekStart')} value={raw.weekStartDay === 'sunday' ? 'sunday' : 'monday'} disabled={readonly}
+              options={[{ value: 'monday', label: text('calendarMonday') }, { value: 'sunday', label: text('calendarSunday') }]}
+              onChange={(weekStartDay) => update({ weekStartDay })} />
+          </div>
+        </>
+      )}
+      {(type === 'cards' || type === 'kanban') && (
+        <>
+          {type === 'cards' && <Slider label={text('cardSize')} min={50} max={800} step={10} disabled={readonly} value={Number(view.cardSize) || 200} onChange={(cardSize) => update({ cardSize })} />}
           <div className="base-option">
             <span className="base-option-label">{text('imageProperty')}</span>
             <Picker label={text('imageProperty')} value={view.image ? displayPropertyId(normalizePropertyId(view.image)) : ''} disabled={readonly} options={properties} placeholder={text('property')} onChange={(image) => update({ image: image || undefined })} />

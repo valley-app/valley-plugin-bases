@@ -216,5 +216,15 @@
   "auto.f7dbc5e55b77": "Table of realm files",
   "auto.fa7374513f37": "[latitude, longitude]",
   "auto.fcc570f94cb3": "Read a Base file and its revision baseline",
-  "menu.newBase": "新建 Base"
+  "menu.newBase": "新建 Base",
+  "bases.kanban": "看板",
+  "bases.calendar": "日历",
+  "bases.columnWidth": "列宽",
+  "bases.kanbanAddColumns": "添加列",
+  "bases.kanbanChooseGroup": "选择用于分组的属性",
+  "bases.calendarStartDate": "开始日期",
+  "bases.calendarEndDate": "结束日期",
+  "bases.calendarWeekStart": "每周开始于",
+  "bases.calendarMonday": "星期一",
+  "bases.calendarSunday": "星期日"
 }

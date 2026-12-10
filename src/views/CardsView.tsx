@@ -21,18 +21,19 @@ function coverOf(cell: BaseCell | undefined, raw: unknown, resolveLink: (referen
   return target ? { image: assetUrlForRelPath(target) } : null
 }
 
-export function CardsView({ controller, view, rows, actions }: { controller: BaseController; view: BaseEvaluatedView; rows: BaseRow[]; actions: CellActions }) {
-  const [ref, width] = useWidth()
-  const cardSize = typeof view.options.cardSize === 'number' && view.options.cardSize > 0 ? view.options.cardSize : 200
+export interface CardEditing { editing: { row: string; column: string } | null; setEditing: (value: { row: string; column: string } | null) => void }
+
+export function cardLayout(view: BaseEvaluatedView) {
   const ratio = typeof view.options.imageAspectRatio === 'number' && view.options.imageAspectRatio > 0 ? view.options.imageAspectRatio : 1
   const contain = view.options.imageFit === 'contain'
   const imageKey = typeof view.options.image === 'string' && view.options.image ? normalizePropertyId(view.options.image) : null
-  const inner = Math.max(0, width - PADDING * 2)
-  const columns = Math.max(1, Math.floor(inner / cardSize))
   const [titleColumn, ...propertyColumns] = view.columns[0]?.key === 'file.name' ? view.columns : [undefined, ...view.columns]
-  const [editing, setEditing] = React.useState<{ row: string; column: string } | null>(null)
+  return { ratio, contain, imageKey, titleColumn, propertyColumns: propertyColumns.filter((column): column is BaseColumn => Boolean(column)) }
+}
 
-  const property = (row: BaseRow, column: BaseColumn) => {
+export function BaseCard({ controller, view, row, actions, editing, setEditing, className, ...rest }: CardEditing & { controller: BaseController; view: BaseEvaluatedView; row: BaseRow; actions: CellActions; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className'>) {
+  const { ratio, contain, imageKey, titleColumn, propertyColumns } = cardLayout(view)
+  const property = (column: BaseColumn) => {
     const empty = column.kind === 'note' ? row.raw[column.key] === undefined || row.raw[column.key] === null || !row.hasFrontmatter : row.cells[column.key] === null || row.cells[column.key] === undefined
     const isEditing = editing?.row === row.id && editing.column === column.key
     return (
@@ -62,37 +63,44 @@ export function CardsView({ controller, view, rows, actions }: { controller: Bas
       </div>
     )
   }
-
-  const card = (row: BaseRow) => {
-    const cover = imageKey ? coverOf(row.cells[imageKey], row.raw[imageKey], actions.resolveLink) : null
-    return (
-      <div
-        key={row.id}
-        className="base-card"
-        onContextMenu={(event) => {
-          event.preventDefault()
-          openMenuAt([
-            { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-            { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
-          ], event.clientX, event.clientY)
-        }}
-      >
-        {imageKey && (
-          <div className="base-card-cover" style={{ aspectRatio: `1 / ${ratio}`, background: cover?.color }}>
-            {cover?.image && <img src={cover.image} alt="" style={{ objectFit: contain ? 'contain' : 'cover' }} />}
-          </div>
-        )}
-        <div className="base-card-content">
-          {titleColumn && (
-            <a href="#" className="base-card-title" onClick={(event) => { event.preventDefault(); actions.openFile(row.id, event) }}>
-              {cellText(row.cells['file.name'])}
-            </a>
-          )}
-          {propertyColumns.filter(Boolean).map((column) => property(row, column!))}
+  const cover = imageKey ? coverOf(row.cells[imageKey], row.raw[imageKey], actions.resolveLink) : null
+  return (
+    <div
+      {...rest}
+      className={className ? `base-card ${className}` : 'base-card'}
+      data-base-row={row.id}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        openMenuAt([
+          { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
+          { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
+        ], event.clientX, event.clientY)
+      }}
+    >
+      {imageKey && (
+        <div className="base-card-cover" style={{ aspectRatio: `1 / ${ratio}`, background: cover?.color }}>
+          {cover?.image && <img src={cover.image} alt="" draggable={false} style={{ objectFit: contain ? 'contain' : 'cover' }} />}
         </div>
+      )}
+      <div className="base-card-content">
+        {titleColumn && (
+          <a href="#" className="base-card-title" draggable={false} onClick={(event) => { event.preventDefault(); actions.openFile(row.id, event) }}>
+            {cellText(row.cells['file.name'])}
+          </a>
+        )}
+        {propertyColumns.map(property)}
       </div>
-    )
-  }
+    </div>
+  )
+}
+
+export function CardsView({ controller, view, rows, actions }: { controller: BaseController; view: BaseEvaluatedView; rows: BaseRow[]; actions: CellActions }) {
+  const [ref, width] = useWidth()
+  const cardSize = typeof view.options.cardSize === 'number' && view.options.cardSize > 0 ? view.options.cardSize : 200
+  const inner = Math.max(0, width - PADDING * 2)
+  const columns = Math.max(1, Math.floor(inner / cardSize))
+  const [editing, setEditing] = React.useState<{ row: string; column: string } | null>(null)
+  const card = (row: BaseRow) => <BaseCard key={row.id} controller={controller} view={view} row={row} actions={actions} editing={editing} setEditing={setEditing} />
 
   const grid = (list: BaseRow[], key?: string) => (
     <div key={key} className="base-cards-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

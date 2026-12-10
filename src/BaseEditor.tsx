@@ -9,6 +9,7 @@ import { TableView } from './views/TableView'
 import { CardsView } from './views/CardsView'
 import { ListView } from './views/ListView'
 import { MapView } from './views/MapView'
+import { KanbanView } from './views/KanbanView'
 import type { CellActions } from './cells'
 import { useBaseViewActions, noValue, stringValue, actionValue } from './viewActions'
 import { controllerActions } from './controllerActions'
@@ -131,6 +132,7 @@ export default function BaseEditor(props: BaseEditorProps) {
       {!sourceView && view && view.type === 'table' && <TableView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'cards' && <CardsView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'list' && <ListView view={view} rows={rows} actions={actions} />}
+      {!sourceView && view && view.type === 'kanban' && <KanbanView controller={controller} view={view} rows={rows} actions={actions} />}
       {!sourceView && view && view.type === 'map' && <MapView controller={controller} view={view} rows={rows} actions={actions} embedded={embedded} />}
       {popover.node}
     </div>
