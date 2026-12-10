@@ -4,7 +4,7 @@ import { Icon } from './icons'
 import { SearchField } from './menuKit'
 import { useBaseController, type BaseEditorProps } from './controller'
 import { usePopover } from './Popover'
-import { FilterMenu, GroupMenu, PropertiesMenu, ResultsMenu, SortMenu, ViewsMenu, viewIcon } from './menus'
+import { FilterMenu, GroupMenu, PropertiesMenu, ResultsMenu, SortMenu, ViewsMenu, uniqueName, viewIcon } from './menus'
 import { TableView } from './views/TableView'
 import { CardsView } from './views/CardsView'
 import { ListView } from './views/ListView'
@@ -12,8 +12,8 @@ import { MapView } from './views/MapView'
 import { KanbanView } from './views/KanbanView'
 import { CalendarView } from './views/CalendarView'
 import type { CellActions } from './cells'
-import { useBaseViewActions, noValue, stringValue, actionValue } from './viewActions'
-import { controllerActions } from './controllerActions'
+import { useBaseViewActions, useBaseSurface, noValue, stringValue, actionValue } from './viewActions'
+import { baseResultTable, controllerActions, markdownTable } from './controllerActions'
 import { newNoteDefaults } from './files'
 
 function ToolbarButton({ icon, label, onClick, active, danger, title, showLabel = true, className, disabled, children }: {
@@ -83,6 +83,29 @@ export default function BaseEditor(props: BaseEditorProps) {
     'view-select': { effect: 'write', schema: { type: 'integer', minimum: 0, maximum: Math.max(0, doc.views.length - 1) }, run: value => controller.setActive(value) },
     'new-note': { effect: 'write', schema: actionValue({ path: { ...stringValue, pattern: `^${notePrefix}Untitled(?: [1-9][0-9]{0,2})?\\.md$` }, expectedRevision: { type: 'null' } }), fileTargets: value => [{ kind: 'file', path: value.path, fileOperation: 'write' }], run: (value, invocation) => controller.newNote(true, () => invocation.validateBeforeEffect(), value.path) },
   }, true)
+  const toolbarButton = (className: string): HTMLButtonElement | null => toolbarRef.current?.querySelector<HTMLButtonElement>(`button.${className}`) ?? null
+  useBaseSurface({
+    controller: () => controller,
+    root: () => controller.editorRoot.current,
+    copyTable: () => api.ui.writeClipboardText(markdownTable(baseResultTable(controller))),
+    openViews: () => {
+      const anchor = toolbarButton('base-toolbar-views')
+      if (!anchor?.isConnected) return false
+      popover.open(anchor, (close) => <ViewsMenu controller={controller} close={close} />, { align: 'start' })
+      return true
+    },
+    addView: () => {
+      const views = controller.raw.views
+      const name = uniqueName(views.map((item) => item.name ?? ''), text('table'))
+      controller.viewsPatch([...views, { type: 'table', name, order: ['file.name'] }])
+      controller.setActive(views.length)
+      return name
+    },
+    addItem: async () => {
+      const anchor = toolbarButton('base-toolbar-new')
+      await controller.newNote(false, undefined, undefined, undefined, anchor ? { anchor, align: 'end', gap: 4 } : undefined)
+    },
+  })
   const [compact, setCompact] = React.useState(false)
   const needed = React.useRef(0)
   const count = rows.length
@@ -126,7 +149,7 @@ export default function BaseEditor(props: BaseEditorProps) {
             <ToolbarButton icon="list-filter" label={text('filter')} active={filterActive} danger={Boolean(filterError)} title={filterError} onClick={(event) => openMenu(event, () => <FilterMenu controller={controller} />, 'end', 'is-wide')} />
             <ToolbarButton icon="list" label={text('properties')} onClick={(event) => openMenu(event, () => <PropertiesMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="search" label={text('search')} active={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(!searchOpen) }} />
-            <ToolbarButton icon="plus" label={text('new')} disabled={readonly} onClick={(event) => void controller.newNote(false, undefined, undefined, undefined, { anchor: event.currentTarget, align: 'end', gap: 4 })} />
+            <ToolbarButton icon="plus" label={text('new')} className="base-toolbar-new" disabled={readonly} onClick={(event) => void controller.newNote(false, undefined, undefined, undefined, { anchor: event.currentTarget, align: 'end', gap: 4 })} />
           </div>
         </div>
       )}

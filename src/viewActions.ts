@@ -1,6 +1,6 @@
 import type { MountedPluginView } from '@valley/plugin-sdk'
 import type { CommandContext, CommandFileTarget } from '@valley/plugin-sdk/commands'
-import { React, currentSession, type BaseSession } from './runtime'
+import { React, currentSession, text, type BaseSession } from './runtime'
 import type { BaseController } from './controller'
 import { matchesSchema } from './jsonSchema'
 
@@ -133,6 +133,81 @@ export function registerBaseViewCommands(session: BaseSession): () => void {
     }
   }))
   return () => { inspect(); commands.forEach(dispose => dispose()); state(session).clear() }
+}
+
+/** What a palette command can do with one rendered base: a standalone tab, an embed or a code block. */
+export interface BaseSurface {
+  controller(): BaseController
+  root(): HTMLElement | null
+  copyTable(): Promise<void>
+  /** Opens the views menu at the toolbar; false when there is no toolbar to anchor it, so the caller cycles instead. */
+  openViews(): boolean
+  addView(): string
+  addItem(): Promise<void>
+}
+type SurfaceEntry = { surface: () => BaseSurface; focusedAt: number }
+const surfaces = new WeakMap<BaseSession, Set<SurfaceEntry>>()
+let focusClock = 0
+
+export function useBaseSurface(surface: BaseSurface): void {
+  const session = React.useMemo(currentSession, [])
+  const latest = React.useRef(surface)
+  latest.current = surface
+  React.useLayoutEffect(() => {
+    let set = surfaces.get(session)
+    if (!set) { set = new Set(); surfaces.set(session, set) }
+    const entry: SurfaceEntry = { surface: () => latest.current, focusedAt: 0 }
+    const known = set
+    known.add(entry)
+    const touch = (event: Event): void => { const root = latest.current.root(); if (root && event.target instanceof Node && root.contains(event.target)) entry.focusedAt = ++focusClock }
+    document.addEventListener('focusin', touch, true)
+    document.addEventListener('pointerdown', touch, true)
+    return () => { known.delete(entry); document.removeEventListener('focusin', touch, true); document.removeEventListener('pointerdown', touch, true) }
+  }, [session])
+}
+
+/** The base a palette command acts on: the focused surface, else the active standalone base tab, else the most recently focused mounted surface. */
+export function activeBaseSurface(session: BaseSession): BaseSurface | null {
+  const entries = [...surfaces.get(session) ?? []].filter(entry => entry.surface().root()?.isConnected)
+  const latest = (list: SurfaceEntry[]): BaseSurface | null => list.sort((a, b) => b.focusedAt - a.focusedAt)[0]?.surface() ?? null
+  const focused = document.activeElement
+  const inside = entries.find(entry => focused && focused !== document.body && entry.surface().root()!.contains(focused))
+  if (inside) return inside.surface()
+  const path = session.api.getState().activePath
+  const tab = entries.filter(entry => path && entry.surface().controller().mountedView?.filePath === path)
+  return latest(tab) ?? latest(entries.filter(entry => entry.focusedAt > 0))
+}
+
+export function registerActiveBaseCommands(session: BaseSession): () => void {
+  const active = (): BaseSurface => {
+    session.assertActive()
+    const surface = activeBaseSurface(session)
+    if (!surface) throw new Error(text('command.noActiveBase'))
+    return surface
+  }
+  const editable = (): BaseSurface => {
+    const surface = active()
+    if (surface.controller().readonly) throw new Error(text('command.readonlyBase'))
+    return surface
+  }
+  const viewName = { type: 'object', additionalProperties: false, required: ['view'], properties: { view: { type: 'string' } } }
+  const disposers = [
+    session.api.commands.register({ id: 'copy-table', label: 'Bases: Copy table to clipboard', labelKey: 'bases.command.copyTable', sideEffect: 'execute', paletteSafe: true, outputSchema: { type: 'object', additionalProperties: false, required: ['rows'], properties: { rows: { type: 'integer', minimum: 0 } } },
+      run: async () => { const surface = active(); await surface.copyTable(); return { rows: surface.controller().rows.length } } }),
+    session.api.commands.register({ id: 'change-view', label: 'Bases: Change view', labelKey: 'bases.command.changeView', sideEffect: 'execute', paletteSafe: true, outputSchema: { type: 'object', additionalProperties: false, required: ['view', 'menu'], properties: { view: { type: 'string' }, menu: { type: 'boolean' } } },
+      run: () => {
+        const surface = active()
+        if (surface.openViews()) return { view: surface.controller().view?.name ?? '', menu: true }
+        const controller = surface.controller(), next = (controller.index + 1) % Math.max(1, controller.doc.views.length)
+        controller.setActive(next)
+        return { view: controller.doc.views[next]?.name ?? '', menu: false }
+      } }),
+    session.api.commands.register({ id: 'add-view', label: 'Bases: Add view', labelKey: 'bases.command.addView', sideEffect: 'write', paletteSafe: true, outputSchema: viewName,
+      run: () => ({ value: { view: editable().addView() }, revert: null }) }),
+    session.api.commands.register({ id: 'add-item', label: 'Bases: Add item', labelKey: 'bases.command.addItem', sideEffect: 'write', paletteSafe: true, outputSchema: { type: 'null' },
+      run: async () => { await editable().addItem(); return { value: null, revert: null } } }),
+  ]
+  return () => disposers.forEach(dispose => dispose())
 }
 
 export const noValue = { type: 'null' }

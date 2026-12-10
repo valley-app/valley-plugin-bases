@@ -14,7 +14,7 @@ const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid
 export const viewIcon = (type: string | undefined): string => VIEW_ICONS[type ?? 'table'] ?? 'file-question'
 const VIEW_TYPES = ['table', 'cards', 'list', 'map', 'kanban', 'calendar']
 
-function uniqueName(names: string[], base: string): string {
+export function uniqueName(names: string[], base: string): string {
   if (!names.includes(base)) return base
   for (let n = 1; ; n++) if (!names.includes(`${base} ${n}`)) return `${base} ${n}`
 }

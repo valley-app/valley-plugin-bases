@@ -51,6 +51,17 @@ The toolbar shows the view picker and the result count on the left, and **Sort**
 
 **New** creates `Untitled.md` (then `Untitled 1.md` and so on) in the base's folder, with the view's note properties and the values its filters require, and shows it in a popover over the base, which stays where it is. When the note does not match the filters of the base or the active view, the popover says it will not appear there; the notice follows renames and the index's view of the saved note. The popover's title field renames the note on Enter or when it loses focus; a name that is taken, contains a slash or colon, or starts with a dot is refused with a message under the field. Below it the note's body opens in Valley's Markdown editor: edits are saved shortly after typing stops, behind the unchanged frontmatter, and only while the file still matches the last save, so a change made elsewhere is never overwritten; the popover says so and stops saving. Text typed after that is kept: until you choose **Overwrite** (write it over the file as it is now, then save normally again) or **Discard my changes** (load the file's current body into the editor), Escape, a click outside and **Open in tab** leave the popover open, as they do while a title cannot be applied. Otherwise they save pending edits first; **Open in tab** then opens the note in the current tab. Kanban's column **New** and a click on an empty Calendar day or time slot open the same popover. View actions without a pointer open the new note in the tab as before.
 
+### Commands
+
+Besides **Bases: Create new base**, the command palette has four commands that act on the active base: the base you are working in, else the base open in the active tab, else the base you last clicked or focused (a standalone base, an embed or a `base` code block). Without one they say that no base is active.
+
+- **Bases: Copy table to clipboard** copies the visible rows as a Markdown table, the same as Results → **Copy to clipboard**.
+- **Bases: Change view** opens the view picker at the toolbar. When the base shows its source and has no toolbar, it switches to the next view instead.
+- **Bases: Add view** adds a table view (named like the view picker's **Add view**) and switches to it.
+- **Bases: Add item** runs **New** and opens the note's popover at the toolbar's **New** button.
+
+Add view and Add item refuse a read-only base. There is no command to insert a new base into a note yet: plugins have no way to insert text at the cursor of the active Markdown editor.
+
 ### Values in cells
 
 A property's type (its header icon, filter operators and the editor for empty cells) is the type assigned in Valley's property settings, otherwise the type of its first value; a property that holds numbers in some notes and text in others is typed as text. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.

@@ -58,7 +58,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'formula-rename': write(actionValue({ name, newName: name }), value => { if (!Object.hasOwn(controller.raw.formulas, value.name) || Object.hasOwn(controller.raw.formulas, value.newName)) fail('The Base formula rename is stale or collides.'); controller.patch({ formulas: Object.fromEntries(Object.entries(controller.raw.formulas).map(([key, expression]) => [key === value.name ? value.newName : key, expression])) }, true) }),
     'formula-delete': write(name, value => { if (!Object.hasOwn(controller.raw.formulas, value)) fail('The Base formula is absent.'); const formulas = { ...controller.raw.formulas }; delete formulas[value]; controller.patchAll({ order: controller.view?.columns.map(column => displayPropertyId(column.key)).filter(key => key !== `formula.${value}`) ?? [] }, { formulas }) }),
     'row-open': execute(actionValue({ row: integer(), newTab: { type: 'boolean' } }), value => { const row = controller.rows[value.row] ?? fail('The Base result row is absent.'); return controller.openFile(row.id, value.newTab ? { metaKey: true, ctrlKey: true } : undefined) }),
-    'results-copy-markdown': execute(noValue, () => { const rows = table(); return controller.api.ui.writeClipboardText([`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(row => `| ${row.map(cell => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')) }),
+    'results-copy-markdown': execute(noValue, () => controller.api.ui.writeClipboardText(markdownTable(table()))),
     'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, table().map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')); return path ? { path } : fail('The download destination saved no file.') }),
   }
   const options: Record<string, { key: string; schema: Record<string, unknown> }> = {
@@ -75,6 +75,11 @@ export function controllerActions(controller: BaseController, configureIndex = c
     actions[id] = write(option.schema, value => { const view = at(configureIndex); const patch = { [option.key]: value === '' && option.key !== 'separator' ? undefined : ['coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate'].includes(option.key) && value ? normalizePropertyId(value) : value }; if (configureIndex === controller.index) controller.patch(patch); else controller.viewsPatch(views.map((item, index) => index === configureIndex ? { ...view, ...patch } : item)) })
   }
   return actions
+}
+
+/** The Results menu's clipboard format: a Markdown table of the visible columns and rows. */
+export function markdownTable(rows: string[][]): string {
+  return [`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(row => `| ${row.map(cell => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')
 }
 
 export function baseResultTable(controller: BaseController): string[][] {
