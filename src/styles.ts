@@ -328,6 +328,20 @@ const css = `
 .base-toggle { accent-color:var(--accent-color); }
 .base-formula-input { width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid var(--control-border, var(--border-medium)); border-radius:var(--control-radius, var(--radius-sm));
   background:var(--control-bg, var(--container-color-alt)); color:var(--text-color); font-family:var(--mono-font, monospace); font-size:var(--smaller-font-size, 0.75rem); resize:vertical; outline:none; }
+.base-formula { position:relative; display:flex; flex-direction:column; gap:4px; }
+.base-formula-input[aria-invalid="true"] { border-color:var(--negative-color, var(--danger, #e5484d)); }
+.base-formula-suggestions { position:absolute; z-index:5; top:calc(100% - 2px); left:0; right:0; max-height:220px; margin:0; padding:4px; list-style:none; overflow:auto;
+  border:1px solid var(--base-border); border-radius:var(--radius-sm); background:var(--surface-color); box-shadow:var(--shadow-md, 0 6px 20px rgba(0,0,0,0.14)); }
+.base-formula-suggestion { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:8px; align-items:baseline; padding:3px 6px; border-radius:4px; cursor:pointer; }
+.base-formula-suggestion.is-active { background:var(--hover-bg); }
+.base-formula-suggestion-label { font-family:var(--mono-font, monospace); font-size:var(--small-font-size, 0.8125rem); color:var(--text-color); }
+.base-formula-suggestion-detail { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-family:var(--mono-font, monospace); font-size:var(--smaller-font-size, 0.75rem); }
+.base-formula-suggestion-description { grid-column:1 / -1; color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); white-space:normal; }
+.base-formula-signature { display:flex; flex-direction:column; gap:2px; padding:4px 6px; border-radius:var(--radius-sm); background:var(--container-color-alt); font-size:var(--smaller-font-size, 0.75rem); color:var(--text-secondary); }
+.base-formula-signature code { font-family:var(--mono-font, monospace); color:var(--text-color); }
+.base-formula-signature .is-current { font-weight:var(--font-semi-bold, 600); color:var(--accent-color); }
+.base-formula-signature-description { display:block; }
+.base-formula-problem { color:var(--negative-color, var(--danger, #e5484d)); font-size:var(--smaller-font-size, 0.75rem); }
 .base-picker { display:inline-flex; align-items:center; gap:4px; height:28px; min-width:0; padding:0 6px 0 8px; border:0; border-radius:var(--radius-sm); background:transparent;
   color:var(--text-color); font:inherit; cursor:pointer; white-space:nowrap; }
 .base-picker:hover { background:var(--hover-bg); }

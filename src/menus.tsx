@@ -8,6 +8,7 @@ import type { BaseColumn } from './engine/types'
 import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from './viewActions'
 import { baseResultTable, controllerActions } from './controllerActions'
 import { uiText } from './localization'
+import { FormulaInput } from './FormulaInput'
 
 const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map', kanban: 'square-kanban', calendar: 'calendar' }
 export const viewIcon = (type: string | undefined): string => VIEW_ICONS[type ?? 'table'] ?? 'file-question'
@@ -385,7 +386,7 @@ function operatorsFor(kind: ReturnType<typeof kindOf>): Operator[] {
 }
 
 const IDENT = /^[A-Za-z_$][\w$]*$/
-function propertyExpression(key: string): string {
+export function propertyExpression(key: string): string {
   const { type, name } = key.startsWith('file.') ? { type: 'file', name: key.slice(5) } : key.startsWith('formula.') ? { type: 'formula', name: key.slice(8) } : { type: 'note', name: key.replace(/^note\./, '') }
   if (type === 'file') return key === 'file.file' ? 'file' : `file.${name}`
   if (type === 'formula') return IDENT.test(name) ? `formula.${name}` : `formula[${JSON.stringify(name)}]`
@@ -668,11 +669,12 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
           onBlur={() => controller.setDisplayName(property, displayName)} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
       </label>
       {isFormula && (
-        <label className="base-option is-stacked">
+        <div className="base-option is-stacked">
           <span className="base-option-label">{text('formula')}</span>
-          <textarea className="base-formula-input" value={formula} disabled={readonly} spellCheck={false} rows={4} onChange={(event) => setFormula(event.target.value)}
-            onBlur={() => controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true)} />
-        </label>
+          <FormulaInput value={formula} disabled={readonly} label={text('formula')} onChange={setFormula}
+            properties={controller.available.filter((item) => item.key !== property).map((item) => ({ expression: propertyExpression(item.key), label: item.label, kind: item.kind === 'file' ? 'file' : item.kind === 'formula' ? 'formula' : 'note' }))}
+            onCommit={() => controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true)} />
+        </div>
       )}
       {isFormula && (
         <>

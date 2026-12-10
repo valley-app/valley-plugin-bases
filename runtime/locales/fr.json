@@ -236,5 +236,11 @@
   "bases.calendar_week": "Semaine",
   "bases.calendar_day": "Jour",
   "bases.calendarAllDay": "Toute la journée",
-  "bases.calendarMore": "+{{count}} de plus"
+  "bases.calendarMore": "+{{count}} de plus",
+  "bases.formulaSuggestions": "Suggestions de formule",
+  "bases.formulaSyntaxError": "Cette formule est illisible. Vérifiez les parenthèses, les guillemets et les opérateurs.",
+  "bases.formulaUnknownFunction": "Fonction inconnue « {{name}} »",
+  "bases.formulaOptional": "facultatif",
+  "bases.formulaGlobal": "Fonction",
+  "bases.formulaPropertyKind": "Propriété"
 }

@@ -43,6 +43,10 @@ Dragging an event to another day (or to a time in week and day view, snapped to 
 
 Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block.
 
+### Formula editor
+
+A formula property is edited in its property options. While typing, the editor suggests matching properties (`price`, `file.name`, `formula.total`) and functions with their parameters; after a dot it suggests methods, and after `note.`, `file.` or `formula.` the properties of that kind. Arrow keys move through the suggestions, Enter or Tab inserts one (functions with their parentheses), Escape closes the list. Inside a call the editor shows the function's signature with the current parameter highlighted and a short description. A formula that cannot be read, or that calls an unknown function, is marked with the reason. The formula is saved when the field loses focus.
+
 ## Development and releases
 
 Use Node 24.19.0 and npm 11.17.0. From this repository, run:

@@ -12,6 +12,7 @@ A `.base` file describes which notes to include and how to show them. Each note'
 - Cover images on cards come straight from a note property.
 - **Kanban boards** turn any property into columns: drag a card to change its status, drag columns to reorder them, and add a note straight into a column.
 - **Calendars** place notes by any date property in month, week or day view: drag an event to reschedule it, drag its edge to change the end, and click an empty day to add a dated note.
+- **Formula editor** with suggestions for properties and functions, live signatures and clear error messages while you type.
 - Sort, filter and choose visible properties from the toolbar.
 
 ## Groups and formulas

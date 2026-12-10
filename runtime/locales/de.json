@@ -236,5 +236,11 @@
   "bases.calendar_week": "Woche",
   "bases.calendar_day": "Tag",
   "bases.calendarAllDay": "Ganztägig",
-  "bases.calendarMore": "+{{count}} weitere"
+  "bases.calendarMore": "+{{count}} weitere",
+  "bases.formulaSuggestions": "Formelvorschläge",
+  "bases.formulaSyntaxError": "Diese Formel kann nicht gelesen werden. Prüfe Klammern, Anführungszeichen und Operatoren.",
+  "bases.formulaUnknownFunction": "Unbekannte Funktion „{{name}}“",
+  "bases.formulaOptional": "optional",
+  "bases.formulaGlobal": "Funktion",
+  "bases.formulaPropertyKind": "Eigenschaft"
 }

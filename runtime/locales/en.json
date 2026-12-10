@@ -236,5 +236,11 @@
   "bases.calendar_week": "Week",
   "bases.calendar_day": "Day",
   "bases.calendarAllDay": "All day",
-  "bases.calendarMore": "+{{count}} more"
+  "bases.calendarMore": "+{{count}} more",
+  "bases.formulaSuggestions": "Formula suggestions",
+  "bases.formulaSyntaxError": "This formula can’t be read. Check brackets, quotes and operators.",
+  "bases.formulaUnknownFunction": "Unknown function “{{name}}”",
+  "bases.formulaOptional": "optional",
+  "bases.formulaGlobal": "Function",
+  "bases.formulaPropertyKind": "Property"
 }

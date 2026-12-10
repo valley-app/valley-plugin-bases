@@ -236,5 +236,11 @@
   "bases.calendar_week": "Semana",
   "bases.calendar_day": "Día",
   "bases.calendarAllDay": "Todo el día",
-  "bases.calendarMore": "+{{count}} más"
+  "bases.calendarMore": "+{{count}} más",
+  "bases.formulaSuggestions": "Sugerencias de fórmula",
+  "bases.formulaSyntaxError": "No se puede leer esta fórmula. Revisa paréntesis, comillas y operadores.",
+  "bases.formulaUnknownFunction": "Función desconocida «{{name}}»",
+  "bases.formulaOptional": "opcional",
+  "bases.formulaGlobal": "Función",
+  "bases.formulaPropertyKind": "Propiedad"
 }
