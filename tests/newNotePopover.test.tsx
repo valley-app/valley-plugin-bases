@@ -261,3 +261,93 @@ describe('new note popover from views', () => {
     expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
   })
 })
+
+describe('new note popover after a save conflict', () => {
+  async function conflicted() {
+    const harness = await openNew()
+    await harness.mock.api.realm.writeFile('Untitled.md', '---\nstatus: Done\n---\nEdited elsewhere\n')
+    act(() => { harness.editor.options.onChange('Mine') })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This note changed elsewhere.')
+    act(() => { harness.editor.options.onChange('Mine, more') })
+    return harness
+  }
+
+  it('refuses an outside click or host Escape while typed text is unsaved', async () => {
+    const { mock, panel } = await conflicted()
+    await act(async () => { expect(await panel.options!.beforeDismiss!()).toBe(false) })
+    await act(async () => { await panel.dismiss() })
+    expect(panel.open).toBe(true)
+    expect(screen.getByRole('alert')).toHaveTextContent('Your edits here are not saved yet')
+    expect(screen.getByRole('button', { name: 'Overwrite' })).toHaveFocus()
+    expect(await mock.api.realm.readFile('Untitled.md')).toBe('---\nstatus: Done\n---\nEdited elsewhere\n')
+  })
+
+  it('refuses Escape in the editor while typed text is unsaved', async () => {
+    const { editor, panel } = await conflicted()
+    await act(async () => { editor.options.onCancel(); await wait(10) })
+    expect(panel.open).toBe(true)
+    expect(editor.destroy).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('This note changed elsewhere.')
+  })
+
+  it('refuses Open in tab while typed text is unsaved', async () => {
+    const { mock, panel } = await conflicted()
+    fireEvent.click(screen.getByRole('button', { name: 'Open in tab' }))
+    await act(async () => { await wait(10) })
+    expect(panel.open).toBe(true)
+    expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Discard my changes' })).toBeInTheDocument()
+  })
+
+  it('keeps the popover open when the base unmounts with unsaved text', async () => {
+    const { panel, unmount } = await conflicted()
+    unmount()
+    await act(async () => { await wait(10) })
+    expect(panel.open).toBe(true)
+  })
+
+  it('overwrites the file against its fresh baseline and then saves normally', async () => {
+    const { mock, editor, panel, created } = await conflicted()
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }))
+    await waitFor(async () => expect(await mock.api.realm.readFile('Untitled.md')).toBe(`${created}Mine, more`))
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => { editor.options.onChange('Mine, saved again') })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Untitled.md')).toBe(`${created}Mine, saved again`))
+    await act(async () => { await panel.dismiss() })
+    expect(panel.open).toBe(false)
+  })
+
+  it('keeps the choice when the file changes again before Overwrite', async () => {
+    const { mock, panel } = await conflicted()
+    vi.mocked(mock.api.realm.writeFileGuarded).mockResolvedValueOnce({ ok: false, reason: 'conflict', current: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Overwrite' }))
+    await act(async () => { await wait(10) })
+    expect(screen.getByRole('alert')).toHaveTextContent('This note changed elsewhere.')
+    await act(async () => { await panel.dismiss() })
+    expect(panel.open).toBe(true)
+  })
+
+  it('discards the typed text by loading the current body, then allows closing', async () => {
+    const { mock, editors, panel } = await conflicted()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard my changes' }))
+    await waitFor(() => expect(editors).toHaveLength(2))
+    expect(editors[0].destroy).toHaveBeenCalledTimes(1)
+    expect(editors[1].options.initialValue).toBe('Edited elsewhere\n')
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => { editors[1].options.onChange('Edited elsewhere\nAnd here\n') })
+    await act(async () => { await panel.dismiss() })
+    expect(panel.open).toBe(false)
+    expect(await mock.api.realm.readFile('Untitled.md')).toBe('---\nstatus: Done\n---\nEdited elsewhere\nAnd here\n')
+  })
+
+  it('keeps a title that cannot be applied during a conflict from closing silently', async () => {
+    const { mock, panel } = await openNew()
+    await mock.api.realm.writeFile('Untitled.md', 'Edited elsewhere\n')
+    fireEvent.change(title(), { target: { value: 'Bracken' } })
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This note changed elsewhere.')
+    await act(async () => { await panel.dismiss() })
+    expect(panel.open).toBe(true)
+    expect(await mock.api.realm.stat('Bracken.md')).toBeNull()
+  })
+})

@@ -307,6 +307,12 @@ const css = `
 .base-note-open { flex:0 0 auto; color:var(--text-secondary); }
 .base-note-message { margin:0; padding:0 6px; color:var(--warning-color, var(--color-orange)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
 .base-note-message.is-conflict { color:var(--negative-color, var(--danger)); }
+.base-note-conflict { display:flex; flex-direction:column; gap:6px; }
+.base-note-actions { display:flex; flex-wrap:wrap; gap:6px; padding:0 6px; }
+.base-note-action { height:26px; padding:0 10px; border:1px solid var(--control-border, var(--border-medium)); border-radius:var(--control-radius, var(--radius-sm));
+  background:var(--control-bg, var(--container-color-alt)); color:var(--control-text, var(--text-color)); font:inherit; cursor:pointer; }
+.base-note-action:hover { background:var(--hover-bg); }
+.base-note-action:focus-visible { outline:none; border-color:var(--control-focus-border, var(--accent-color)); }
 .base-note-editor { flex:1 1 auto; min-height:180px; overflow:auto; }
 .base-menu-search.search-field { flex:0 0 auto; margin:0 0 4px; }
 .base-menu-empty { padding:12px 8px; color:var(--text-secondary); text-align:center; }
