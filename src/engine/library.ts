@@ -7,6 +7,8 @@ export class BaseEvalError extends Error {}
 /** Largest list or text a single function may produce. */
 export const MAX_ITEMS = 100_000
 export const MAX_TEXT = 10_000
+/** Longest text `repeat` may build. */
+export const MAX_REPEAT = 1_000_000
 
 export const showArgument = (value: unknown): string => {
   if (typeof value === 'number') return Number.isNaN(value) ? 'NaN' : Number.isFinite(value) ? String(value) : value > 0 ? '∞' : '-∞'

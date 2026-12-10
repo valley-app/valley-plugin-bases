@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, DIFF_UNITS, calendarDate, isCalendarDay, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -690,7 +690,13 @@ define(S, 'truncate', [p('self', S), p('length', N), opt('suffix', S)], (_c, s, 
 define(S, 'titleCase', [p('self', S)], (_c, s) => str(titleCase((s as StringValue).data)))
 define(S, 'slugify', [p('self', S)], (_c, s) => str(slugify((s as StringValue).data)))
 define(S, 'words', [p('self', S)], (_c, s) => new ListValue(words((s as StringValue).data)))
-define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => str((s as StringValue).data.repeat(Math.max(0, Math.min(10_000, (count as NumberValue).data)))))
+define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => {
+  const text = (s as StringValue).data
+  const times = (count as NumberValue).data
+  if (!Number.isInteger(times) || times < 0) throw invalidArgument('repeat', 'a whole number ≥ 0', times)
+  if (text.length * times > MAX_REPEAT) throw new BaseEvalError(`Invalid argument in "repeat": the result has ${text.length * times} characters, more than the limit of ${MAX_REPEAT}.`)
+  return str(text.repeat(times))
+})
 
 const integerArgument = (name: string, value: number, expected = 'an integer'): number => {
   if (!Number.isInteger(value)) throw invalidArgument(name, expected, value)

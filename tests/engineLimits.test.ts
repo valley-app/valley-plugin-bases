@@ -134,4 +134,16 @@ describe('dates at the edges of the calendar', () => {
     expect(serializeValue(new DateValue(new Date(Number.NaN), false))).toEqual({ __baseValue: 'error', message: 'Invalid date' })
     expect(new DateValue(new Date(Number.NaN)).toString()).toBe('Invalid date')
   })
+
+  it('repeats text to its full length and refuses absurd counts with a clear error', () => {
+    const started = performance.now()
+    const { long, limit, absurd, negative, fraction, empty } = cells({ long: '"a".repeat(100000).length', limit: '"ab".repeat(500000).length', absurd: '"abc".repeat(1000000000)', negative: '"a".repeat(-1)', fraction: '"a".repeat(1.5)', empty: '"".repeat(1000000000)' })
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(long).toBe(100000)
+    expect(limit).toBe(1000000)
+    expect(message(absurd)).toBe('Invalid argument in "repeat": the result has 3000000000 characters, more than the limit of 1000000.')
+    expect(message(negative)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given -1.')
+    expect(message(fraction)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given 1.5.')
+    expect(empty).toBe('')
+  })
 })
