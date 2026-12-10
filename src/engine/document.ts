@@ -425,7 +425,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     let scope: Scope | null = null
     const formula = (key: string): Value => {
       const match = Object.hasOwn(formulaDefs, key) ? key : Object.keys(formulaDefs).find((candidate) => candidate.toLowerCase() === key.toLowerCase())
-      if (!match) return NULL
+      if (!match) return new ErrorValue(`Cannot find formula "${key}"`)
       const cached = cache.get(match)
       if (cached) return cached
       if (evaluating.has(match)) return new ErrorValue(`Circular reference in formula "${match}"`)

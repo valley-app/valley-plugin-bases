@@ -1220,7 +1220,7 @@ function evalNode(node: Node, scope: Scope): Value {
       if (key instanceof StringValue) {
         const value = target.access(key.toString())
         if (value === null) throw new BaseEvalError(`Cannot find "${key.data}" on type ${target.typeName}`)
-        return value
+        return passError(value)
       }
       throw new BaseEvalError(`Cannot access index "${key.toString()}" of non-array value`)
     }

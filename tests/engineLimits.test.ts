@@ -158,4 +158,14 @@ describe('dates at the edges of the calendar', () => {
     expect(mixed).toBe('tab\there!')
     expect(plain).toBe('back\\u0041')
   })
+
+  it('names an unknown formula instead of leaving the cell empty', () => {
+    const { unknown, bracket, used, good, cased } = cells({ unknown: 'formula.does_not_exist + 1', bracket: 'formula["nope"] * 2', used: 'formula.unknown.toString()', good: 'n * 2', cased: 'formula.GOOD + 1' })
+    expect(message(unknown)).toBe('Cannot find formula "does_not_exist"')
+    expect(message(bracket)).toBe('Cannot find formula "nope"')
+    expect(message(used)).toBe('Cannot find formula "does_not_exist"')
+    expect([good, cased]).toEqual([4, 5])
+    const row = evaluateBase('views:\n  - type: table\n    name: Gone\n    order: [file.name, formula.removed]\n', 'Limits/Gone.base', ENTRIES).views[0].rows[0]
+    expect(message(row.cells['formula.removed'])).toBe('Cannot find formula "removed"')
+  })
 })
