@@ -364,6 +364,8 @@ export interface EvaluateOptions {
   /** Explicitly assigned property types. */
   propertyTypes?: Record<string, string>
   today?: Date
+  /** Evaluate rows, groups and summaries for this view index only; the others are returned `deferred` without rows. */
+  view?: number
 }
 
 interface Row {
@@ -489,7 +491,15 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const summariesFor = (list: Row[], view: ParsedView): Record<string, BaseSummary> | undefined =>
     view.summaries ? Object.fromEntries(Object.entries(view.summaries).map(([id, summaryName]) => [id, { name: summaryName, value: summarize(list, id, summaryName) }])) : undefined
 
-  const evaluated = views.map((view): BaseEvaluatedView => {
+  const focus = options.view === undefined ? -1 : Math.min(Math.max(0, options.view), views.length - 1)
+  const evaluated = views.map((view, viewIndex): BaseEvaluatedView => {
+    const known = ['table', 'cards', 'list', 'map', 'kanban', 'calendar'].includes(view.type)
+    if (focus >= 0 && viewIndex !== focus) {
+      return {
+        type: known ? (view.type as BaseEvaluatedView['type']) : 'unsupported', name: view.name, columns: [], rows: [], options: view.options, sort: view.sort ?? [],
+        groupBy: view.groupBy, limit: view.limit, filters: view.filters, order: view.order ?? null, available: [], deferred: true,
+      }
+    }
     let matched = view.filters === undefined ? baseRows.slice() : baseRows.filter((row) => evalFilter(view.filters, row.scope))
     let rules = (view.sort ?? []).filter((rule) => allProperties.has(rule.property))
     if (!rules.length) rules = [{ property: 'file.name', direction: 'ASC' }]
@@ -556,7 +566,6 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
       }))
     }
 
-    const known = ['table', 'cards', 'list', 'map', 'kanban', 'calendar'].includes(view.type)
     return {
       type: known ? (view.type as BaseEvaluatedView['type']) : 'unsupported',
       name: view.name,

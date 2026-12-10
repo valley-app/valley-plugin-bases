@@ -81,14 +81,15 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const indexOwner = React.useMemo(() => session.index, [session])
   const [entries, setEntries] = React.useState(indexOwner.entries)
   const [indexError, setIndexError] = React.useState('')
-  const [active, setActive] = React.useState(0)
+  const [chosen, setActive] = React.useState<number | null>(null)
   const [search, setSearch] = React.useState('')
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [error, setError] = React.useState('')
   const [types, setTypes] = React.useState(propertyTypes)
   const content = snapshot?.loaded && snapshot.file ? snapshot.content : source ?? snapshot?.content ?? ''
-  const doc = React.useMemo(() => evaluateBase(content, relPath, entries, thisPath, { propertyTypes: types }), [content, relPath, entries, thisPath, types])
   const raw = React.useMemo(() => parseBaseConfiguration(content), [content])
+  const active = chosen ?? Math.max(0, viewName ? raw.views.findIndex((item) => item.name === viewName) : 0)
+  const doc = React.useMemo(() => evaluateBase(content, relPath, entries, thisPath, { propertyTypes: types, view: active }), [content, relPath, entries, thisPath, types, active])
   const requestedView = viewName ? doc.views.findIndex((item) => item.name === viewName) : -1
   const index = Math.min(active, Math.max(0, doc.views.length - 1))
   const view = doc.views[index]

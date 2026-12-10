@@ -71,6 +71,8 @@ export interface BaseEvaluatedView {
   message?: string
   /** Every referenceable property, for pickers. */
   available: BaseColumn[]
+  /** Only metadata: rows, columns and summaries were not evaluated (`EvaluateOptions.view` chose another view). */
+  deferred?: boolean
 }
 
 export interface BaseEvaluation {
