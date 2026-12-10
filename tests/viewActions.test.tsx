@@ -130,7 +130,7 @@ const options: Array<[string, unknown, string, unknown]> = [
   ['results-limit', 1, 'limit', 1], ['column-width', { property: 'price', width: 40 }, 'columnSize', { 'note.price': 40 }], ['column-summary', { property: 'price', summary: 'Sum' }, 'summaries', { price: 'Sum' }],
 ]
 describe('Base action effects', () => {
-  it.each(['views', 'results', 'sort', 'filter', 'properties'])('opens the actual %s popover on its own toolbar', async menu => {
+  it.each(['views', 'results', 'sort', 'group', 'filter', 'properties'])('opens the actual %s popover on its own toolbar', async menu => {
     const h = await fixture(configured)
     await h.run('menu-open', menu)
     await waitFor(() => expect(document.querySelector(menu === 'views' ? '.base-view-row' : `.base-${menu}-menu`)).not.toBeNull())

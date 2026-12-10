@@ -1,0 +1,126 @@
+import * as React from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMockValleyApi } from '@valley/plugin-testkit'
+import { parse } from 'yaml'
+import BaseEditor from '../src/BaseEditor'
+import { register } from '../src/index'
+
+type Place = 'standalone' | 'embed' | 'code block'
+const PLACES: Place[] = ['standalone', 'embed', 'code block']
+
+const TABLE = [
+  'views:',
+  '  - type: table',
+  '    name: Plants',
+  '    order: [file.name, habitat, abundance]',
+  '',
+].join('\n')
+
+const NOTES: Record<string, Record<string, unknown>> = {
+  'Asphodel.md': { habitat: 'bog', abundance: 3 },
+  'Heather.md': { habitat: 'heath', abundance: 12 },
+}
+
+function noteFile(frontmatter: Record<string, unknown>): string {
+  return `---\n${Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n---\n# Body\n`
+}
+
+function mount(place: Place, source = TABLE, notes = NOTES) {
+  const files: Record<string, string> = Object.fromEntries(Object.entries(notes).map(([path, frontmatter]) => [path, noteFile(frontmatter)]))
+  if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n\nAfter äöü\n`
+  else files['Plants.base'] = source
+  if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Plants.base]]\n'
+  const mock = createMockValleyApi({
+    manifest: { id: 'bases' },
+    files,
+    indexEntries: Object.entries(notes).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
+  })
+  vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+    vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
+    return () => {}
+  })
+  vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, _target, options) => new Promise((resolve) => {
+    const panel = render(<div role="dialog" aria-label={options?.ariaLabel}>{content({ close })}</div>)
+    function close() { queueMicrotask(() => panel.unmount()); resolve() }
+  }))
+  const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null as never)
+  register(mock.api)
+  const element = place === 'standalone'
+    ? <BaseEditor relPath="Plants.base" />
+    : place === 'embed'
+      ? <BaseEditor relPath="Plants.base" thisPath="Note.md" embedded />
+      : <BaseEditor editableSource relPath="Note.md" thisPath="Note.md" source={source} />
+  const sourcePath = place === 'code block' ? 'Note.md' : 'Plants.base'
+  const savedBase = async () => {
+    const content = await mock.api.realm.readFile(sourcePath)
+    return parse(place === 'code block' ? /```base\n([\s\S]*?)```/.exec(content)![1] : content)
+  }
+  const pick = (label: string) => {
+    const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect: () => void }>
+    const item = items.find((entry) => entry.label === label)
+    if (!item) throw new Error(`No menu item ${label} in ${items.map((entry) => entry.label).join(", ")}`)
+    act(() => { item.onSelect() })
+  }
+  return { mock, menu, savedBase, pick, ...render(element) }
+}
+
+const toolbar = (container: HTMLElement): HTMLElement => container.querySelector('.base-toolbar') as HTMLElement
+const toolbarButton = (container: HTMLElement, name: string): HTMLElement => within(toolbar(container)).getByRole('button', { name })
+const dialog = (name: string): HTMLElement => screen.getAllByRole('dialog').find((node) => node.getAttribute('aria-label') === name)!
+
+describe.each(PLACES)('Group toolbar button (%s)', (place) => {
+  const grouped = TABLE.replace('    order:', '    groupBy:\n      property: habitat\n      direction: ASC\n    order:')
+
+  it('sits between Sort and Filter and only Group is highlighted when only grouping is set', async () => {
+    const { container } = mount(place, grouped)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const labels = [...toolbar(container).querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+    expect(labels.slice(2)).toEqual(['Sort', 'Group', 'Filter', 'Properties', 'Search', 'New'])
+    expect(toolbarButton(container, 'Group').classList.contains('is-active')).toBe(true)
+    expect(toolbarButton(container, 'Sort').classList.contains('is-active')).toBe(false)
+    expect(toolbarButton(container, 'Filter').classList.contains('is-active')).toBe(false)
+  })
+
+  it('highlights Sort only when sort rules exist and Filter only when filtered', async () => {
+    const { container } = mount(place, TABLE.replace('    order:', '    sort:\n      - property: abundance\n        direction: DESC\n    filters: abundance > 1\n    order:'))
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    expect(toolbarButton(container, 'Sort').classList.contains('is-active')).toBe(true)
+    expect(toolbarButton(container, 'Filter').classList.contains('is-active')).toBe(true)
+    expect(toolbarButton(container, 'Group').classList.contains('is-active')).toBe(false)
+  })
+
+  it('opens its own Group popover and leaves grouping out of the Sort menu', async () => {
+    const { container } = mount(place, grouped)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    fireEvent.click(toolbarButton(container, 'Sort'))
+    const sort = await waitFor(() => dialog('Sort'))
+    expect(within(sort).queryByText('Group by')).toBeNull()
+    expect(within(sort).getByText('Sort by')).toBeTruthy()
+    fireEvent.click(toolbarButton(container, 'Group'))
+    const group = await waitFor(() => dialog('Group'))
+    expect(group.querySelector('.base-group-menu')).toBeTruthy()
+    expect(within(group).getByText('Group by')).toBeTruthy()
+    expect(within(group).getByRole('button', { name: 'Group by' }).textContent).toContain('habitat')
+    expect(within(group).getByRole('button', { name: 'Direction' }).textContent).toContain('A → Z')
+  })
+
+  it('picks a property from the empty state, changes direction and removes grouping with the same YAML keys', async () => {
+    const { container, savedBase, pick } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    fireEvent.click(toolbarButton(container, 'Group'))
+    const group = await waitFor(() => dialog('Group'))
+    expect(within(group).getByRole('button', { name: 'Group by' }).textContent).toContain('Property')
+    expect((within(group).getByRole('button', { name: 'Remove grouping' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(group).getByRole('button', { name: 'Group by' }))
+    pick('habitat')
+    await waitFor(async () => expect((await savedBase()).views[0].groupBy).toEqual({ property: 'habitat', direction: 'ASC' }))
+    await waitFor(() => expect(toolbarButton(container, 'Group').classList.contains('is-active')).toBe(true))
+    fireEvent.click(within(dialog('Group')).getByRole('button', { name: 'Direction' }))
+    pick('Z → A')
+    await waitFor(async () => expect((await savedBase()).views[0].groupBy).toEqual({ property: 'habitat', direction: 'DESC' }))
+    fireEvent.click(within(dialog('Group')).getByRole('button', { name: 'Remove grouping' }))
+    await waitFor(async () => expect((await savedBase()).views[0].groupBy).toBeUndefined())
+    await waitFor(() => expect(toolbarButton(container, 'Group').classList.contains('is-active')).toBe(false))
+  })
+})

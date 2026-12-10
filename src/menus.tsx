@@ -265,6 +265,8 @@ function directionLabels(column: BaseColumn | undefined): [string, string] {
   return [text('sortAZ'), text('sortZA')]
 }
 
+const GROUP_EXCLUDED = ['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename']
+
 export function SortMenu({ controller }: { controller: BaseController }) {
   controller = useLiveBaseController(controller)
   const view = controller.view!
@@ -282,20 +284,8 @@ export function SortMenu({ controller }: { controller: BaseController }) {
     const [asc, desc] = directionLabels(property ? columnOf(property) : undefined)
     return <Picker label={text('direction')} value={value} disabled={readonly} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]} onChange={(next) => onChange(next as 'ASC' | 'DESC')} />
   }
-  const group = view.groupBy
-  const groupOptions = options.filter((option) => !['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename'].includes(option.value))
   return (
     <div className="base-menu base-sort-menu">
-      <div className="base-menu-section-title">{text('groupBy')}</div>
-      <div className="base-sort-row">
-        <span className="base-picker-group">
-          <Picker label={text('groupBy')} icon={group ? columnOf(group.property)?.icon : undefined} value={group?.property ?? ''} placeholder={text('property')} disabled={readonly}
-            options={groupOptions} onChange={(property) => controller.setGroupBy({ property, direction: group?.direction ?? 'ASC' })} />
-          {direction(group?.property, group?.direction ?? 'ASC', (next) => group && controller.setGroupBy({ property: group.property, direction: next }))}
-        </span>
-        <IconButton icon="trash-2" label={text('remove')} disabled={readonly || !group} onClick={() => controller.setGroupBy(null)} />
-      </div>
-      <div className="base-menu-separator" />
       <div className="base-menu-section-title">{text('sortBy')}</div>
       {sort.map((rule, index) => (
         <div key={index} className="base-sort-row" {...reorder(index, !readonly)}>
@@ -319,6 +309,31 @@ export function SortMenu({ controller }: { controller: BaseController }) {
         </div>
       )}
       <MenuButton icon="plus" label={text('addSort')} disabled={readonly} onClick={() => setPending(true)} />
+    </div>
+  )
+}
+
+export function GroupMenu({ controller }: { controller: BaseController }) {
+  controller = useLiveBaseController(controller)
+  const group = controller.view!.groupBy
+  const readonly = controller.readonly
+  const columnOf = (key: string) => controller.available.find((column) => column.key === key)
+  const options = controller.available
+    .filter((column) => !GROUP_EXCLUDED.includes(column.key) && column.widget !== 'aliases')
+    .map((column) => ({ value: column.key, label: column.label }))
+  const [asc, desc] = directionLabels(group ? columnOf(group.property) : undefined)
+  return (
+    <div className="base-menu base-group-menu">
+      <div className="base-menu-section-title">{text('groupBy')}</div>
+      <div className="base-sort-row">
+        <span className="base-picker-group">
+          <Picker label={text('groupBy')} icon={group ? columnOf(group.property)?.icon : undefined} value={group?.property ?? ''} placeholder={text('property')} disabled={readonly}
+            options={options} onChange={(property) => controller.setGroupBy({ property, direction: group?.direction ?? 'ASC' })} />
+          <Picker label={text('direction')} value={group?.direction ?? 'ASC'} disabled={readonly || !group} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]}
+            onChange={(next) => group && controller.setGroupBy({ property: group.property, direction: next as 'ASC' | 'DESC' })} />
+        </span>
+        <IconButton icon="trash-2" label={text('removeGroup')} disabled={readonly || !group} onClick={() => controller.setGroupBy(null)} />
+      </div>
     </div>
   )
 }

@@ -208,7 +208,9 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
       throw reason
     }
   }
-  return {
+  const live = React.useMemo(() => ({ controller: null as unknown, listeners: new Set<() => void>() }), [])
+  const controller = {
+    live,
     invokeViewAction: <T,>(run: () => T): T => { draft.strictAction = true; try { return run() } finally { draft.strictAction = false } },
     mountedView,
     viewDraftRevision: draft.revision,
@@ -221,6 +223,11 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
     rows, available: view?.available ?? [], openFile, newNote, editProperty, editProperties,
   }
+  React.useLayoutEffect(() => {
+    live.controller = controller
+    live.listeners.forEach((listener) => listener())
+  })
+  return controller
 }
 
 export type BaseController = ReturnType<typeof useBaseController>

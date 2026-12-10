@@ -4,7 +4,7 @@ import { Icon } from './icons'
 import { SearchField } from './menuKit'
 import { useBaseController, type BaseEditorProps } from './controller'
 import { usePopover } from './Popover'
-import { FilterMenu, PropertiesMenu, ResultsMenu, SortMenu, ViewsMenu, viewIcon } from './menus'
+import { FilterMenu, GroupMenu, PropertiesMenu, ResultsMenu, SortMenu, ViewsMenu, viewIcon } from './menus'
 import { TableView } from './views/TableView'
 import { CardsView } from './views/CardsView'
 import { ListView } from './views/ListView'
@@ -67,11 +67,11 @@ export default function BaseEditor(props: BaseEditorProps) {
   const notePrefix = (noteFolder ? `${noteFolder}/` : '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   useBaseViewActions(controller, {
     ...controllerActions(controller),
-    'menu-open': { effect: 'write', schema: { enum: ['views', 'results', 'sort', 'filter', 'properties'] }, state: popover.state?.anchor.getAttribute('aria-label') ?? null, run: value => {
-      const names = ['views', 'results', 'sort', 'filter', 'properties']
+    'menu-open': { effect: 'write', schema: { enum: ['views', 'results', 'sort', 'group', 'filter', 'properties'] }, state: popover.state?.anchor.getAttribute('aria-label') ?? null, run: value => {
+      const names = ['views', 'results', 'sort', 'group', 'filter', 'properties']
       const anchor = toolbarRef.current?.querySelectorAll<HTMLButtonElement>('button.base-toolbar-button')[names.indexOf(value)]
       if (!anchor) throw Object.assign(new Error('The Base toolbar is not mounted.'), { outcome: 'not-applied' })
-      const render = { views: (close: () => void) => <ViewsMenu controller={controller} close={close} />, results: (close: () => void) => <ResultsMenu controller={controller} close={close} />, sort: () => <SortMenu controller={controller} />, filter: () => <FilterMenu controller={controller} />, properties: () => <PropertiesMenu controller={controller} /> }[value as 'views' | 'results' | 'sort' | 'filter' | 'properties']
+      const render = { views: (close: () => void) => <ViewsMenu controller={controller} close={close} />, results: (close: () => void) => <ResultsMenu controller={controller} close={close} />, sort: () => <SortMenu controller={controller} />, group: () => <GroupMenu controller={controller} />, filter: () => <FilterMenu controller={controller} />, properties: () => <PropertiesMenu controller={controller} /> }[value as 'views' | 'results' | 'sort' | 'group' | 'filter' | 'properties']
       popover.open(anchor, render, { align: value === 'views' || value === 'results' ? 'start' : 'end', className: value === 'filter' ? 'is-wide' : undefined })
     } },
     'search-visibility': { effect: 'write', schema: { type: 'boolean' }, run: value => { if (!value) setSearch(''); setSearchOpen(value) } },
@@ -104,7 +104,8 @@ export default function BaseEditor(props: BaseEditorProps) {
   if (source === undefined && !snapshot?.loaded) return <div className="base-surface"><div className="base-empty">{text('loading')}</div></div>
   const openMenu = (event: React.MouseEvent<HTMLElement>, render: (close: () => void) => React.ReactNode, align: 'start' | 'end' = 'start', className?: string): void =>
     popover.open(event.currentTarget, render, { align, className })
-  const sortActive = Boolean(view && (view.sort.length || view.groupBy))
+  const sortActive = Boolean(view?.sort.length)
+  const groupActive = Boolean(view?.groupBy)
   const filterActive = Boolean(view && view.filters !== undefined && view.filters !== null)
   return (
     <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}${size ? ' has-embed-size' : ''}`} style={size ? { height: size.height, maxHeight: size.height, width: size.width, maxWidth: size.width ? '100%' : undefined } : undefined} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
@@ -118,6 +119,7 @@ export default function BaseEditor(props: BaseEditorProps) {
               onClick={(event) => openMenu(event, (close) => <ResultsMenu controller={controller} close={close} />)} />
             <span className="base-toolbar-spacer" />
             <ToolbarButton icon="arrow-up-down" label={text('sort')} active={sortActive} onClick={(event) => openMenu(event, () => <SortMenu controller={controller} />, 'end')} />
+            <ToolbarButton icon="group" label={text('group')} active={groupActive} onClick={(event) => openMenu(event, () => <GroupMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="list-filter" label={text('filter')} active={filterActive} onClick={(event) => openMenu(event, () => <FilterMenu controller={controller} />, 'end', 'is-wide')} />
             <ToolbarButton icon="list" label={text('properties')} onClick={(event) => openMenu(event, () => <PropertiesMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="search" label={text('search')} active={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(!searchOpen) }} />

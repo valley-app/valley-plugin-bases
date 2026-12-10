@@ -43,6 +43,10 @@ Dragging an event to another day (or to a time in week and day view, snapped to 
 
 Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels.
 
+### Toolbar
+
+The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters.
+
 ### Large bases
 
 Table, list and cards views with more than 200 rows mount only the rows near the visible area, plus a margin above and below; spacers keep the full scroll height, so scrolling and the scrollbar behave as if every row were there. The window follows whatever scrolls the view: its own scroller in a `.base` tab or embed, and also the note around an embed or a ```` ```base ```` block. Summaries, search, sorting and grouping still use every row. The focused cell and a cell being edited stay mounted when they scroll out of view, and arrow keys or a focus request bring a row that is not mounted into view. Cards are windowed by whole rows of cards, with the column count taken from the view width.

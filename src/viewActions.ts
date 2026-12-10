@@ -80,11 +80,12 @@ export function useBaseViewActions(controller: BaseController, actions: Record<s
 export function useLiveBaseController(seed: BaseController): BaseController {
   const session = React.useMemo(currentSession, [])
   const mountId = seed.mountedView?.mountId
+  const live = seed.live
   return React.useSyncExternalStore(React.useCallback(listener => {
-    const owner = mountId ? state(session).get(mountId) : undefined
-    owner?.listeners.add(listener)
-    return () => { owner?.listeners.delete(listener) }
-  }, [session, mountId]), () => (mountId ? state(session).get(mountId)?.controller : undefined) ?? seed)
+    const listeners = mountId ? state(session).get(mountId)?.listeners : live.listeners
+    listeners?.add(listener)
+    return () => { listeners?.delete(listener) }
+  }, [session, mountId, live]), () => (mountId ? state(session).get(mountId)?.controller : live.controller as BaseController | null) ?? seed)
 }
 export function registerBaseViewCommands(session: BaseSession): () => void {
   const outputSchema = { type: 'object', additionalProperties: false, required: ['target', 'revision', 'contentRevision', 'view', 'search', 'source', 'sourceTruncated', 'error', 'actions'], properties: { target: targetSchema, revision: id, contentRevision: { type: ['integer', 'null'] }, view: { type: 'integer', minimum: 0 }, search: { type: 'string' }, source: { type: 'string', maxLength: 32768 }, sourceTruncated: { type: 'boolean' }, error: { type: ['string', 'null'], maxLength: 4096 }, actions: { type: 'array', maxItems: 1024, items: { type: 'object', additionalProperties: false, required: ['id', 'effect', 'schema', 'state'], properties: { id, effect: { enum: ['read', 'write', 'execute'] }, schema: { type: 'object' }, state: {} } } } } }

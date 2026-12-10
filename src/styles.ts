@@ -360,7 +360,7 @@ const css = `
 .base-picker-group { display:flex; align-items:center; flex:1; min-width:0; border:1px solid var(--base-border); border-radius:var(--radius-sm); background:var(--container-color-alt); }
 .base-picker-group > .base-picker:first-child { flex:1; justify-content:flex-start; }
 .base-picker-group > .base-picker + .base-picker { border-left:1px solid var(--base-border); border-radius:0 var(--radius-sm) var(--radius-sm) 0; }
-.base-sort-menu .base-sort-row { display:flex; align-items:center; gap:4px; padding:2px 4px; }
+.base-sort-menu .base-sort-row, .base-group-menu .base-sort-row { display:flex; align-items:center; gap:4px; padding:2px 4px; }
 .base-sort-row[data-drop-target] { box-shadow:inset 0 2px 0 var(--accent-color); }
 .base-grip { display:flex; color:var(--text-tertiary, var(--text-secondary)); cursor:grab; }
 .base-filter-section-header { display:flex; align-items:center; gap:6px; width:100%; height:32px; padding:0 6px; border:0; border-radius:var(--radius-sm); background:transparent;
