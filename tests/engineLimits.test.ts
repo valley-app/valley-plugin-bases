@@ -208,4 +208,20 @@ describe('formula texts, operators and references at their limits', () => {
     expect(formulaProblem('text.upper()')).toBeNull()
     expect(formulaProblem('upper(text)')).not.toBeNull()
   })
+
+  it('clamps month and year steps to the last day of the month', () => {
+    const result = cells({
+      jan: 'date("2026-01-31") + "1M"', leapJan: 'date("2028-01-31") + "1M"', leap: 'date("2028-02-29") + "1y"', back: 'date("2026-03-31") - "1M"',
+      quarter: 'date("2026-08-31") + "3M"', mixed: 'date("2026-01-31") + "P1Y1MT"', timed: 'date("2026-01-31T09:15") + "1M"', days: 'date("2026-01-31") + "1M" + "1d"', invalid: 'date("2026-02-30")',
+    })
+    expect(dateText(result.jan)).toBe('2026-02-28')
+    expect(dateText(result.leapJan)).toBe('2028-02-29')
+    expect(dateText(result.leap)).toBe('2029-02-28')
+    expect(dateText(result.back)).toBe('2026-02-28')
+    expect(dateText(result.quarter)).toBe('2026-11-30')
+    expect(dateText(result.mixed)).toBe('2027-02-28')
+    expect(dateText(result.timed)).toBe('2026-02-28T09:15:00')
+    expect(dateText(result.days)).toBe('2026-03-01')
+    expect(message(result.invalid)).toBe('Invalid argument in "date": expected a valid date such as "2026-05-14", given "2026-02-30".')
+  })
 })

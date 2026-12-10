@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, DIFF_UNITS, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -336,8 +336,8 @@ export class DurationValue extends ObjectLike {
     const sign = subtract ? -1 : 1
     const out = new Date(value.date)
     let time = value.time
-    if (this.years) out.setFullYear(out.getFullYear() + sign * this.years)
-    if (this.months) out.setMonth(out.getMonth() + sign * this.months)
+    const months = Math.trunc(this.years) * 12 + Math.trunc(this.months)
+    if (months) out.setTime(addMonths(out, sign * months).getTime())
     if (this.days) out.setDate(out.getDate() + sign * this.days)
     if (this.hours) { out.setHours(out.getHours() + sign * this.hours); time = true }
     if (this.minutes) { out.setMinutes(out.getMinutes() + sign * this.minutes); time = true }

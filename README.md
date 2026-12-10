@@ -140,7 +140,7 @@ Table summaries add **Variance**, **25th / 75th / 90th percentile** (`P25`, `P75
 
 ### Dates
 
-Date arithmetic stays with durations: `date + "1d"`, `date - "2w"`, and `date - date` for a duration. `date()` reads `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm[:ss]` and the compact `YYYYMMDD[HHmm]`; a text in one of these shapes that names no real date (`date("2026-13-01")`) is an error, other text gives empty. A result beyond the representable range (about ±275 000 years) is the error `Invalid date: the result is out of range.`, and no cell ever shows an invalid date as digits.
+Date arithmetic stays with durations: `date + "1d"`, `date - "2w"`, and `date - date` for a duration. Month and year steps keep the day of the month where it exists and otherwise land on the month's last day: `date("2026-01-31") + "1M"` is 28 February 2026, `date("2028-02-29") + "1y"` is 28 February 2029; days, hours and smaller units are added after that. `date()` reads `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm[:ss]` and the compact `YYYYMMDD[HHmm]`; a text in one of these shapes that names no real date (`date("2026-13-01")`) is an error, other text gives empty. A result beyond the representable range (about ±275 000 years) is the error `Invalid date: the result is out of range.`, and no cell ever shows an invalid date as digits.
 
 | Signature | Returns | Edge behaviour |
 | --- | --- | --- |
