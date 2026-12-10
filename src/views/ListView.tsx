@@ -1,6 +1,6 @@
 import { React, api, text } from '../runtime'
 import { openMenuAt } from '../menuKit'
-import { CellValue, RichText, type CellActions } from '../cells'
+import { CellValue, RichText, mismatchesType, type CellActions } from '../cells'
 import { cellText, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
@@ -23,6 +23,11 @@ function hasValue(row: BaseRow, column: BaseColumn): boolean {
 
 function PropertyValue({ row, column, actions }: { row: BaseRow; column: BaseColumn; actions: CellActions }) {
   if (column.kind !== 'note') return <CellValue cell={row.cells[column.key]} actions={actions} />
+  if (mismatchesType(column, row.raw[column.key])) return <span className="base-type-mismatch" title={text('typeMismatch')}><PropertyText row={row} column={column} actions={actions} /></span>
+  return <PropertyText row={row} column={column} actions={actions} />
+}
+
+function PropertyText({ row, column, actions }: { row: BaseRow; column: BaseColumn; actions: CellActions }) {
   const widget = row.widgets[column.key] ?? 'text'
   if (widget === 'checkbox') return <input className="base-checkbox" type="checkbox" checked={row.raw[column.key] === true} disabled aria-label={column.label} />
   const shown = rawCellText(widget, row.raw[column.key])

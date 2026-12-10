@@ -180,6 +180,7 @@
   "bases.summaryP90": "90th percentile",
   "bases.summaryVariance": "Variance",
   "bases.table": "Table",
+  "bases.typeMismatch": "This value does not match the property type",
   "bases.thisView": "This view",
   "bases.unableToParse": "Unable to parse your base file:",
   "bases.untitled": "Untitled",

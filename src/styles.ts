@@ -99,6 +99,7 @@ const css = `
 .base-table-cell > * { min-width:0; }
 .base-table-cell.is-number { justify-content:flex-end; text-align:right; }
 .base-table-cell.is-checkbox { justify-content:center; }
+.base-type-mismatch, .base-type-mismatch .base-cell-text, .base-type-mismatch .base-pill, .base-type-mismatch .base-link, .base-type-mismatch .base-value-text { color:var(--warning-color, var(--color-orange)); }
 .base-table-cell .base-value-text, .base-table-cell .base-link { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .base-tbody .base-row:hover { background:var(--hover-bg); }
 .base-thead { position:sticky; top:0; z-index:3; background:var(--surface-color-alt); box-shadow:inset 0 -1px 0 var(--base-border); }

@@ -2,7 +2,7 @@ import { React, api, text } from '../runtime'
 import { isMap, parseDocument } from 'yaml'
 import { Icon } from '../icons'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../cells'
 import { cellText, displayPropertyId, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
@@ -255,6 +255,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const isEditing = editing?.row === row.id && editing.column === column.key
     const widget = column.kind === 'note' ? row.widgets[column.key] ?? column.widget ?? 'text' : undefined
     const numeric = widget === 'number' || (column.kind !== 'note' && typeof row.cells[column.key] === 'number')
+    const mismatch = row.hasFrontmatter && mismatchesType(column, row.raw[column.key])
     return (
       <div
         key={column.key}
@@ -265,7 +266,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         onClick={() => { if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key }) }}
         onKeyDown={(event) => navigate(event, row, column)}
       >
-        <div className={`base-table-cell${numeric ? ' is-number' : ''}${widget === 'checkbox' || typeof row.cells[column.key] === 'boolean' ? ' is-checkbox' : ''}`} data-property-type={widget}>
+        <div className={`base-table-cell${numeric ? ' is-number' : ''}${widget === 'checkbox' || typeof row.cells[column.key] === 'boolean' ? ' is-checkbox' : ''}${mismatch ? ' base-type-mismatch' : ''}`} data-property-type={widget} title={mismatch ? text('typeMismatch') : undefined}>
           {column.kind === 'note' ? (
             row.hasFrontmatter ? (
               <PropertyEditor

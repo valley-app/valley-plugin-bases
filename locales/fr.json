@@ -180,6 +180,7 @@
   "bases.summaryP90": "90e centile",
   "bases.summaryVariance": "Variance",
   "bases.table": "Tableau",
+  "bases.typeMismatch": "Cette valeur ne correspond pas au type de la propriété",
   "bases.thisView": "Cette vue",
   "bases.unableToParse": "Impossible d’analyser le fichier base :",
   "bases.untitled": "Sans titre",

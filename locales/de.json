@@ -180,6 +180,7 @@
   "bases.summaryP90": "90. Perzentil",
   "bases.summaryVariance": "Varianz",
   "bases.table": "Tabelle",
+  "bases.typeMismatch": "Dieser Wert passt nicht zum Eigenschaftstyp",
   "bases.thisView": "Diese Ansicht",
   "bases.unableToParse": "Die Base-Datei konnte nicht gelesen werden:",
   "bases.untitled": "Unbenannt",

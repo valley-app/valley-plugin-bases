@@ -214,3 +214,37 @@ describe.each(PLACES)('Mixed column header (%s)', (place) => {
     expect(typeIn('A.md')).toBe('number')
   })
 })
+
+describe.each(PLACES)('Values that do not fit the property type (%s)', (place) => {
+  const notes = { 'A.md': { label: 'forty-two' }, 'B.md': { label: [4, 2] }, 'C.md': { label: 42 }, 'D.md': { label: { nested: true } } }
+  const view = (type: string) => `views:\n  - type: ${type}\n    name: T\n    order: [file.name, label]\n`
+
+  it('marks a list or object in a text column with the warning style in tables', async () => {
+    const { container } = mount(place, view('table'), notes)
+    const cell = (path: string) => container.querySelector(`.base-row[data-row-path="${path}"] .base-td[data-property="note.label"] .base-table-cell`)!
+    await waitFor(() => expect(cell('B.md')).toBeTruthy())
+    expect(cell('B.md').classList.contains('base-type-mismatch')).toBe(true)
+    expect(cell('B.md').getAttribute('title')).toBe('This value does not match the property type')
+    expect(cell('D.md').classList.contains('base-type-mismatch')).toBe(true)
+    expect(cell('A.md').classList.contains('base-type-mismatch')).toBe(false)
+    expect(cell('C.md').classList.contains('base-type-mismatch')).toBe(false)
+    expect(cell('C.md').getAttribute('title')).toBeNull()
+  })
+
+  it('marks the same values in cards and lists', async () => {
+    const cards = mount(place, view('cards'), notes)
+    await waitFor(() => expect(cards.container.querySelectorAll('.base-card-value.base-type-mismatch')).toHaveLength(2))
+    cards.unmount()
+    const list = mount(place, view('list'), notes)
+    await waitFor(() => expect(list.container.querySelectorAll('.base-type-mismatch')).toHaveLength(2))
+  })
+})
+
+describe('Warning colour for mismatched values', () => {
+  it('uses the shared warning token, never a fixed colour', async () => {
+    const { default: css } = await import('../src/styles')
+    const rule = css.split('\n').find((line) => line.startsWith('.base-type-mismatch'))!
+    expect(rule).toContain('var(--warning-color')
+    expect(rule).not.toMatch(/#[0-9a-f]{3,6}|rgb\(/i)
+  })
+})

@@ -1,7 +1,7 @@
 import { assetUrlForRelPath } from '@valley/plugin-sdk/fileTypes'
 import { React, api, text } from '../runtime'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../cells'
 import { cellText, displayPropertyId, normalizePropertyId } from '../engine/document'
 import type { BaseCell, BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import type { BaseController } from '../controller'
@@ -44,11 +44,13 @@ export function BaseCard({ controller, view, row, actions, editing, setEditing, 
   const property = (column: BaseColumn) => {
     const empty = column.kind === 'note' ? row.raw[column.key] === undefined || row.raw[column.key] === null || !row.hasFrontmatter : row.cells[column.key] === null || row.cells[column.key] === undefined
     const isEditing = editing?.row === row.id && editing.column === column.key
+    const mismatch = row.hasFrontmatter && mismatchesType(column, row.raw[column.key])
     return (
       <div key={column.key} className="base-card-property">
         <div className="base-card-label">{column.label}</div>
         <div
-          className="base-card-value"
+          className={`base-card-value${mismatch ? ' base-type-mismatch' : ''}`}
+          title={mismatch ? text('typeMismatch') : undefined}
           onClick={() => { if (column.kind === 'note' && row.hasFrontmatter && !controller.readonly && row.widgets[column.key] !== 'checkbox') setEditing({ row: row.id, column: column.key }) }}
         >
           {empty && !isEditing ? (

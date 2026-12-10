@@ -180,6 +180,7 @@
   "bases.summaryP90": "第 90 百分位数",
   "bases.summaryVariance": "方差",
   "bases.table": "表格",
+  "bases.typeMismatch": "此值与属性类型不符",
   "bases.thisView": "此视图",
   "bases.unableToParse": "无法解析 Base 文件：",
   "bases.untitled": "未命名",

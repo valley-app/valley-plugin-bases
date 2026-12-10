@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import { assetUrlForRelPath } from '@valley/plugin-sdk/fileTypes'
 import { React, api, text } from './runtime'
 import { Icon } from './icons'
-import type { BaseCell } from './engine/types'
+import type { BaseCell, BaseColumn } from './engine/types'
 
 export interface CellActions {
   resolveLink: (reference: string) => string | null
@@ -129,6 +129,13 @@ export function RichText({ value, actions }: { value: string; actions: CellActio
   }
   if (last < value.length) parts.push(<PlainValues key={`text:${last}`} value={value.slice(last)} />)
   return <>{parts}</>
+}
+
+const SCALAR_WIDGETS = new Set(['text', 'number', 'checkbox', 'date', 'datetime'])
+
+/** A list or object in a property whose type holds a single value. */
+export function mismatchesType(column: BaseColumn, raw: unknown): boolean {
+  return column.kind === 'note' && SCALAR_WIDGETS.has(column.widget ?? 'text') && raw !== null && typeof raw === 'object'
 }
 
 /** Read-only rendering of an evaluated value. */
