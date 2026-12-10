@@ -252,7 +252,7 @@ export function FormulaInput({ value, onChange, onCommit, disabled, properties, 
           ))}
         </div>
       )}
-      {problem && <div className="base-formula-problem" role="alert">{problem}</div>}
+      {problem ? <div className="base-formula-problem" role="alert">{problem}</div> : value.trim() && <div className="base-formula-valid" aria-live="polite">{text('formulaValid')}</div>}
     </div>
   )
 }

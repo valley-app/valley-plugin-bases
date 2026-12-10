@@ -249,6 +249,7 @@
   "bases.formulaSuggestions": "Sugerencias de fórmula",
   "bases.formulaSyntaxError": "No se puede leer esta fórmula. Revisa paréntesis, comillas y operadores.",
   "bases.formulaUnknownFunction": "Función desconocida «{{name}}»",
+  "bases.formulaValid": "Fórmula válida",
   "bases.formulaOptional": "opcional",
   "bases.formulaGlobal": "Función",
   "bases.formulaPropertyKind": "Propiedad",

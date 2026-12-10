@@ -249,6 +249,7 @@
   "bases.formulaSuggestions": "公式建议",
   "bases.formulaSyntaxError": "无法读取此公式。请检查括号、引号和运算符。",
   "bases.formulaUnknownFunction": "未知函数“{{name}}”",
+  "bases.formulaValid": "公式有效",
   "bases.formulaOptional": "可选",
   "bases.formulaGlobal": "函数",
   "bases.formulaPropertyKind": "属性",

@@ -352,6 +352,7 @@ const css = `
 .base-formula-signature .is-current { font-weight:var(--font-semi-bold, 600); color:var(--accent-color); }
 .base-formula-signature-description { display:block; }
 .base-formula-problem { color:var(--negative-color, var(--danger, #e5484d)); font-size:var(--smaller-font-size, 0.75rem); }
+.base-formula-valid { color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-picker { display:inline-flex; align-items:center; gap:4px; height:28px; min-width:0; padding:0 6px 0 8px; border:0; border-radius:var(--radius-sm); background:transparent;
   color:var(--text-color); font:inherit; cursor:pointer; white-space:nowrap; }
 .base-picker:hover { background:var(--hover-bg); }

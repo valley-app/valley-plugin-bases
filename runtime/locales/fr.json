@@ -249,6 +249,7 @@
   "bases.formulaSuggestions": "Suggestions de formule",
   "bases.formulaSyntaxError": "Cette formule est illisible. Vérifiez les parenthèses, les guillemets et les opérateurs.",
   "bases.formulaUnknownFunction": "Fonction inconnue « {{name}} »",
+  "bases.formulaValid": "Formule valide",
   "bases.formulaOptional": "facultatif",
   "bases.formulaGlobal": "Fonction",
   "bases.formulaPropertyKind": "Propriété",

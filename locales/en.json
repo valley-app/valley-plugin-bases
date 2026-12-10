@@ -249,6 +249,7 @@
   "bases.formulaSuggestions": "Formula suggestions",
   "bases.formulaSyntaxError": "This formula can’t be read. Check brackets, quotes and operators.",
   "bases.formulaUnknownFunction": "Unknown function “{{name}}”",
+  "bases.formulaValid": "Valid formula",
   "bases.formulaOptional": "optional",
   "bases.formulaGlobal": "Function",
   "bases.formulaPropertyKind": "Property",

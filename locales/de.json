@@ -249,6 +249,7 @@
   "bases.formulaSuggestions": "Formelvorschläge",
   "bases.formulaSyntaxError": "Diese Formel kann nicht gelesen werden. Prüfe Klammern, Anführungszeichen und Operatoren.",
   "bases.formulaUnknownFunction": "Unbekannte Funktion „{{name}}“",
+  "bases.formulaValid": "Gültige Formel",
   "bases.formulaOptional": "optional",
   "bases.formulaGlobal": "Funktion",
   "bases.formulaPropertyKind": "Eigenschaft",

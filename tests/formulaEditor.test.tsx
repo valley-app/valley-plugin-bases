@@ -133,6 +133,24 @@ describe('formula editor', () => {
     fireEvent.blur(input)
     expect(commits).toEqual(['price * ('])
   })
+
+  it('shows a live validity line under the formula', () => {
+    const { type } = setup('')
+    expect(screen.queryByText('Valid formula')).toBeNull()
+    type('price * 2')
+    expect(screen.getByText('Valid formula').getAttribute('role')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    type('price * (')
+    expect(screen.queryByText('Valid formula')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('This formula can’t be read. Check brackets, quotes and operators.')
+    type('2 ** 3')
+    expect(screen.getByRole('alert').textContent).toBe('Unsupported operator **: use pow(), as in 2.pow(10)')
+    type('price.round(1)')
+    expect(screen.getByText('Valid formula')).toBeTruthy()
+    type('   ')
+    expect(screen.queryByText('Valid formula')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 describe.each(['standalone', 'embed', 'code block'] as const)('formula editor in a base (%s)', (place) => {

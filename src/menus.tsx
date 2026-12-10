@@ -616,6 +616,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
   const readonly = controller.readonly
   const [query, setQuery] = React.useState('')
   const [editing, setEditing] = React.useState<string | null>(null)
+  const [draft, setDraft] = React.useState(false)
   const order = view.columns.map((column) => column.key)
   const visible = new Set(order)
   const ordered = [...view.columns, ...controller.available.filter((column) => !visible.has(column.key) && column.key !== 'file.file').sort((a, b) => {
@@ -634,7 +635,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
     'property-options-open': { effect: 'write', schema: { enum: ordered.map(column => column.key) }, state: editing, run: value => setEditing(value) },
     'property-create-from-query': { effect: 'write', schema: stringValue, run: value => { if (!value.trim()) throw Object.assign(new Error('A property name is required.'), { outcome: 'not-applied' }); controller.setOrder([...order, normalizePropertyId(value.trim())]); setQuery('') } },
   })
-  if (editing) return <PropertyOptions controller={controller} property={editing} back={() => setEditing(null)} />
+  if (editing) return <PropertyOptions controller={controller} property={editing} draft={draft} back={() => { setDraft(false); setEditing(null) }} />
   const exact = controller.available.some((column) => column.label.toLowerCase() === query.trim().toLowerCase() || displayPropertyId(column.key) === query.trim())
   return (
     <div className="base-menu base-properties-menu">
@@ -660,9 +661,8 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
       </div>
       <div className="base-menu-separator" />
       <MenuButton icon="square-function" label={text('addFormula')} disabled={readonly} onClick={() => {
-        const formulas = controller.raw.formulas ?? {}
-        const name = uniqueName(Object.keys(formulas), text('untitled'))
-        controller.patchAll({ order: [...order.map(displayPropertyId), `formula.${name}`] }, { formulas: { ...formulas, [name]: '' } })
+        const name = uniqueName(Object.keys(controller.raw.formulas ?? {}), text('untitled'))
+        setDraft(true)
         setEditing(`formula.${name}`)
       }} />
       <MenuButton icon="eye-off" label={text('hideAll')} disabled={readonly || !order.length} onClick={() => controller.setOrder([])} />
@@ -670,7 +670,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
   )
 }
 
-function PropertyOptions({ controller, property, back }: { controller: BaseController; property: string; back: () => void }) {
+function PropertyOptions({ controller, property, back, draft = false }: { controller: BaseController; property: string; back: () => void; draft?: boolean }) {
   const column = controller.available.find((item) => item.key === property)
   const readonly = controller.readonly
   const isFormula = property.startsWith('formula.')
@@ -679,12 +679,28 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
   const [displayName, setDisplayName] = React.useState(configured?.displayName ?? '')
   const [formula, setFormula] = React.useState(String((controller.raw.formulas ?? {})[formulaName] ?? ''))
   const [name, setName] = React.useState(formulaName)
-  useBaseViewActions(controller, { 'property-options-back': { effect: 'write', schema: noValue, state: [property, name, displayName, formula], run: () => back() } })
+  const pending = React.useRef(draft)
+  const latest = React.useRef({ name, displayName, formula, controller })
+  latest.current = { name, displayName, formula, controller }
+  const saveDraft = (): void => {
+    const current = latest.current
+    if (!pending.current || !current.formula.trim()) return
+    pending.current = false
+    const formulas = current.controller.raw.formulas ?? {}
+    const key = uniqueName(Object.keys(formulas), current.name.trim() || formulaName)
+    const properties = { ...(current.controller.raw.properties ?? {}) } as Record<string, unknown>
+    if (current.displayName.trim()) properties[`formula.${key}`] = { displayName: current.displayName.trim() }
+    const order = current.controller.view?.columns.map((item) => displayPropertyId(item.key)) ?? []
+    current.controller.patchAll({ order: [...order, `formula.${key}`] }, { formulas: { ...formulas, [key]: current.formula }, ...(current.displayName.trim() ? { properties } : {}) })
+  }
+  React.useEffect(() => () => saveDraft(), [])
+  const leave = (): void => { saveDraft(); back() }
+  useBaseViewActions(controller, { 'property-options-back': { effect: 'write', schema: noValue, state: [property, name, displayName, formula], run: () => leave() } })
   return (
     <div className="base-menu base-property-options">
       <div className="base-menu-header">
-        <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={back} />
-        <span className="base-menu-title">{text('editPropertyTitle', { name: column?.label ?? displayPropertyId(property) })}</span>
+        <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={leave} />
+        <span className="base-menu-title">{text('editPropertyTitle', { name: draft ? name.trim() || formulaName : column?.label ?? displayPropertyId(property) })}</span>
       </div>
       {isFormula && (
         <label className="base-option">
@@ -692,7 +708,7 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
           <input className="base-option-input" value={name} disabled={readonly} onChange={(event) => setName(event.target.value)}
             onBlur={() => {
               const next = name.trim()
-              if (!next || next === formulaName) return
+              if (draft || !next || next === formulaName) return
               const formulas = { ...(controller.raw.formulas ?? {}) }
               const entries = Object.entries(formulas).map(([key, value]) => (key === formulaName ? [next, value] : [key, value]))
               controller.patch({ formulas: Object.fromEntries(entries) }, true)
@@ -703,20 +719,21 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
       <label className="base-option">
         <span className="base-option-label">{text('displayName')}</span>
         <input className="base-option-input" value={displayName} disabled={readonly} placeholder={column?.label} onChange={(event) => setDisplayName(event.target.value)}
-          onBlur={() => controller.setDisplayName(property, displayName)} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
+          onBlur={() => { if (!draft) controller.setDisplayName(property, displayName) }} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
       </label>
       {isFormula && (
         <div className="base-option is-stacked">
           <span className="base-option-label">{text('formula')}</span>
           <FormulaInput value={formula} disabled={readonly} label={text('formula')} onChange={setFormula}
             properties={controller.available.filter((item) => item.key !== property).map((item) => ({ expression: propertyExpression(item.key), label: item.label, kind: item.kind === 'file' ? 'file' : item.kind === 'formula' ? 'formula' : 'note' }))}
-            onCommit={() => controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true)} />
+            onCommit={() => { if (!draft) controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true) }} />
         </div>
       )}
       {isFormula && (
         <>
           <div className="base-menu-separator" />
           <MenuButton icon="trash-2" danger label={text('deleteFormula')} disabled={readonly} onClick={() => {
+            if (draft) { pending.current = false; back(); return }
             const formulas = { ...(controller.raw.formulas ?? {}) }
             delete formulas[formulaName]
             const order = controller.view?.columns.some((item) => item.key === property) ? { order: controller.view.columns.map((item) => displayPropertyId(item.key)).filter((key) => key !== property) } : null
