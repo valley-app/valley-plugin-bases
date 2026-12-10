@@ -286,3 +286,22 @@ describe.each(PLACES)('Base without views (%s)', (place) => {
     expect((await savedBase()).filters).toBe('abundance > 0')
   })
 })
+
+describe.each(PLACES)('Automatic column width (%s)', (place) => {
+  const widths = (container: HTMLElement): number[] => [...(container.querySelector('.base-thead') as HTMLElement).style.gridTemplateColumns.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]))
+  const labelEnd = (label: string) => 8 + 14 + 4 + label.length * 7
+
+  it('leaves room for the sort arrow so a sorted header is not cut off', async () => {
+    const sorted = TABLE.replace('    order:', '    sort:\n      - property: abundance\n        direction: DESC\n    order:')
+    const plain = mount(place)
+    await waitFor(() => expect(plain.container.querySelector('.base-thead')).toBeTruthy())
+    const before = widths(plain.container)
+    plain.unmount()
+    const { container } = mount(place, sorted)
+    await waitFor(() => expect(container.querySelector('.base-th[data-sort="DESC"]')).toBeTruthy())
+    const after = widths(container)
+    expect(after[2] - 24).toBeGreaterThanOrEqual(labelEnd('abundance'))
+    expect(after[2] - before[2]).toBe(24)
+    expect(after.slice(0, 2)).toEqual(before.slice(0, 2))
+  })
+})

@@ -12,6 +12,8 @@ import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } fr
 
 const MIN_WIDTH = 40
 const MAX_WIDTH = 300
+/** Room the sort arrow and the faded edge in front of it take at the right of a sorted header. */
+const SORT_ROOM = 24
 const ROW_HEIGHT = 30
 /** Space above a group heading (`.base-table-group` padding). */
 const GROUP_GAP = 10
@@ -170,7 +172,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const out = view.columns.map((column) => {
       const size = (dragWidths ?? custom)[column.key] ?? custom[displayPropertyId(column.key)]
       if (typeof size === 'number' && size > 0) return Math.max(MIN_WIDTH, size)
-      const header = 16 + 14 + 4 + measureText(column.label, headerFont)
+      const header = 16 + 14 + 4 + measureText(column.label, headerFont) + (view.sort.some((rule) => rule.property === column.key) ? SORT_ROOM : 0)
       let longest: BaseRow | null = null
       let longestLength = -1
       for (const row of view.rows) {

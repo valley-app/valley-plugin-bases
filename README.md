@@ -31,7 +31,7 @@ Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a n
 | `kanban` | One column per `groupBy` value | `groupOrder`, `columnWidth`, `image`, `imageFit`, `imageAspectRatio` |
 | `calendar` | Month, week or day calendar | `startDate`, `endDate`, `weekStartDay` (`monday` or `sunday`) |
 
-A view with any other `type` shows a notice naming the type instead of a layout; its filters still apply and the toolbar still shows its result count.
+Without a `columnSize` entry a table column is as wide as its longest value or its header (icon, name and, on a sorted column, the sort arrow), up to 300 pixels; a header that fits in 300 pixels is never cut off at the automatic width. A view with any other `type` shows a notice naming the type instead of a layout; its filters still apply and the toolbar still shows its result count.
 
 ### Kanban
 
