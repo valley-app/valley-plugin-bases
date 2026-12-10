@@ -1,7 +1,8 @@
 import * as React from 'react'
-import { describe, expect, it } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createRoot } from 'react-dom/client'
 import BaseEditor, { embedSize } from '../src/BaseEditor'
 import { register } from '../src/index'
 
@@ -51,5 +52,62 @@ describe('embed size', () => {
     await waitFor(() => expect(container.querySelector('.base-calendar-view.is-embedded')).toBeTruthy())
     expect(surface().classList.contains('has-embed-size')).toBe(true)
     expect(surface().style.height).toBe('720px')
+  })
+})
+
+describe('embed of a missing view', () => {
+  const popovers: (() => void)[] = []
+  afterEach(async () => { await act(async () => { popovers.splice(0).forEach((close) => close()); cleanup() }); vi.restoreAllMocks() })
+  function english(props: Partial<React.ComponentProps<typeof BaseEditor>>, source = SOURCE) {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Plan.base': source, 'Note.md': '![[Plan.base#No such view]]\n', 'Block.md': `\`\`\`base\n${source}\`\`\`\n` }, indexEntries: [{ relPath: 'A.md', title: 'A', kind: 'note' as const, mtimeMs: 1, frontmatter: { start: '2026-12-10' } }] })
+    vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+      vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
+      return () => {}
+    })
+    vi.spyOn(mock.api.ui, 'language').mockReturnValue('en')
+    vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content) => new Promise((resolve) => {
+      const element = document.body.appendChild(document.createElement('div'))
+      const root = createRoot(element)
+      const close = (): void => { queueMicrotask(() => { root.unmount(); element.remove() }); resolve() }
+      popovers.push(close)
+      root.render(<div role="dialog">{content({ close })}</div>)
+    }))
+    register(mock.api)
+    return { mock, ...render(<BaseEditor relPath="Plan.base" {...props} />) }
+  }
+  const notice = 'View "No such view" not found. Showing "Table" instead.'
+
+  it('names the missing view and shows the first view', async () => {
+    const { container } = english({ thisPath: 'Note.md', embedded: true, viewName: 'No such view' })
+    expect(await screen.findByRole('status')).toHaveTextContent(notice)
+    expect(container.querySelector('.base-toolbar-views')).toHaveAccessibleName('Table')
+  })
+
+  it('drops the notice once another view is picked', async () => {
+    const { container } = english({ thisPath: 'Note.md', embedded: true, viewName: 'No such view' })
+    await screen.findByText(notice)
+    fireEvent.click(container.querySelector('.base-toolbar-views')!)
+    fireEvent.click(await screen.findByRole('button', { name: /Schedule/ }))
+    await waitFor(() => expect(container.querySelector('.base-toolbar-views')).toHaveAccessibleName('Schedule'))
+    expect(screen.queryByText(notice)).toBeNull()
+  })
+
+  it('says nothing for a view that exists or when no view is named', async () => {
+    const named = english({ thisPath: 'Note.md', embedded: true, viewName: 'Schedule' })
+    await waitFor(() => expect(named.container.querySelector('.base-toolbar-views')).toHaveAccessibleName('Schedule'))
+    expect(screen.queryByText(/not found/)).toBeNull()
+    named.unmount()
+    const tab = english({})
+    await waitFor(() => expect(tab.container.querySelector('.base-toolbar-views')).toHaveAccessibleName('Table'))
+    expect(screen.queryByText(/not found/)).toBeNull()
+    tab.unmount()
+    const block = english({ editableSource: true, relPath: 'Block.md', thisPath: 'Block.md', source: SOURCE })
+    await waitFor(() => expect(block.container.querySelector('.base-toolbar-views')).toHaveAccessibleName('Table'))
+    expect(screen.queryByText(/not found/)).toBeNull()
+  })
+
+  it('names the implicit view of a base without views', async () => {
+    english({ thisPath: 'Note.md', embedded: true, viewName: 'No such view' }, 'filters: file.name != ""\n')
+    expect(await screen.findByRole('status')).toHaveTextContent('View "No such view" not found. Showing "View" instead.')
   })
 })

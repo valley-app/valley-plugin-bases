@@ -18,6 +18,11 @@ interface NoteDraftState {
   refused: number
 }
 
+export interface NoteFilterCheck {
+  matches(path: string, content: string): boolean
+  subscribe(listener: () => void): () => void
+}
+
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
 export const NOTE_SAVE_DELAY = 300
 
@@ -35,6 +40,7 @@ export function createNoteDraft(session: BaseSession, note: CreatedNote) {
   let queue: Promise<unknown> = Promise.resolve()
   let state: NoteDraftState = { path: note.path, title: noteName(note.path), error: '', titleError: '', revision: 0, refused: 0 }
   const listeners = new Set<() => void>()
+  const edits = new Set<() => void>()
   const set = (next: Partial<NoteDraftState>): void => {
     state = { ...state, ...next }
     listeners.forEach((listener) => listener())
@@ -138,7 +144,10 @@ export function createNoteDraft(session: BaseSession, note: CreatedNote) {
       body = value
       dirty = true
       if (!stopped) schedule()
+      edits.forEach((listener) => listener())
     },
+    content: () => head + body,
+    onEdit: (listener: () => void) => { edits.add(listener); return () => { edits.delete(listener) } },
     type: (title: string): void => set({ title, titleError: '' }),
     revertTitle: (): void => set({ title: noteName(state.path), titleError: '' }),
     commitTitle: (): Promise<boolean> => rename(state.title),
@@ -158,8 +167,22 @@ export function createNoteDraft(session: BaseSession, note: CreatedNote) {
 
 type NoteDraft = ReturnType<typeof createNoteDraft>
 
-export function NewNotePopover({ draft, close, openInTab }: { draft: NoteDraft; close: () => void; openInTab: (path: string) => Promise<void> }) {
+function outsideView(filter: NoteFilterCheck | undefined, draft: NoteDraft): boolean {
+  try { return filter ? !filter.matches(draft.path(), draft.content()) : false } catch { return false }
+}
+
+export function NewNotePopover({ draft, close, openInTab, filter }: { draft: NoteDraft; close: () => void; openInTab: (path: string) => Promise<void>; filter?: NoteFilterCheck }) {
   const state = React.useSyncExternalStore(draft.subscribe, draft.snapshot)
+  const [outside, setOutside] = React.useState(() => outsideView(filter, draft))
+  const shown = React.useRef(outside)
+  React.useEffect(() => {
+    if (!filter) return undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const update = (): void => { const next = outsideView(filter, draft); if (next !== shown.current) { shown.current = next; setOutside(next) } }
+    const check = (): void => { clearTimeout(timer); timer = setTimeout(update, NOTE_SAVE_DELAY) }
+    const offs = [draft.subscribe(check), draft.onEdit(check), filter.subscribe(check)]
+    return () => { clearTimeout(timer); offs.forEach((off) => off()) }
+  }, [draft, filter])
   const host = React.useRef<HTMLDivElement>(null)
   const decision = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => { if (state.refused) decision.current?.focus() }, [state.refused])
@@ -198,6 +221,7 @@ export function NewNotePopover({ draft, close, openInTab }: { draft: NoteDraft; 
           <span className="base-menu-item-label">{text('openInTab')}</span>
         </button>
       </div>
+      {outside && <p className="base-note-notice" role="status">{text('noteFilteredOut')}</p>}
       {state.titleError && <p className="base-note-message" role="alert">{state.titleError}</p>}
       {state.error && (
         <div className="base-note-conflict" role="alert">
@@ -214,7 +238,7 @@ export function NewNotePopover({ draft, close, openInTab }: { draft: NoteDraft; 
 }
 
 /** Show a just-created note in a popover over the base; false when there is nothing to anchor it to. */
-export function openNotePopover(session: BaseSession, target: UiMenuTarget, note: CreatedNote, register: (dismiss: () => void) => () => void): boolean {
+export function openNotePopover(session: BaseSession, target: UiMenuTarget, note: CreatedNote, register: (dismiss: () => void) => () => void, filter?: NoteFilterCheck): boolean {
   if (('anchor' in target && !target.anchor.isConnected) || !session.isActive()) return false
   const draft = createNoteDraft(session, note)
   let shown = false
@@ -224,7 +248,7 @@ export function openNotePopover(session: BaseSession, target: UiMenuTarget, note
   void session.api.ui.openPopover((context) => {
     shown = true
     close = context.close
-    return <NewNotePopover draft={draft} close={context.close} openInTab={openInTab} />
+    return <NewNotePopover draft={draft} close={context.close} openInTab={openInTab} filter={filter} />
   }, target, { width: 520, className: 'base-host-popover base-note-host', ariaLabel: text('newNoteDialog'), beforeDismiss: () => draft.settle() })
     .then(async () => { release(); await draft.flush(); if (!shown) await openInTab(draft.path()) }, async () => { release(); await openInTab(draft.path()) })
     .catch(() => {})

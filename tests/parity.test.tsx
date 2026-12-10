@@ -403,3 +403,16 @@ describe.each(PLACES)('Hidden folders (%s)', (place) => {
     expect(container.textContent).not.toContain('fen')
   })
 })
+
+describe.each(PLACES)('Empty base source (%s)', (place) => {
+  it.each([['empty', ''], ['blank lines', '\n\n']])('renders the implicit view for %s source without errors', async (_name, source) => {
+    const { container } = mount(place, source, { ...NOTES, '.archive/Old.md': { habitat: 'fen' } })
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    expect(toolbarButton(container, 'View')).toBeTruthy()
+    await waitFor(() => expect(within(toolbar(container)).getByText('2 results')).toBeTruthy())
+    expect(container.querySelector('.base-table')).not.toBeNull()
+    expect(screen.queryAllByRole('alert')).toEqual([])
+    expect(container.textContent).toContain('Asphodel')
+    expect(container.textContent).not.toContain('fen')
+  })
+})

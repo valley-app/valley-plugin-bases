@@ -198,6 +198,8 @@ const css = `
 .base-kanban-placeholder { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:32px 16px; color:var(--text-secondary); text-align:center; }
 .base-kanban-placeholder > .base-icon { color:var(--text-tertiary, var(--text-secondary)); }
 .base-kanban-placeholder-title { color:var(--text-color); font-weight:var(--font-semi-bold, 600); font-size:var(--normal-font-size, 0.9375rem); }
+.base-view-missing { margin:6px 8px; padding:6px 8px; border-radius:var(--radius-sm); background:var(--container-color-alt, var(--hover-bg)); color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
+.base-empty-rows .base-empty-new { margin-top:6px; border:1px solid var(--base-border); }
 .base-kanban-placeholder .base-picker { margin-top:6px; border:1px solid var(--base-border); }
 
 /* Calendar */
@@ -306,6 +308,7 @@ const css = `
 .base-note-title[aria-invalid] { border-color:var(--control-invalid-border, var(--danger)); }
 .base-note-open { flex:0 0 auto; color:var(--text-secondary); }
 .base-note-message { margin:0; padding:0 6px; color:var(--warning-color, var(--color-orange)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
+.base-note-notice { margin:0; padding:6px 8px; border-radius:var(--radius-sm); background:var(--container-color-alt, var(--hover-bg)); color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-note-message.is-conflict { color:var(--negative-color, var(--danger)); }
 .base-note-conflict { display:flex; flex-direction:column; gap:6px; }
 .base-note-actions { display:flex; flex-wrap:wrap; gap:6px; padding:0 6px; }
