@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, MAX_ITEMS, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -922,6 +922,37 @@ define(D, 'date', [p('self', D)], (_c, d) => (d as DateValue).dateOnly())
 define(D, 'time', [p('self', D)], (_c, d) => str(printTime((d as DateValue).date)))
 define(D, 'relative', [p('self', D)], (_c, d) => new RelativeDateValue((d as DateValue).date, (d as DateValue).time))
 define(D, 'isEmpty', [p('self', D)], () => bool(false))
+const validDate = (name: string, date: Date, time: boolean): DateValue => {
+  if (Number.isNaN(date.getTime())) throw new BaseEvalError(`Invalid argument in "${name}": the resulting date is out of range.`)
+  return new DateValue(date, time)
+}
+define(D, 'businessDaysUntil', [p('self', D), p('date', D)], (_c, a, b) => num(businessDaysBetween((a as DateValue).date, (b as DateValue).date)))
+define(D, 'addBusinessDays', [p('self', D), p('days', N)], (_c, d, n) => {
+  const date = d as DateValue
+  const days = integerArgument('addBusinessDays', (n as NumberValue).data)
+  if (Math.abs(days) > 1_000_000) throw invalidArgument('addBusinessDays', 'a whole number from -1000000 to 1000000', days)
+  return validDate('addBusinessDays', addBusinessDays(date.date, days), date.time)
+})
+define(D, 'weekOfYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).week))
+define(D, 'isoWeekYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).year))
+define(D, 'age', [p('self', D)], (c, d) => num(dateDiff(c.today, (d as DateValue).date, 'years')))
+define(D, 'diff', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) => {
+  const text = u ? (u as StringValue).data : 'days'
+  const unit = unitName(DIFF_UNITS, text)
+  if (!unit) throw invalidArgument('diff', `one of ${DIFF_UNITS.join(', ')}`, text)
+  return num(dateDiff((a as DateValue).date, (b as DateValue).date, unit))
+})
+const definePeriod = (name: 'startOf' | 'endOf', move: typeof startOf): void => define(D, name, [p('self', D), p('unit', S)], (_c, d, u) => {
+  const date = d as DateValue
+  const text = (u as StringValue).data
+  const unit = unitName(PERIOD_UNITS, text)
+  if (!unit) throw invalidArgument(name, `one of ${PERIOD_UNITS.join(', ')}`, text)
+  const timeUnit = unit === 'hour' || unit === 'minute' || unit === 'second'
+  if (!date.time && !timeUnit) return new DateValue(startOf(move(date.date, unit), 'day'), false)
+  return validDate(name, move(date.date, unit), date.time || (timeUnit && name === 'endOf'))
+})
+definePeriod('startOf', startOf)
+definePeriod('endOf', endOf)
 
 define(F, 'asLink', [p('self', F), opt('display', Any)], (_c, f, display) => new LinkValue((f as FileValue).file.path, '', display ?? null, (f as FileValue).realm))
 define(F, 'hasLink', [p('self', F), p('dest', F, K, S)], (_c, f, dest) => {
