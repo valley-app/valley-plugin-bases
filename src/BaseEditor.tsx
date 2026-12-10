@@ -16,11 +16,13 @@ import { useBaseViewActions, noValue, stringValue, actionValue } from './viewAct
 import { controllerActions } from './controllerActions'
 import { newNoteDefaults } from './files'
 
-function ToolbarButton({ icon, label, onClick, active, showLabel = true, className, disabled, children }: {
+function ToolbarButton({ icon, label, onClick, active, danger, title, showLabel = true, className, disabled, children }: {
   icon?: string
   label: string
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
   active?: boolean
+  danger?: boolean
+  title?: string
   showLabel?: boolean
   className?: string
   disabled?: boolean
@@ -29,9 +31,9 @@ function ToolbarButton({ icon, label, onClick, active, showLabel = true, classNa
   return (
     <button
       type="button"
-      className={`base-toolbar-button${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`}
+      className={`base-toolbar-button${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}${className ? ` ${className}` : ''}`}
       aria-label={label}
-      title={showLabel ? undefined : label}
+      title={title ?? (showLabel ? undefined : label)}
       disabled={disabled}
       onClick={onClick}
     >
@@ -107,6 +109,7 @@ export default function BaseEditor(props: BaseEditorProps) {
   const sortActive = Boolean(view?.sort.length)
   const groupActive = Boolean(view?.groupBy)
   const filterActive = Boolean(view && view.filters !== undefined && view.filters !== null)
+  const filterError = view?.filterError ? text('filterError', { expression: view.filterError.expression, message: view.filterError.message }) : undefined
   return (
     <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}${size ? ' has-embed-size' : ''}`} style={size ? { height: size.height, maxHeight: size.height, width: size.width, maxWidth: size.width ? '100%' : undefined } : undefined} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
       {!sourceView && view && (
@@ -120,7 +123,7 @@ export default function BaseEditor(props: BaseEditorProps) {
             <span className="base-toolbar-spacer" />
             <ToolbarButton icon="arrow-up-down" label={text('sort')} active={sortActive} onClick={(event) => openMenu(event, () => <SortMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="group" label={text('group')} active={groupActive} onClick={(event) => openMenu(event, () => <GroupMenu controller={controller} />, 'end')} />
-            <ToolbarButton icon="list-filter" label={text('filter')} active={filterActive} onClick={(event) => openMenu(event, () => <FilterMenu controller={controller} />, 'end', 'is-wide')} />
+            <ToolbarButton icon="list-filter" label={text('filter')} active={filterActive} danger={Boolean(filterError)} title={filterError} onClick={(event) => openMenu(event, () => <FilterMenu controller={controller} />, 'end', 'is-wide')} />
             <ToolbarButton icon="list" label={text('properties')} onClick={(event) => openMenu(event, () => <PropertiesMenu controller={controller} />, 'end')} />
             <ToolbarButton icon="search" label={text('search')} active={searchOpen} onClick={() => { if (searchOpen) setSearch(''); setSearchOpen(!searchOpen) }} />
             <ToolbarButton icon="plus" label={text('new')} disabled={readonly} onClick={() => void controller.newNote()} />

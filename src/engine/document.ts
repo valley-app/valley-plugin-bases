@@ -30,7 +30,7 @@ import {
   summaryScope,
   TagsValue,
   TagValue,
-  testExpression,
+  checkExpression,
   UrlValue,
   Value,
   type BaseFileSource,
@@ -344,18 +344,24 @@ function parseView(raw: Record<string, unknown>, index: number, issues: string[]
   return view
 }
 
-export function evalFilter(node: unknown, scope: Scope): boolean {
+export interface BaseFilterError { expression: string; message: string }
+
+export function evalFilter(node: unknown, scope: Scope, errors?: BaseFilterError[]): boolean {
   if (node === undefined || node === null) return true
-  if (typeof node === 'string') return testExpression(node, scope)
-  if (Array.isArray(node)) return node.every((child) => evalFilter(child, scope))
+  if (typeof node === 'string') {
+    const result = checkExpression(node, scope)
+    if (result.error !== undefined && errors && !errors.length) errors.push({ expression: node, message: result.error })
+    return result.matches
+  }
+  if (Array.isArray(node)) return node.every((child) => evalFilter(child, scope, errors))
   if (isRecord(node)) {
     const keys = Object.keys(node)
     if (keys.length !== 1) return false
     const children = node[keys[0]]
     if (!Array.isArray(children)) return false
-    if (keys[0] === 'and') return children.every((child) => evalFilter(child, scope))
-    if (keys[0] === 'or') return children.some((child) => evalFilter(child, scope))
-    if (keys[0] === 'not') return !children.some((child) => evalFilter(child, scope))
+    if (keys[0] === 'and') return children.every((child) => evalFilter(child, scope, errors))
+    if (keys[0] === 'or') return children.some((child) => evalFilter(child, scope, errors))
+    if (keys[0] === 'not') return !children.some((child) => evalFilter(child, scope, errors))
   }
   return false
 }
@@ -480,7 +486,8 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   })
   if (!views.length && !rawViews.length) views.push({ type: 'table', name: 'Table', options: {} })
 
-  const baseRows = rows.filter((row) => evalFilter(config.filters, row.scope))
+  const baseErrors: BaseFilterError[] = []
+  const baseRows = rows.filter((row) => evalFilter(config.filters, row.scope, baseErrors))
   const summarize = (list: Row[], id: string, summaryName: string): BaseCell => {
     const values = list.map((row) => valueOf(row, id))
     const sample = values.find((value) => !(value instanceof NullValue))
@@ -500,7 +507,8 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
         groupBy: view.groupBy, limit: view.limit, filters: view.filters, order: view.order ?? null, available: [], deferred: true,
       }
     }
-    let matched = view.filters === undefined ? baseRows.slice() : baseRows.filter((row) => evalFilter(view.filters, row.scope))
+    const viewErrors: BaseFilterError[] = []
+    let matched = view.filters === undefined ? baseRows.slice() : baseRows.filter((row) => evalFilter(view.filters, row.scope, viewErrors))
     let rules = (view.sort ?? []).filter((rule) => allProperties.has(rule.property))
     if (!rules.length) rules = [{ property: 'file.name', direction: 'ASC' }]
     const compareRows = (a: Row, b: Row, index = 0): number => {
@@ -578,6 +586,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
       groupBy: view.groupBy,
       limit: view.limit,
       filters: view.filters,
+      filterError: viewErrors[0] ?? baseErrors[0],
       order: view.order ?? null,
       message: known ? undefined : uiText('auto.bcc787f575f5', { p0: view.type }),
       available: [...allProperties].map(columnOf),

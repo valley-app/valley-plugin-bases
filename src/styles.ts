@@ -20,6 +20,7 @@ const css = `
   color:var(--text-secondary); font:inherit; font-size:var(--base-font-size); white-space:nowrap; cursor:pointer; }
 .base-toolbar-button:hover, .base-toolbar-button:focus-visible { background:var(--hover-bg); color:var(--text-color); outline:none; }
 .base-toolbar-button.is-active { color:var(--accent-color); }
+.base-toolbar-button.is-danger { color:var(--negative-color, var(--danger)); }
 .base-toolbar-button:disabled { opacity:.45; cursor:default; }
 .base-toolbar-button:disabled:hover { background:transparent; color:var(--text-secondary); }
 .base-toolbar-views { flex:0 1 auto; min-width:0; color:var(--text-color); font-weight:var(--font-medium, 500); }

@@ -1380,13 +1380,15 @@ function testValue(node: Node, scope: Scope): boolean {
 }
 
 const parsed = new Map<string, Node | null>()
+const parseFailures = new Map<string, string>()
+const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** Parse once; a syntax error is reported as `null` so callers can decide how to show it. */
 export function parseExpression(source: string): Node | null {
   let node = parsed.get(source)
   if (node !== undefined) return node
-  try { node = parse(source) } catch { node = null }
-  if (parsed.size >= 4096) parsed.clear()
+  if (parsed.size >= 4096) { parsed.clear(); parseFailures.clear() }
+  try { node = parse(source) } catch (error) { node = null; parseFailures.set(source, failure(error)) }
   parsed.set(source, node)
   return node
 }
@@ -1401,11 +1403,14 @@ export function evaluateValue(source: string, scope: Scope): Value {
   }
 }
 
-/** Evaluate a filter: true only for a truthy, error-free result. */
-export function testExpression(source: string, scope: Scope): boolean {
+/** Evaluate a filter: it matches only for a truthy, error-free result; `error` names why it could not be evaluated. */
+export function checkExpression(source: string, scope: Scope): { matches: boolean; error?: string } {
   const node = parseExpression(source)
-  if (!node) return false
-  return testValue(node, scope)
+  if (!node) return { matches: false, error: parseFailures.get(source) }
+  try {
+    const value = evalNode(node, scope)
+    return value instanceof ErrorValue ? { matches: false, error: value.message } : { matches: value.isTruthy() }
+  } catch (error) { return { matches: false, error: failure(error) } }
 }
 
 export function summaryScope(values: Value[], realm: BaseRealm, today: Date): Scope {

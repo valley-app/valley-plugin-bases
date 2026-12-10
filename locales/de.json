@@ -44,6 +44,7 @@
   "bases.expression": "Filterausdruck",
   "bases.fileProperty": "Datei",
   "bases.filter": "Filter",
+  "bases.filterError": "Der Filter {{expression}} kann nicht ausgewertet werden: {{message}}",
   "bases.findOrCreate": "Suchen oder erstellen …",
   "bases.fn_contains": "enthält",
   "bases.fn_containsAll": "enthält alle von",

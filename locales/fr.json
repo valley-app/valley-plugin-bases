@@ -44,6 +44,7 @@
   "bases.expression": "Expression de filtre",
   "bases.fileProperty": "fichier",
   "bases.filter": "Filtrer",
+  "bases.filterError": "Le filtre {{expression}} ne peut pas être évalué : {{message}}",
   "bases.findOrCreate": "Rechercher ou créer…",
   "bases.fn_contains": "contient",
   "bases.fn_containsAll": "contient tous",

@@ -44,6 +44,7 @@
   "bases.expression": "筛选表达式",
   "bases.fileProperty": "文件",
   "bases.filter": "筛选",
+  "bases.filterError": "无法计算筛选条件 {{expression}}：{{message}}",
   "bases.findOrCreate": "查找或创建…",
   "bases.fn_contains": "包含",
   "bases.fn_containsAll": "包含全部",

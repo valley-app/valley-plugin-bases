@@ -67,6 +67,8 @@ export interface BaseEvaluatedView {
   groupBy?: BaseSortRule
   limit?: number
   filters: unknown
+  /** The first filter expression (this view's, then the base's) that could not be evaluated. */
+  filterError?: { expression: string; message: string }
   order: string[] | null
   message?: string
   /** Every referenceable property, for pickers. */

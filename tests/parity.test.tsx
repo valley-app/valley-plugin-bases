@@ -5,6 +5,7 @@ import { createMockValleyApi } from '@valley/plugin-testkit'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
+import { evaluateBase } from '../src/engine/document'
 
 type Place = 'standalone' | 'embed' | 'code block'
 const PLACES: Place[] = ['standalone', 'embed', 'code block']
@@ -122,5 +123,42 @@ describe.each(PLACES)('Group toolbar button (%s)', (place) => {
     fireEvent.click(within(dialog('Group')).getByRole('button', { name: 'Remove grouping' }))
     await waitFor(async () => expect((await savedBase()).views[0].groupBy).toBeUndefined())
     await waitFor(() => expect(toolbarButton(container, 'Group').classList.contains('is-active')).toBe(false))
+  })
+})
+
+describe('Filter errors in the evaluation', () => {
+  const entries = [{ relPath: 'A.md', title: 'A', kind: 'note' as const, mtimeMs: 1, frontmatter: { price: 3 } }]
+  const evaluate = (filters: string, root = '') => evaluateBase(`${root}views:\n  - type: table\n    name: T\n    filters: ${JSON.stringify(filters)}\n`, 'T.base', entries).views[0]
+
+  it('carries the first failing expression and its message, and the failing rows do not match', () => {
+    expect(evaluate('nope(1)')).toMatchObject({ rows: [], filterError: { expression: 'nope(1)', message: 'Cannot find function "nope"' } })
+    expect(evaluate('price >')).toMatchObject({ rows: [], filterError: { expression: 'price >', message: 'Unexpected end of expression' } })
+    expect(evaluate('price.round("x") > 1').filterError?.message).toContain('Type error in "round"')
+  })
+
+  it('reports nothing for a filter that evaluates, and reports a failing base filter on every view', () => {
+    expect(evaluate('price > 1')).toMatchObject({ filterError: undefined })
+    expect(evaluate('price > 1').rows).toHaveLength(1)
+    expect(evaluate('price > 1', 'filters: "nope()"\n')).toMatchObject({ rows: [], filterError: { expression: 'nope()' } })
+  })
+})
+
+describe.each(PLACES)('Filter error state (%s)', (place) => {
+  it('turns the Filter button into an error state that names the error', async () => {
+    const { container } = mount(place, TABLE.replace('    order:', '    filters: abundance >\n    order:'))
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const filter = toolbarButton(container, 'Filter')
+    expect(filter.classList.contains('is-danger')).toBe(true)
+    expect(filter.getAttribute('title')).toBe('The filter abundance > cannot be evaluated: Unexpected end of expression')
+    expect(within(toolbar(container)).getByText('0 results')).toBeTruthy()
+  })
+
+  it('keeps the plain state for a working filter', async () => {
+    const { container } = mount(place, TABLE.replace('    order:', '    filters: abundance > 5\n    order:'))
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const filter = toolbarButton(container, 'Filter')
+    expect(filter.classList.contains('is-danger')).toBe(false)
+    expect(filter.getAttribute('title')).toBeNull()
+    expect(within(toolbar(container)).getByText('1 result')).toBeTruthy()
   })
 })

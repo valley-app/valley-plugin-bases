@@ -45,7 +45,7 @@ Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `!
 
 ### Toolbar
 
-The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters.
+The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters. When a filter expression of the view or the base cannot be evaluated (a syntax error, an unknown function, a wrong argument), Filter turns red and its tooltip names the expression and the error; rows on which a filter fails do not match.
 
 ### Large bases
 
