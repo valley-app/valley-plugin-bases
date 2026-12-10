@@ -582,7 +582,7 @@ export function compareGroupKeys(a: Value, b: Value, direction: number): number 
 
 type TypeRef = abstract new (...args: never[]) => Value
 interface Param { name: string; types: TypeRef[]; optional?: boolean; variadic?: boolean }
-interface Fn { params: Param[]; apply: (ctx: Scope, ...args: Array<Value | null>) => Value }
+interface Fn { params: Param[]; apply: (ctx: Scope, ...args: Array<Value | null>) => Value; display?: string }
 
 const p = (name: string, ...types: TypeRef[]): Param => ({ name, types })
 const opt = (name: string, ...types: TypeRef[]): Param => ({ name, types, optional: true })
@@ -609,11 +609,11 @@ const B = BooleanValue as unknown as TypeRef
 const methods = new Map<TypeRef, Record<string, Fn>>()
 const define = (type: TypeRef, name: string, params: Param[], apply: Fn['apply']): void => {
   const table = methods.get(type) ?? {}
-  table[name.toLowerCase()] = { params, apply }
+  table[name.toLowerCase()] = { params, apply, display: name }
   methods.set(type, table)
 }
 const globals: Record<string, Fn> = {}
-const defineGlobal = (name: string, params: Param[], apply: Fn['apply']): void => { globals[name.toLowerCase()] = { params, apply } }
+const defineGlobal = (name: string, params: Param[], apply: Fn['apply']): void => { globals[name.toLowerCase()] = { params, apply, display: name } }
 
 define(Any, 'toString', [p('self', Any)], (_c, v) => str(v!.toString()))
 define(Any, 'isTruthy', [p('self', Any)], (_c, v) => bool(v!.isTruthy()))
@@ -817,6 +817,30 @@ defineGlobal('escapeHTML', [p('input', S)], (_c, input) => {
   const text = (input as StringValue).data
   return str(/[&<>"']/.test(text) ? text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!) : text)
 })
+
+export interface FunctionSignature {
+  name: string
+  /** Receiver type name for a method (`String`, `List`, …), `null` for a global function. */
+  receiver: string | null
+  params: Array<{ name: string; types: string[]; optional: boolean; variadic: boolean }>
+}
+
+const signatureOf = (name: string, receiver: string | null, fn: Fn): FunctionSignature => ({
+  name,
+  receiver,
+  params: (receiver ? fn.params.slice(1) : fn.params).map((param) => ({ name: param.name, types: param.types.map((type) => (type as unknown as typeof Value).typeName), optional: Boolean(param.optional), variadic: Boolean(param.variadic) })),
+})
+
+let catalog: FunctionSignature[] | null = null
+/** Every registered function and method, for the formula editor. `if` is a keyword-like global. */
+export function functionCatalog(): FunctionSignature[] {
+  if (catalog) return catalog
+  const out: FunctionSignature[] = [{ name: 'if', receiver: null, params: [{ name: 'condition', types: ['Any'], optional: false, variadic: false }, { name: 'then', types: ['Any'], optional: false, variadic: false }, { name: 'else', types: ['Any'], optional: true, variadic: false }] }]
+  for (const [key, fn] of Object.entries(globals)) out.push(signatureOf(fn.display ?? key, null, fn))
+  for (const [type, table] of methods) for (const [key, fn] of Object.entries(table)) out.push(signatureOf(fn.display ?? key, (type as unknown as typeof Value).typeName, fn))
+  catalog = out.sort((a, b) => (a.receiver ?? '').localeCompare(b.receiver ?? '') || a.name.localeCompare(b.name))
+  return catalog
+}
 
 function findMethod(value: Value, name: string): Fn | null {
   const key = name.toLowerCase()
