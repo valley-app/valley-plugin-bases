@@ -288,6 +288,7 @@
   "bases.formulaSuggestions": "Sugerencias de fórmula",
   "bases.formulaSyntaxError": "No se puede leer esta fórmula. Revisa paréntesis, comillas y operadores.",
   "bases.formulaUnknownFunction": "Función desconocida «{{name}}»",
+  "bases.formulaValid": "Fórmula válida",
   "bases.formulaOptional": "opcional",
   "bases.formulaGlobal": "Función",
   "bases.formulaPropertyKind": "Propiedad",
@@ -433,5 +434,6 @@
   "bases.fn.string.titlecase": "El texto con cada palabra en mayúscula inicial, también tras guiones; se conservan los espacios.",
   "bases.fn.string.trim": "El texto sin espacios al principio ni al final.",
   "bases.fn.string.truncate": "El texto acortado al número de caracteres indicado, terminado en … o un sufijo.",
+  "bases.fn.string.upper": "El texto en mayúsculas.",
   "bases.fn.string.words": "Las palabras del texto como lista."
 }

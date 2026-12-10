@@ -147,11 +147,11 @@ export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof IconValue) return { __baseValue: 'icon', value: value.data }
   if (value instanceof TagValue) return { __baseValue: 'tag', value: value.data }
   if (value instanceof StringValue) return value.data
-  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : '∞' }
+  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : value.data > 0 ? '∞' : '-∞' }
   if (value instanceof BooleanValue) return value.data
   if (value instanceof TagsValue) return { __baseValue: 'list', kind: 'tags', items: value.values().map((item) => serializeValue(item, realm)) }
   if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)) }
-  if (value instanceof DateValue) return { __baseValue: 'date', value: value.toString(), time: value.time }
+  if (value instanceof DateValue) return value.isValid() ? { __baseValue: 'date', value: value.toString(), time: value.time } : { __baseValue: 'error', message: 'Invalid date' }
   if (value instanceof DurationValue) return { __baseValue: 'duration', text: value.toString(), ms: value.getMilliseconds() }
   if (value instanceof RelativeDateValue) return { __baseValue: 'relative', text: value.toString() }
   if (value instanceof FileValue) return { __baseValue: 'file', path: value.file.path, name: shortName(value.file.path) }
@@ -393,6 +393,9 @@ interface Row {
 /** Files and folders whose name starts with a dot are hidden and not part of any base. */
 const HIDDEN_PATH = /(?:^|\/)\./
 
+const FORMULA_TYPE_ROWS = 1000
+const FORMULA_TYPE_SAMPLES = 50
+
 export function evaluateBase(content: string, relPath: string, entries: readonly IndexEntry[], thisPath?: string, options: EvaluateOptions = {}): BaseEvaluation {
   const name = basename(relPath).replace(/\.[^.]+$/, '')
   const issues: string[] = []
@@ -427,7 +430,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     let scope: Scope | null = null
     const formula = (key: string): Value => {
       const match = Object.hasOwn(formulaDefs, key) ? key : Object.keys(formulaDefs).find((candidate) => candidate.toLowerCase() === key.toLowerCase())
-      if (!match) return NULL
+      if (!match) return new ErrorValue(`Cannot find formula "${key}"`)
       const cached = cache.get(match)
       if (cached) return cached
       if (evaluating.has(match)) return new ErrorValue(`Circular reference in formula "${match}"`)
@@ -485,13 +488,32 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     if (Object.hasOwn(FILE_LABELS, id)) return FILE_LABELS[id]
     return splitPropertyId(id).name
   }
+  const valueTypes = new Map<string, BaseColumn['valueType']>()
+  const valueTypeOf = (id: string): BaseColumn['valueType'] => {
+    if (valueTypes.has(id)) return valueTypes.get(id)
+    const seen = new Set<BaseColumn['valueType'] | 'other'>()
+    let samples = 0
+    for (const row of baseRows.slice(0, FORMULA_TYPE_ROWS)) {
+      const value = valueOf(row, id)
+      if (value instanceof NullValue || value instanceof ErrorValue) continue
+      seen.add(value instanceof NumberValue ? 'number' : value instanceof DateValue ? 'date' : value instanceof BooleanValue ? 'checkbox' : value instanceof ListValue ? 'list' : value instanceof StringValue ? 'text' : 'other')
+      if (++samples >= FORMULA_TYPE_SAMPLES) break
+    }
+    const type = seen.has('other') || !seen.size ? undefined : seen.size === 1 ? [...seen][0] as BaseColumn['valueType'] : 'text'
+    valueTypes.set(id, type)
+    return type
+  }
   const columnOf = (id: string): BaseColumn => {
     const { type, name: key } = splitPropertyId(id)
     if (type === 'note') {
       const widget = widgetOf(key)
       return { key: id, label: labelOf(id), kind: 'note', widget, icon: WIDGET_ICONS[widget] ?? 'text' }
     }
-    return { key: id, label: labelOf(id), kind: type, icon: type === 'formula' ? 'square-function' : 'info' }
+    if (type === 'formula') {
+      const valueType = valueTypeOf(id)
+      return { key: id, label: labelOf(id), kind: type, icon: 'square-function', ...(valueType ? { valueType } : {}) }
+    }
+    return { key: id, label: labelOf(id), kind: type, icon: 'info' }
   }
 
   const rawViews = Array.isArray(config.views) ? config.views : []

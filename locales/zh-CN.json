@@ -288,6 +288,7 @@
   "bases.formulaSuggestions": "公式建议",
   "bases.formulaSyntaxError": "无法读取此公式。请检查括号、引号和运算符。",
   "bases.formulaUnknownFunction": "未知函数“{{name}}”",
+  "bases.formulaValid": "公式有效",
   "bases.formulaOptional": "可选",
   "bases.formulaGlobal": "函数",
   "bases.formulaPropertyKind": "属性",
@@ -433,5 +434,6 @@
   "bases.fn.string.titlecase": "将每个单词首字母大写（连字符后也是），保留原有空白。",
   "bases.fn.string.trim": "去除首尾空白的文本。",
   "bases.fn.string.truncate": "将文本截断为指定字符数，并以 … 或指定后缀结尾。",
+  "bases.fn.string.upper": "转换为大写的文本。",
   "bases.fn.string.words": "文本中的单词列表。"
 }

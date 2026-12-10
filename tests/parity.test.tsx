@@ -416,3 +416,235 @@ describe.each(PLACES)('Empty base source (%s)', (place) => {
     expect(container.textContent).not.toContain('fen')
   })
 })
+
+describe('Formula column types', () => {
+  const source = [
+    'formulas:',
+    '  double: abundance * 2',
+    '  seen: date("2026-05-14") + (abundance + "d")',
+    '  common: abundance > 5',
+    '  places: \'[habitat, "meadow"]\'',
+    '  label: habitat + "!"',
+    '  mixed: if(abundance > 5, "many", abundance)',
+    '  blank: missing',
+    'views:',
+    '  - type: table',
+    '    name: Plants',
+    '    order: [file.name, formula.double]',
+    '',
+  ].join('\n')
+  const entries = Object.entries(NOTES).map(([relPath, frontmatter]) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, frontmatter }))
+
+  it('infers the value type of each formula from the evaluated rows', () => {
+    const view = evaluateBase(source, 'Plants.base', entries).views[0]
+    const types = Object.fromEntries(view.available.filter((column) => column.kind === 'formula').map((column) => [column.key, column.valueType]))
+    expect(types).toEqual({ 'formula.double': 'number', 'formula.seen': 'date', 'formula.common': 'checkbox', 'formula.places': 'list', 'formula.label': 'text', 'formula.mixed': 'text', 'formula.blank': undefined })
+    expect(view.columns[1].valueType).toBe('number')
+  })
+})
+
+describe.each(PLACES)('Filter operators on formula columns (%s)', (place) => {
+  const source = [
+    'formulas:',
+    '  double: abundance * 2',
+    '  seen: date("2026-05-14") + "1d"',
+    '  common: abundance > 5',
+    '  places: \'[habitat, "meadow"]\'',
+    '  label: habitat + "!"',
+    'views:',
+    '  - type: table',
+    '    name: Plants',
+    '    filters: formula.double > 10',
+    '    order: [file.name, formula.double]',
+    '',
+  ].join('\n')
+
+  it('offers the operators of the type a formula evaluates to', async () => {
+    const { container, menu, pick, savedBase } = mount(place, source)
+    await waitFor(() => expect(within(toolbar(container)).getByText('1 result')).toBeTruthy())
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    const panel = () => dialog('Filter')
+    await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Condition' })).toBeTruthy())
+    const operators = () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Condition' }))
+      return (menu.mock.calls.at(-1)![0] as Array<{ label: string }>).map((item) => item.label)
+    }
+    let shown = operators()
+    expect(shown).toEqual(expect.arrayContaining(['=', '>', '≤', 'is empty']))
+    expect(shown).not.toContain('contains')
+    const choose = async (formula: string) => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Property' }))
+      pick(formula)
+      await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Property' }).textContent).toBe(formula))
+    }
+    await choose('seen')
+    expect(operators()).toEqual(expect.arrayContaining(['on', 'after', 'is empty']))
+    await choose('label')
+    shown = operators()
+    expect(shown).toEqual(expect.arrayContaining(['is', 'starts with', 'contains']))
+    expect(shown).not.toContain('>')
+    await choose('places')
+    expect(operators()).toEqual(expect.arrayContaining(['contains', 'is empty']))
+    await choose('common')
+    expect(operators().slice(0, 2)).toEqual(['is', 'is not'])
+    await waitFor(async () => expect(JSON.stringify((await savedBase()).views[0].filters)).toMatch(/"formula\.common == /))
+  }, 20_000)
+})
+
+describe.each(PLACES)('Incomplete filter rows (%s)', (place) => {
+  it('writes a new filter only once its value is committed and keeps the result count meanwhile', async () => {
+    const { container, mock, pick, savedBase } = mount(place)
+    await waitFor(() => expect(within(toolbar(container)).getByText('2 results')).toBeTruthy())
+    const write = vi.spyOn(mock.api.realm, 'writeFile')
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    await waitFor(() => expect(within(dialog('Filter')).getByRole('button', { name: 'Add filter' })).toBeTruthy())
+    fireEvent.click(within(dialog('Filter')).getByRole('button', { name: 'Add filter' }))
+    await waitFor(() => expect(within(dialog('Filter')).getByRole('button', { name: 'Property' })).toBeTruthy())
+    fireEvent.click(within(dialog('Filter')).getByRole('button', { name: 'Property' }))
+    pick('habitat')
+    await waitFor(() => expect(within(dialog('Filter')).getByRole('button', { name: 'Property' }).textContent).toBe('habitat'))
+    const input = dialog('Filter').querySelector('.base-filter-value') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.blur(input)
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(write).not.toHaveBeenCalled()
+    expect((await savedBase()).views[0].filters).toBeUndefined()
+    expect(within(toolbar(container)).getByText('2 results')).toBeTruthy()
+    expect(toolbarButton(container, 'Filter').classList.contains('is-active')).toBe(false)
+    fireEvent.change(input, { target: { value: 'bog' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(async () => expect((await savedBase()).views[0].filters).toEqual({ and: ['habitat == "bog"'] }))
+    await waitFor(() => expect(within(toolbar(container)).getByText('1 result')).toBeTruthy())
+  }, 20_000)
+
+  it('keeps a saved filter when its value is cleared or a new property has no value yet', async () => {
+    const { container, mock, pick, savedBase } = mount(place, TABLE.replace('    order:', '    filters: habitat == "bog"\n    order:'))
+    await waitFor(() => expect(within(toolbar(container)).getByText('1 result')).toBeTruthy())
+    const write = vi.spyOn(mock.api.realm, 'writeFile')
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    await waitFor(() => expect(dialog('Filter').querySelector('.base-filter-value')).toBeTruthy())
+    const input = dialog('Filter').querySelector('.base-filter-value') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.click(within(dialog('Filter')).getByRole('button', { name: 'Property' }))
+    pick('abundance')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(write).not.toHaveBeenCalled()
+    expect((await savedBase()).views[0].filters).toBe('habitat == "bog"')
+    expect(within(toolbar(container)).getByText('1 result')).toBeTruthy()
+  }, 20_000)
+})
+
+describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
+  const openViews = async (container: HTMLElement, name: string) => {
+    if (screen.queryAllByRole('dialog').length) {
+      fireEvent.click(toolbarButton(container, name))
+      await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
+    }
+    fireEvent.click(toolbarButton(container, name))
+    await waitFor(() => expect(within(dialog(name)).getByRole('button', { name: 'Add view' })).toBeTruthy())
+    return dialog(name)
+  }
+
+  it('adds a table named View, then View 2, and opens its configuration', async () => {
+    const { container, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    let panel = await openViews(container, 'Plants')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase()).views).toEqual([{ type: 'table', name: 'Plants', order: ['file.name', 'habitat', 'abundance'] }, { type: 'table', name: 'View' }]))
+    await waitFor(() => expect((within(panel).getByRole('textbox', { name: 'View name' }) as HTMLInputElement).value).toBe('View'))
+    await waitFor(() => expect(toolbarButton(container, 'View')).toBeTruthy())
+    panel = await openViews(container, 'View')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'View', 'View 2']))
+    await waitFor(() => expect((within(panel).getByRole('textbox', { name: 'View name' }) as HTMLInputElement).value).toBe('View 2'))
+  }, 20_000)
+
+  it('keeps the implicit view of a base without views when adding one', async () => {
+    const { container, savedBase } = mount(place, 'filters: abundance > 1\n')
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const panel = await openViews(container, 'View')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase())).toEqual({ filters: 'abundance > 1', views: [{ type: 'table', name: 'View' }, { type: 'table', name: 'View 2' }] }))
+  }, 20_000)
+
+  it('names a duplicate "<name> 2", then 3, and switches to it', async () => {
+    const { container, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    let panel = await openViews(container, 'Plants')
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Configure view' })[0])
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Duplicate view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'Plants 2']))
+    await waitFor(() => expect(toolbarButton(container, 'Plants 2')).toBeTruthy())
+    panel = await openViews(container, 'Plants 2')
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Configure view' })[1])
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Duplicate view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'Plants 2', 'Plants 3']))
+    await waitFor(() => expect(toolbarButton(container, 'Plants 3')).toBeTruthy())
+    expect((await savedBase()).views[2].order).toEqual(['file.name', 'habitat', 'abundance'])
+  }, 20_000)
+})
+
+describe.each(PLACES)('Adding a formula (%s)', (place) => {
+  const openProperties = async (container: HTMLElement) => {
+    fireEvent.click(toolbarButton(container, 'Properties'))
+    await waitFor(() => expect(within(dialog('Properties')).getByRole('button', { name: 'Add formula' })).toBeTruthy())
+    return dialog('Properties')
+  }
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+  it('writes nothing until the page closes and nothing at all for an empty formula', async () => {
+    const { container, mock, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const write = vi.spyOn(mock.api.realm, 'writeFile')
+    let panel = await openProperties(container)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add formula' }))
+    const input = await within(panel).findByRole('combobox', { name: 'Formula' })
+    fireEvent.blur(input)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Properties' }))
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Add formula' })).toBeTruthy())
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add formula' }))
+    await within(panel).findByRole('combobox', { name: 'Formula' })
+    fireEvent.click(toolbarButton(container, 'Properties'))
+    await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
+    await settle()
+    expect(write).not.toHaveBeenCalled()
+    expect((await savedBase()).formulas).toBeUndefined()
+    panel = await openProperties(container)
+    expect(within(panel).queryByText('Untitled')).toBeNull()
+  }, 20_000)
+
+  it('saves the formula with its name and display name when going back, with a live validity line', async () => {
+    const { container, mock, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const write = vi.spyOn(mock.api.realm, 'writeFile')
+    const panel = await openProperties(container)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add formula' }))
+    const input = await within(panel).findByRole('combobox', { name: 'Formula' })
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Formula name' }), { target: { value: 'double' } })
+    fireEvent.blur(within(panel).getByRole('textbox', { name: 'Formula name' }))
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Display name' }), { target: { value: 'Twice' } })
+    fireEvent.blur(within(panel).getByRole('textbox', { name: 'Display name' }))
+    fireEvent.change(input, { target: { value: 'abundance *' } })
+    expect(within(panel).getByRole('alert').textContent).toBe('This formula can’t be read. Check brackets, quotes and operators.')
+    fireEvent.change(input, { target: { value: 'abundance * 2' } })
+    expect(within(panel).getByText('Valid formula')).toBeTruthy()
+    fireEvent.blur(input)
+    await settle()
+    expect(write).not.toHaveBeenCalled()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Properties' }))
+    await waitFor(async () => expect((await savedBase())).toMatchObject({ formulas: { double: 'abundance * 2' }, properties: { 'formula.double': { displayName: 'Twice' } }, views: [{ order: ['file.name', 'habitat', 'abundance', 'formula.double'] }] }))
+    await waitFor(() => expect(within(panel).getByText('Twice')).toBeTruthy())
+  }, 20_000)
+
+  it('saves a typed formula when the menu closes', async () => {
+    const { container, savedBase } = mount(place, TABLE.replace('views:', 'formulas:\n  Untitled: abundance\nviews:'))
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const panel = await openProperties(container)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add formula' }))
+    fireEvent.change(await within(panel).findByRole('combobox', { name: 'Formula' }), { target: { value: 'habitat.upper()' } })
+    fireEvent.click(toolbarButton(container, 'Properties'))
+    await waitFor(async () => expect((await savedBase()).formulas).toEqual({ Untitled: 'abundance', 'Untitled 2': 'habitat.upper()' }))
+    expect((await savedBase()).views[0].order).toEqual(['file.name', 'habitat', 'abundance', 'formula.Untitled 2'])
+  }, 20_000)
+})

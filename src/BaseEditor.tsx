@@ -4,6 +4,7 @@ import { Icon } from './icons'
 import { SearchField } from './menuKit'
 import { useBaseController, type BaseEditorProps } from './controller'
 import { usePopover } from './Popover'
+import { DEFAULT_VIEW_NAME } from './engine/document'
 import { FilterMenu, GroupMenu, PropertiesMenu, ResultsMenu, SortMenu, ViewsMenu, uniqueName, viewIcon } from './menus'
 import { TableView } from './views/TableView'
 import { CardsView } from './views/CardsView'
@@ -95,9 +96,9 @@ export default function BaseEditor(props: BaseEditorProps) {
       return true
     },
     addView: () => {
-      const views = controller.raw.views
-      const name = uniqueName(views.map((item) => item.name ?? ''), text('table'))
-      controller.viewsPatch([...views, { type: 'table', name, order: ['file.name'] }])
+      const views = controller.raw.views.length ? controller.raw.views : [{ type: 'table', name: DEFAULT_VIEW_NAME }]
+      const name = uniqueName(views.map((item) => item.name ?? ''), DEFAULT_VIEW_NAME)
+      controller.viewsPatch([...views, { type: 'table', name }])
       controller.setActive(views.length)
       return name
     },

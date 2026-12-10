@@ -1,4 +1,5 @@
 import type { BaseCell, BaseRow } from './engine/types'
+import { calendarDate } from './engine/library'
 
 export const DAY_MS = 86_400_000
 export const SNAP_MINUTES = 15
@@ -67,11 +68,8 @@ export function parseMoment(cell: BaseCell | undefined, raw: unknown): ParsedMom
   if (!text) return null
   const match = /^(\d{4,})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text.trim())
   if (!match) return null
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null
-  const date = new Date(year, month - 1, day, Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0))
-  if (Number.isNaN(date.getTime()) || date.getMonth() !== month - 1) return null
-  return { date, time: match[4] !== undefined }
+  const date = calendarDate(Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0))
+  return date ? { date, time: match[4] !== undefined } : null
 }
 
 export function calendarEvents(rows: BaseRow[], startKey: string, endKey: string | null): CalendarEvent[] {

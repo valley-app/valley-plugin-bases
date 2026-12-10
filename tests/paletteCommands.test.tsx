@@ -126,13 +126,14 @@ describe.each(PLACES)('palette commands (%s)', (place) => {
   it('adds a view and switches to it', async () => {
     const { execute, mock } = await surface(place)
     const result = await execute('add-view')
-    expect(result).toMatchObject({ ok: true, value: { view: 'Table' } })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Table' })).toBeInTheDocument())
+    // Named like the views menu's Add view since the view naming row: View, then View 2.
+    expect(result).toMatchObject({ ok: true, value: { view: 'View' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument())
     const file = place === 'code block' ? 'Block.md' : 'Plan.base'
     await waitFor(async () => {
       const content = await mock.api.realm.readFile(file)
       const yaml = place === 'code block' ? /```base\n([\s\S]*?)```/.exec(content)![1] : content
-      expect((parse(yaml) as { views: { name: string }[] }).views.map((view) => view.name)).toEqual(['Grove', 'Board', 'Table'])
+      expect((parse(yaml) as { views: { name: string }[] }).views.map((view) => view.name)).toEqual(['Grove', 'Board', 'View'])
     })
   })
 

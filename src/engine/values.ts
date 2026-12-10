@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, DIFF_UNITS, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -249,11 +249,17 @@ export class DateValue extends ObjectLike {
   static typeName = 'Date'
   constructor(readonly date: Date, readonly time = true) { super() }
   static parse(text: string): DateValue | null {
-    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)) return new DateValue(new Date(text), true)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new DateValue(new Date(`${text}T00:00:00`), false)
-    return null
+    const time = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)
+    if (!time && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
+    if (!isCalendarDay(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))) return null
+    const date = time ? new Date(text) : calendarDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))
+    return date && !Number.isNaN(date.getTime()) ? new DateValue(date, time) : null
   }
-  toString(): string { return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date) }
+  isValid(): boolean { return !Number.isNaN(this.date.getTime()) }
+  toString(): string {
+    if (!this.isValid()) return 'Invalid date'
+    return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date)
+  }
   dateOnly(): DateValue { return this.time ? new DateValue(new Date(`${printDate(this.date)}T00:00:00`), false) : this }
   isTruthy(): boolean { return true }
   equals(other: Value): boolean { return other instanceof DateValue && this.time === other.time && this.date.getTime() === other.date.getTime() }
@@ -330,8 +336,8 @@ export class DurationValue extends ObjectLike {
     const sign = subtract ? -1 : 1
     const out = new Date(value.date)
     let time = value.time
-    if (this.years) out.setFullYear(out.getFullYear() + sign * this.years)
-    if (this.months) out.setMonth(out.getMonth() + sign * this.months)
+    const months = Math.trunc(this.years) * 12 + Math.trunc(this.months)
+    if (months) out.setTime(addMonths(out, sign * months).getTime())
     if (this.days) out.setDate(out.getDate() + sign * this.days)
     if (this.hours) { out.setHours(out.getHours() + sign * this.hours); time = true }
     if (this.minutes) { out.setMinutes(out.getMinutes() + sign * this.minutes); time = true }
@@ -654,6 +660,7 @@ define(S, 'replace', [p('value', S), p('pattern', S, R), p('replacement', S)], (
 })
 define(S, 'reverse', [p('self', S)], (_c, s) => str((s as StringValue).data.split('').reverse().join('')))
 define(S, 'lower', [p('self', S)], (_c, s) => str((s as StringValue).data.toLowerCase()))
+define(S, 'upper', [p('self', S)], (_c, s) => str((s as StringValue).data.toUpperCase()))
 define(S, 'split', [p('self', S), p('separator', S, R), opt('n', N)], (_c, s, sep, n) => {
   const value = (s as StringValue).data
   const separator = sep instanceof RegExpValue ? sep.regexp : (sep as StringValue).data
@@ -684,7 +691,13 @@ define(S, 'truncate', [p('self', S), p('length', N), opt('suffix', S)], (_c, s, 
 define(S, 'titleCase', [p('self', S)], (_c, s) => str(titleCase((s as StringValue).data)))
 define(S, 'slugify', [p('self', S)], (_c, s) => str(slugify((s as StringValue).data)))
 define(S, 'words', [p('self', S)], (_c, s) => new ListValue(words((s as StringValue).data)))
-define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => str((s as StringValue).data.repeat(Math.max(0, Math.min(10_000, (count as NumberValue).data)))))
+define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => {
+  const text = (s as StringValue).data
+  const times = (count as NumberValue).data
+  if (!Number.isInteger(times) || times < 0) throw invalidArgument('repeat', 'a whole number ≥ 0', times)
+  if (text.length * times > MAX_REPEAT) throw new BaseEvalError(`Invalid argument in "repeat": the result has ${text.length * times} characters, more than the limit of ${MAX_REPEAT}.`)
+  return str(text.repeat(times))
+})
 
 const integerArgument = (name: string, value: number, expected = 'an integer'): number => {
   if (!Number.isInteger(value)) throw invalidArgument(name, expected, value)
@@ -1021,8 +1034,11 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   const text = (input as StringValue).data
   const parsed = DateValue.parse(text)
   if (parsed) return parsed
-  if (/^\d{12}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12)), true)
-  if (/^\d{8}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8)), false)
+  if (/^\d{8}(\d{4})?$/.test(text)) {
+    const date = calendarDate(+text.slice(0, 4), +text.slice(4, 6), +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12))
+    if (date) return new DateValue(date, text.length === 12)
+  }
+  if (/^\d{8}(\d{4})?$|^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(text)) throw invalidArgument('date', 'a valid date such as "2026-05-14"', text)
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))
@@ -1174,15 +1190,16 @@ function evalNode(node: Node, scope: Scope): Value {
     case 'id': {
       if (node.name === 'true') return bool(true)
       if (node.name === 'false') return bool(false)
-      return scope.identifier(node.name)
+      return passError(scope.identifier(node.name))
     }
     case 'member': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
       const value = target.access(node.name)
       if (value === null) throw new BaseEvalError(`Cannot find "${node.name}" on type ${target.typeName}`)
-      return value
+      return passError(value)
     }
+    case 'fail': throw new BaseEvalError(node.message)
     case 'index': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
@@ -1204,7 +1221,7 @@ function evalNode(node: Node, scope: Scope): Value {
       if (key instanceof StringValue) {
         const value = target.access(key.toString())
         if (value === null) throw new BaseEvalError(`Cannot find "${key.data}" on type ${target.typeName}`)
-        return value
+        return passError(value)
       }
       throw new BaseEvalError(`Cannot access index "${key.toString()}" of non-array value`)
     }
@@ -1217,17 +1234,30 @@ function evalNode(node: Node, scope: Scope): Value {
       if (!(value instanceof NumberValue)) throw new BaseEvalError(`Unable to negate ${value.toString()}`)
       return node.op === '-' ? num(-value.data) : value
     }
-    case 'bin': return evalBinary(node.op, node.l, node.r, scope)
+    case 'bin': {
+      const chain: Array<Extract<Node, { k: 'bin' }>> = []
+      let first: Node = node
+      while (first.k === 'bin') { chain.push(first); first = first.l }
+      let value = evalNode(first, scope)
+      for (let i = chain.length - 1; i >= 0; i--) value = evalBinary(chain[i].op, value, chain[i].r, scope)
+      return value
+    }
     case 'call': return evalCall(node, scope)
   }
   return NULL
 }
 
-function evalBinary(op: string, leftNode: Node, rightNode: Node, scope: Scope): Value {
-  if (op === '&&') return bool(evalNode(leftNode, scope).isTruthy() && evalNode(rightNode, scope).isTruthy())
-  if (op === '||') return bool(evalNode(leftNode, scope).isTruthy() || evalNode(rightNode, scope).isTruthy())
+/** A value that is itself a failure, such as a formula that could not be evaluated, fails whatever uses it with the same message. */
+function passError(value: Value): Value {
+  if (value instanceof ErrorValue) throw new BaseEvalError(value.message)
+  return value
+}
+
+function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Value {
+  if (op === '&&') return bool(left.isTruthy() && evalNode(rightNode, scope).isTruthy())
+  if (op === '||') return bool(left.isTruthy() || evalNode(rightNode, scope).isTruthy())
   if (op === 'where') throw new BaseEvalError('Unexpected where')
-  let l = evalNode(leftNode, scope)
+  let l = left
   let r = evalNode(rightNode, scope)
   if (op === '==') return bool(looseEquals(l, r))
   if (op === '!=') return bool(!looseEquals(l, r))
@@ -1258,7 +1288,9 @@ function evalBinary(op: string, leftNode: Node, rightNode: Node, scope: Scope): 
   if (l instanceof DateValue && r instanceof StringValue) r = DurationValue.parse(r.data) ?? r
   if (l instanceof DateValue && r instanceof DurationValue) {
     if (op !== '+' && op !== '-') throw new BaseEvalError('Invalid date operator')
-    return r.addToDate(l, op === '-')
+    const moved = r.addToDate(l, op === '-')
+    if (!moved.isValid()) throw new BaseEvalError('Invalid date: the result is out of range.')
+    return moved
   }
   if (l instanceof DurationValue && r instanceof NumberValue && (op === '*' || op === '/')) return l.scale(op === '*' ? r.data : 1 / r.data)
   if (l instanceof DurationValue && r instanceof DurationValue && (op === '+' || op === '-')) {
@@ -1381,14 +1413,18 @@ function testValue(node: Node, scope: Scope): boolean {
 
 const parsed = new Map<string, Node | null>()
 const parseFailures = new Map<string, string>()
-const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const failure = (error: unknown): string => (error instanceof RangeError && /call stack/i.test(error.message) ? 'Expression is nested too deeply' : error instanceof Error ? error.message : String(error))
 
 /** Parse once; a syntax error is reported as `null` so callers can decide how to show it. */
 export function parseExpression(source: string): Node | null {
   let node = parsed.get(source)
   if (node !== undefined) return node
   if (parsed.size >= 4096) { parsed.clear(); parseFailures.clear() }
-  try { node = parse(source) } catch (error) { node = null; parseFailures.set(source, failure(error)) }
+  try { node = parse(source) } catch (error) {
+    const message = failure(error)
+    node = error instanceof RangeError ? { k: 'fail', message } : null
+    parseFailures.set(source, message)
+  }
   parsed.set(source, node)
   return node
 }
@@ -1399,7 +1435,7 @@ export function evaluateValue(source: string, scope: Scope): Value {
   const node = parseExpression(source)
   if (!node) return NULL
   try { return evalNode(node, scope) } catch (error) {
-    return new ErrorValue(error instanceof Error ? error.message : String(error))
+    return new ErrorValue(failure(error))
   }
 }
 

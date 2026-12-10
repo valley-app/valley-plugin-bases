@@ -35,7 +35,7 @@ const CASES: Array<[string, string, string]> = [
   ["s_repeat", "\"ab\".repeat(3)", "ababab"],
   ["s_reverse", "text.reverse()", "noreH neerG"],
   ["s_plus_num", "text + 1", "Green Heron1"],
-  ["s_upper", "text.upper()", "Cannot find function \"upper\" on type String"],
+  ["s_upper", "text.upper()", "GREEN HERON"], // Valley extra, deliberately changed: upper() exists here
   ["s_index", "text[0]", "G"],
   ["s_any", "text.containsAny(\"Blue\", \"Green\")", "[x]"],
   ["s_is_type", "text.isType(\"string\")", "[x]"],
@@ -52,7 +52,7 @@ const CASES: Array<[string, string, string]> = [
   ["n_abs", "neg.abs()", "3"],
   ["n_fixed", "num.toFixed(1)", "7.5"],
   ["n_div0", "1 / zero", "∞"],
-  ["n_neg_div0", "-1 / zero", "∞"],
+  ["n_neg_div0", "-1 / zero", "-∞"],
   ["n_nan", "zero / zero", "NaN"],
   ["n_mod", "7 % 3", "1"],
   ["n_plus_str", "num + \"x\"", "7.456x"],
