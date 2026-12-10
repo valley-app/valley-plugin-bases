@@ -498,3 +498,46 @@ describe('date functions', () => {
     expect(value('(date("2026-12-10") - date("2026-12-01")).days')).toBe(9)
   })
 })
+
+describe('number formatting', () => {
+  const shown = (source: string): string => String(value(source)).replace(/[  ]/g, ' ').replace(/’/g, "'")
+
+  it('formats currencies with an English default locale', () => {
+    expect(shown('(1234.5).currency("CHF")')).toBe('CHF 1,234.50')
+    expect(shown('(1234.5).currency("chf", "de-CH")')).toBe("CHF 1'234.50")
+    expect(shown('(1234.5).currency("EUR", "de")')).toBe('1.234,50 €')
+    expect(shown('(-3).currency("EUR")')).toBe('-€3.00')
+    expect(shown('(1234.5).currency("JPY")')).toBe('¥1,235')
+    expect(value('(1).currency(nothing)')).toBeNull()
+    expect(value('nothing.currency("EUR")')).toBeNull()
+    expect(error('(1).currency("EURO")')).toBe('Invalid argument in "currency": expected a three-letter currency code such as "CHF", given "EURO".')
+    expect(error('(1).currency("EUR", "en_US")')).toBe('Invalid argument in "currency": expected a locale such as "en" or "de-CH", given "en_US".')
+    expect(error('(1).currency(5)')).toBe('Type error in "currency", parameter "code". Expected String, given Number.')
+  })
+
+  it('formats percentages', () => {
+    expect(shown('(0.256).percent()')).toBe('25.6%')
+    expect(shown('(0.07).percent(1)')).toBe('7.0%')
+    expect(shown('(0.12345).percent(0)')).toBe('12%')
+    expect(shown('(12.345).percent()')).toBe('1,234.5%')
+    expect(shown('(0.1 + 0.2).percent()')).toBe('30%')
+    expect(error('(0.5).percent(-1)')).toBe('Invalid argument in "percent": expected a whole number of digits from 0 to 20, given -1.')
+    expect(error('(0.5).percent(21)')).toBe('Invalid argument in "percent": expected a whole number of digits from 0 to 20, given 21.')
+  })
+
+  it('formats measurement units', () => {
+    expect(shown('(12.5).unit("kilometer")')).toBe('12.5 km')
+    expect(shown('(21.5).unit("celsius", "de")')).toBe('21,5 °C')
+    expect(shown('(80).unit("kilometer-per-hour")')).toBe('80 km/h')
+    expect(error('(1).unit("furlong")')).toBe('Invalid argument in "unit": expected a unit such as "kilometer", "celsius" or "kilometer-per-hour", given "furlong".')
+  })
+
+  it('groups digits by locale', () => {
+    expect(shown('(1234567.891).format()')).toBe('1,234,567.891')
+    expect(shown('(1234567.891).format("de-CH")')).toBe("1'234'567.891")
+    expect(shown('(1234567.891).format("fr")')).toBe('1 234 567,891')
+    expect(shown('(-0.5).format()')).toBe('-0.5')
+    expect(shown('(1e21).format()')).toBe('1,000,000,000,000,000,000,000')
+    expect(error('(1).format("!!")')).toBe('Invalid argument in "format": expected a locale such as "en" or "de-CH", given "!!".')
+  })
+})

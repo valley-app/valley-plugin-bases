@@ -774,6 +774,37 @@ define(N, 'floor', [p('self', N)], (_c, n) => num(Math.floor((n as NumberValue).
 define(N, 'abs', [p('self', N)], (_c, n) => num(Math.abs((n as NumberValue).data)))
 define(N, 'toFixed', [p('self', N), p('precision', N)], (_c, n, precision) => str((n as NumberValue).data.toFixed(Math.max(0, Math.min(100, (precision as NumberValue).data)))))
 define(N, 'isEmpty', [p('self', N)], () => bool(false))
+const numberFormats = new Map<string, Intl.NumberFormat>()
+const formatNumber = (name: string, value: number, locale: Value | null, options: Intl.NumberFormatOptions, invalid: () => BaseEvalError): StringValue => {
+  const tag = locale ? (locale as StringValue).data : 'en'
+  try { Intl.getCanonicalLocales(tag) } catch { throw invalidArgument(name, 'a locale such as "en" or "de-CH"', tag) }
+  const key = `${tag}\u0000${JSON.stringify(options)}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    try { format = new Intl.NumberFormat(tag, options) } catch { throw invalid() }
+    if (numberFormats.size >= 256) numberFormats.clear()
+    numberFormats.set(key, format)
+  }
+  return str(format.format(value))
+}
+define(N, 'currency', [p('self', N), p('code', S), opt('locale', S)], (_c, n, code, locale) => {
+  const currency = (code as StringValue).data
+  const invalid = (): BaseEvalError => invalidArgument('currency', 'a three-letter currency code such as "CHF"', currency)
+  if (!/^[a-z]{3}$/i.test(currency)) throw invalid()
+  return formatNumber('currency', (n as NumberValue).data, locale, { style: 'currency', currency: currency.toUpperCase() }, invalid)
+})
+define(N, 'percent', [p('self', N), opt('digits', N)], (_c, n, digits) => {
+  const places = digits ? (digits as NumberValue).data : null
+  if (places !== null && !(Number.isInteger(places) && places >= 0 && places <= 20)) throw invalidArgument('percent', 'a whole number of digits from 0 to 20', places)
+  const options: Intl.NumberFormatOptions = { style: 'percent', minimumFractionDigits: places ?? 0, maximumFractionDigits: places ?? 2 }
+  return formatNumber('percent', (n as NumberValue).data, null, options, () => invalidArgument('percent', 'a whole number of digits from 0 to 20', places))
+})
+define(N, 'unit', [p('self', N), p('unit', S), opt('locale', S)], (_c, n, u, locale) => {
+  const unit = (u as StringValue).data
+  return formatNumber('unit', (n as NumberValue).data, locale, { style: 'unit', unit }, () => invalidArgument('unit', 'a unit such as "kilometer", "celsius" or "kilometer-per-hour"', unit))
+})
+define(N, 'format', [p('self', N), opt('locale', S)], (_c, n, locale) =>
+  formatNumber('format', (n as NumberValue).data, locale, { maximumFractionDigits: 20 }, () => invalidArgument('format', 'a locale such as "en" or "de-CH"', locale?.toString())))
 
 define(L, 'isEmpty', [p('self', L)], (_c, l) => bool((l as ListValue).length() === 0))
 define(L, 'earliest', [p('self', L)], (_c, l) => {
