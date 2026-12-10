@@ -151,7 +151,7 @@ export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof BooleanValue) return value.data
   if (value instanceof TagsValue) return { __baseValue: 'list', kind: 'tags', items: value.values().map((item) => serializeValue(item, realm)) }
   if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)) }
-  if (value instanceof DateValue) return { __baseValue: 'date', value: value.toString(), time: value.time }
+  if (value instanceof DateValue) return value.isValid() ? { __baseValue: 'date', value: value.toString(), time: value.time } : { __baseValue: 'error', message: 'Invalid date' }
   if (value instanceof DurationValue) return { __baseValue: 'duration', text: value.toString(), ms: value.getMilliseconds() }
   if (value instanceof RelativeDateValue) return { __baseValue: 'relative', text: value.toString() }
   if (value instanceof FileValue) return { __baseValue: 'file', path: value.file.path, name: shortName(value.file.path) }

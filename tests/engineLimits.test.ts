@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { register } from '../src/index'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
-import { evaluateBase } from '../src/engine/document'
+import { evaluateBase, serializeValue } from '../src/engine/document'
+import { DateValue } from '../src/engine/values'
 import type { BaseCell } from '../src/engine/types'
 import { formulaProblem } from '../src/FormulaInput'
 import { displayDate, formatDate, parseLocalDate } from '../src/cells'
@@ -13,7 +14,7 @@ const note = (relPath: string, frontmatter: Record<string, unknown>): IndexEntry
   mtimeMs: 1, ctimeMs: 1, size: 1, links: [], linkPaths: [], embedPaths: [], tags: [],
 }) as IndexEntry
 
-const ENTRIES = [note('Limits/Probe.md', { text: `${'a'.repeat(40)}!`, n: 2, d1: '0001-01-01' })]
+const ENTRIES = [note('Limits/Probe.md', { text: `${'a'.repeat(40)}!`, n: 2, d1: '0001-01-01', dm13: '2026-13-01' })]
 
 const cells = (formulas: Record<string, string>): Record<string, BaseCell> => {
   const lines = Object.entries(formulas).map(([key, value]) => `  ${key}: ${JSON.stringify(value)}`).join('\n')
@@ -119,5 +120,18 @@ describe('dates at the edges of the calendar', () => {
     expect(formatDate(date, 'yyyy-mm-dd')).toBe('0001-01-01')
     expect(displayDate('0099-12-31', false)).toMatch(/0099/)
     expect(parseLocalDate('0045-06-15T08:30')!.getFullYear()).toBe(45)
+  })
+
+  it('shows an invalid date as an error instead of NaN digits', () => {
+    const result = cells({ month13: 'date(dm13)', far: 'date("2026-01-01") + "300000y"', back: 'date("2026-01-01") - "300000y"', raw: 'dm13', joined: '"due " + (date("2026-01-01") + "300000y")', fine: 'date("2026-01-01") + "1y"' })
+    expect(message(result.month13)).toBe('Invalid argument in "date": expected a valid date such as "2026-05-14", given "2026-13-01".')
+    expect(message(result.far)).toBe('Invalid date: the result is out of range.')
+    expect(message(result.back)).toBe('Invalid date: the result is out of range.')
+    expect(message(result.joined)).toBe('Invalid date: the result is out of range.')
+    expect(result.raw).toBe('2026-13-01')
+    expect(dateText(result.fine)).toBe('2027-01-01')
+    for (const cell of Object.values(result)) expect(JSON.stringify(cell)).not.toMatch(/NaN/)
+    expect(serializeValue(new DateValue(new Date(Number.NaN), false))).toEqual({ __baseValue: 'error', message: 'Invalid date' })
+    expect(new DateValue(new Date(Number.NaN)).toString()).toBe('Invalid date')
   })
 })

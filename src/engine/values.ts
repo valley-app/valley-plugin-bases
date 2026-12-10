@@ -6,7 +6,7 @@
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import {
-  BaseEvalError, DIFF_UNITS, calendarDate, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, calendarDate, isCalendarDay, MAX_ITEMS, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -249,11 +249,17 @@ export class DateValue extends ObjectLike {
   static typeName = 'Date'
   constructor(readonly date: Date, readonly time = true) { super() }
   static parse(text: string): DateValue | null {
-    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)) return new DateValue(new Date(text), true)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new DateValue(new Date(`${text}T00:00:00`), false)
-    return null
+    const time = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)
+    if (!time && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
+    if (!isCalendarDay(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))) return null
+    const date = time ? new Date(text) : calendarDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))
+    return date && !Number.isNaN(date.getTime()) ? new DateValue(date, time) : null
   }
-  toString(): string { return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date) }
+  isValid(): boolean { return !Number.isNaN(this.date.getTime()) }
+  toString(): string {
+    if (!this.isValid()) return 'Invalid date'
+    return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date)
+  }
   dateOnly(): DateValue { return this.time ? new DateValue(new Date(`${printDate(this.date)}T00:00:00`), false) : this }
   isTruthy(): boolean { return true }
   equals(other: Value): boolean { return other instanceof DateValue && this.time === other.time && this.date.getTime() === other.date.getTime() }
@@ -1023,8 +1029,9 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   if (parsed) return parsed
   if (/^\d{8}(\d{4})?$/.test(text)) {
     const date = calendarDate(+text.slice(0, 4), +text.slice(4, 6), +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12))
-    return date ? new DateValue(date, text.length === 12) : NULL
+    if (date) return new DateValue(date, text.length === 12)
   }
+  if (/^\d{8}(\d{4})?$|^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(text)) throw invalidArgument('date', 'a valid date such as "2026-05-14"', text)
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))
@@ -1274,7 +1281,9 @@ function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Val
   if (l instanceof DateValue && r instanceof StringValue) r = DurationValue.parse(r.data) ?? r
   if (l instanceof DateValue && r instanceof DurationValue) {
     if (op !== '+' && op !== '-') throw new BaseEvalError('Invalid date operator')
-    return r.addToDate(l, op === '-')
+    const moved = r.addToDate(l, op === '-')
+    if (!moved.isValid()) throw new BaseEvalError('Invalid date: the result is out of range.')
+    return moved
   }
   if (l instanceof DurationValue && r instanceof NumberValue && (op === '*' || op === '/')) return l.scale(op === '*' ? r.data : 1 / r.data)
   if (l instanceof DurationValue && r instanceof DurationValue && (op === '+' || op === '-')) {
