@@ -30,6 +30,8 @@ export interface BaseColumn {
   icon: string
   /** Realm-wide widget of a note property (text, number, checkbox, date, …). */
   widget?: string
+  /** Type a formula column evaluates to in the base's rows, when they agree on one. */
+  valueType?: 'text' | 'number' | 'date' | 'checkbox' | 'list'
 }
 
 export interface BaseRow {

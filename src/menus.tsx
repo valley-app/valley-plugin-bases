@@ -367,7 +367,7 @@ function kindOf(key: string, column: BaseColumn | undefined): 'file' | 'text' | 
   if (key === 'file.ctime' || key === 'file.mtime') return 'date'
   if (key === 'file.tags' || key === 'file.links' || key === 'file.backlinks' || key === 'file.embeds') return 'list'
   if (key.startsWith('file.')) return 'text'
-  if (key.startsWith('formula.')) return 'unknown'
+  if (key.startsWith('formula.')) return column?.valueType ?? 'unknown'
   switch (column?.widget) {
     case 'number': return 'number'
     case 'date': case 'datetime': return 'date'

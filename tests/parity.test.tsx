@@ -367,3 +367,77 @@ describe.each(PLACES)('Hidden folders (%s)', (place) => {
     expect(container.textContent).not.toContain('fen')
   })
 })
+
+describe('Formula column types', () => {
+  const source = [
+    'formulas:',
+    '  double: abundance * 2',
+    '  seen: date("2026-05-14") + (abundance + "d")',
+    '  common: abundance > 5',
+    '  places: \'[habitat, "meadow"]\'',
+    '  label: habitat + "!"',
+    '  mixed: if(abundance > 5, "many", abundance)',
+    '  blank: missing',
+    'views:',
+    '  - type: table',
+    '    name: Plants',
+    '    order: [file.name, formula.double]',
+    '',
+  ].join('\n')
+  const entries = Object.entries(NOTES).map(([relPath, frontmatter]) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, frontmatter }))
+
+  it('infers the value type of each formula from the evaluated rows', () => {
+    const view = evaluateBase(source, 'Plants.base', entries).views[0]
+    const types = Object.fromEntries(view.available.filter((column) => column.kind === 'formula').map((column) => [column.key, column.valueType]))
+    expect(types).toEqual({ 'formula.double': 'number', 'formula.seen': 'date', 'formula.common': 'checkbox', 'formula.places': 'list', 'formula.label': 'text', 'formula.mixed': 'text', 'formula.blank': undefined })
+    expect(view.columns[1].valueType).toBe('number')
+  })
+})
+
+describe.each(PLACES)('Filter operators on formula columns (%s)', (place) => {
+  const source = [
+    'formulas:',
+    '  double: abundance * 2',
+    '  seen: date("2026-05-14") + "1d"',
+    '  common: abundance > 5',
+    '  places: \'[habitat, "meadow"]\'',
+    '  label: habitat + "!"',
+    'views:',
+    '  - type: table',
+    '    name: Plants',
+    '    filters: formula.double > 10',
+    '    order: [file.name, formula.double]',
+    '',
+  ].join('\n')
+
+  it('offers the operators of the type a formula evaluates to', async () => {
+    const { container, menu, pick, savedBase } = mount(place, source)
+    await waitFor(() => expect(within(toolbar(container)).getByText('1 result')).toBeTruthy())
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    const panel = () => dialog('Filter')
+    await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Condition' })).toBeTruthy())
+    const operators = () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Condition' }))
+      return (menu.mock.calls.at(-1)![0] as Array<{ label: string }>).map((item) => item.label)
+    }
+    let shown = operators()
+    expect(shown).toEqual(expect.arrayContaining(['=', '>', '≤', 'is empty']))
+    expect(shown).not.toContain('contains')
+    const choose = async (formula: string) => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Property' }))
+      pick(formula)
+      await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Property' }).textContent).toBe(formula))
+    }
+    await choose('seen')
+    expect(operators()).toEqual(expect.arrayContaining(['on', 'after', 'is empty']))
+    await choose('label')
+    shown = operators()
+    expect(shown).toEqual(expect.arrayContaining(['is', 'starts with', 'contains']))
+    expect(shown).not.toContain('>')
+    await choose('places')
+    expect(operators()).toEqual(expect.arrayContaining(['contains', 'is empty']))
+    await choose('common')
+    expect(operators().slice(0, 2)).toEqual(['is', 'is not'])
+    await waitFor(async () => expect(JSON.stringify((await savedBase()).views[0].filters)).toMatch(/"formula\.common == /))
+  }, 20_000)
+})
