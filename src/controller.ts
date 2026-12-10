@@ -2,8 +2,8 @@ import { React, currentSession } from './runtime'
 import { baseStore } from './store'
 import { changeBase } from './files'
 import { parseBaseConfiguration, serializeBaseViews, viewSourceIndex, type BaseEditableView } from './configuration'
-import { evaluateBase, cellText, displayPropertyId } from './engine/document'
-import type { BaseEvaluatedView, BaseRow } from './engine/types'
+import { evaluateBase, evaluationSteps, cellText, displayPropertyId } from './engine/document'
+import type { BaseEvaluatedView, BaseEvaluation, BaseRow } from './engine/types'
 import { createPropertyMutations } from './propertyMutations'
 import type { MountedPluginView, UiMenuTarget } from '@valley/plugin-sdk'
 import { openNotePopover, type CreatedNote, type NoteFilterCheck } from './NotePopover'
@@ -22,6 +22,67 @@ export interface BaseEditorProps {
   embedded?: boolean
   /** Pipe-separated embed tokens from the note (`![[Plan.base|400]]` → `['400']`). */
   embedOptions?: readonly string[]
+}
+
+const NO_ENTRIES: readonly IndexEntry[] = []
+/** Realms with more index entries than this evaluate a base in slices between tasks instead of in one render. */
+export const PROGRESSIVE_ENTRIES = 5000
+/** Longest stretch one evaluation slice runs before it hands the frame back. */
+export const SLICE_MS = 24
+
+interface EvaluationInputs { content: string; relPath: string; entries: readonly IndexEntry[]; thisPath?: string; types: Record<string, string>; active: number }
+const sameBase = (a: EvaluationInputs, b: EvaluationInputs): boolean => a.relPath === b.relPath && a.thisPath === b.thisPath
+const sameShape = (a: EvaluationInputs, b: EvaluationInputs): boolean => sameBase(a, b) && a.content === b.content && a.types === b.types && a.active === b.active
+
+/**
+ * The evaluated base for `inputs`. Small realms evaluate during the render. Large ones evaluate in slices of at most
+ * `SLICE_MS`, so the frame keeps answering: until the first result `pending` is set, and while a newer one is worked out
+ * the previous result stays (`stale`, read-only when the base source or view changed). A slice run that only follows
+ * index changes finishes before it starts again, so frequent index updates cannot starve it.
+ */
+function useEvaluation(inputs: EvaluationInputs): { doc: BaseEvaluation; pending: boolean; stale: boolean } {
+  const { content, relPath, entries, thisPath, types, active } = inputs
+  const large = entries.length > PROGRESSIVE_ENTRIES
+  const direct = React.useMemo(() => large ? null : evaluateBase(content, relPath, entries, thisPath, { propertyTypes: types, view: active }), [large, content, relPath, entries, thisPath, types, active])
+  // While nothing is evaluated yet, the source alone gives the views, their names and settings.
+  const outline = React.useMemo(() => large ? evaluateBase(content, relPath, NO_ENTRIES, thisPath, { propertyTypes: types, view: active }) : null, [large, content, relPath, thisPath, types, active])
+  const [done, setDone] = React.useState<{ inputs: EvaluationInputs; doc: BaseEvaluation } | null>(null)
+  const job = React.useRef<{ inputs: EvaluationInputs; timer?: ReturnType<typeof setTimeout>; next?: EvaluationInputs } | null>(null)
+  const latest = React.useMemo(() => inputs, [content, relPath, entries, thisPath, types, active])
+  React.useEffect(() => {
+    const running = job.current
+    if (!large) { if (running) clearTimeout(running.timer); job.current = null; return }
+    if (running) {
+      if (sameShape(running.inputs, latest)) { running.next = latest === running.inputs ? undefined : latest; return }
+      clearTimeout(running.timer)
+    }
+    const start = (target: EvaluationInputs): void => {
+      const steps = evaluationSteps(target.content, target.relPath, target.entries, target.thisPath, { propertyTypes: target.types, view: target.active })
+      const current: NonNullable<typeof job.current> = { inputs: target }
+      job.current = current
+      const slice = (): void => {
+        if (job.current !== current) return
+        const began = performance.now()
+        for (;;) {
+          const step = steps.next()
+          if (step.done) {
+            job.current = null
+            setDone({ inputs: target, doc: step.value })
+            if (current.next) start(current.next)
+            return
+          }
+          if (performance.now() - began >= SLICE_MS) { current.timer = setTimeout(slice, 0); return }
+        }
+      }
+      slice()
+    }
+    start(latest)
+  }, [large, latest])
+  React.useEffect(() => () => { if (job.current) clearTimeout(job.current.timer); job.current = null }, [])
+  if (direct) return { doc: direct, pending: false, stale: false }
+  if (done?.inputs === latest) return { doc: done.doc, pending: false, stale: false }
+  if (done && sameBase(done.inputs, latest)) return { doc: done.doc, pending: false, stale: !sameShape(done.inputs, latest) }
+  return { doc: outline!, pending: true, stale: false }
 }
 
 function propertyTypes(): Record<string, string> {
@@ -95,14 +156,16 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const content = snapshot?.loaded && snapshot.file ? snapshot.content : source ?? snapshot?.content ?? ''
   const raw = React.useMemo(() => parseBaseConfiguration(content), [content])
   const active = chosen ?? Math.max(0, viewName ? raw.views.findIndex((item) => item.name === viewName) : 0)
-  const doc = React.useMemo(() => evaluateBase(content, relPath, entries, thisPath, { propertyTypes: types, view: active }), [content, relPath, entries, thisPath, types, active])
+  // Until the base file is read the editor shows its loading state; evaluating the realm against an empty source then is wasted work.
+  const waiting = source === undefined && !snapshot?.loaded
+  const { doc, pending, stale } = useEvaluation({ content, relPath, entries: waiting ? NO_ENTRIES : entries, thisPath, types, active })
   const requestedView = viewName ? doc.views.findIndex((item) => item.name === viewName) : -1
   /** The embed's `#view` when the base has no view of that name and the first view is shown in its place. */
   const missingView = viewName && chosen === null && requestedView < 0 && doc.views.length ? viewName : null
   const index = Math.min(active, Math.max(0, doc.views.length - 1))
   const view = doc.views[index]
   const config: BaseEditableView = raw.views[index] ?? {}
-  const readonly = !store || store.isFrozen() || !snapshot?.file
+  const readonly = !store || store.isFrozen() || !snapshot?.file || pending || stale
   const context = React.useMemo(() => ({}), [session, relPath, source])
   const notePopovers = React.useMemo(() => new Set<() => void>(), [])
   const mutations = React.useRef<{ context: object; owner: ReturnType<typeof createPropertyMutations> } | null>(null)
@@ -241,9 +304,9 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     invokeViewAction: <T,>(run: () => T): T => { draft.strictAction = true; try { return run() } finally { draft.strictAction = false } },
     mountedView,
     viewDraftRevision: draft.revision,
-    assertViewCurrent: (allowError = false) => { session.assertActive(); if (!draft.active || !store || store.isFrozen() || !store.snapshot.loaded || !allowError && store.snapshot.error || store.snapshot.revision !== snapshot?.revision) throw Object.assign(new Error('The exact Base editor changed or is unavailable.'), { outcome: 'not-applied' }) },
+    assertViewCurrent: (allowError = false) => { session.assertActive(); if (!draft.active || !store || store.isFrozen() || !store.snapshot.loaded || !allowError && store.snapshot.error || store.snapshot.revision !== snapshot?.revision || pending || stale) throw Object.assign(new Error('The exact Base editor changed or is unavailable.'), { outcome: 'not-applied' }) },
     assertAutonomousInput: () => { for (const input of draft.typedInputs) if (input instanceof Element && !input.isConnected) draft.typedInputs.delete(input); if (draft.typedInputs.size) throw Object.assign(new Error('Finish or cancel native typing in this Base before using autonomous actions.'), { outcome: 'not-applied' }) },
-    api, resolveLink: indexOwner.resolve, store, snapshot, doc, raw, index, view, config, readonly, editorRoot, guardInput, setPopoverDraft,
+    api, resolveLink: indexOwner.resolve, store, snapshot, doc, pending, raw, index, view, config, readonly, editorRoot, guardInput, setPopoverDraft,
     editSource: (value: string) => { if (!draft.active) throw new Error('The Base editor has closed.'); store?.edit(value, true, mountedView) },
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, setActive,

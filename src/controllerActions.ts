@@ -1,7 +1,7 @@
 import type { BaseController } from './controller'
 import type { BaseEditableView } from './configuration'
 import { cellText, displayPropertyId, normalizePropertyId, rawCellText } from './engine/document'
-import { summaryNamesFor } from './summaries'
+import { columnSummaryNames } from './summaries'
 import { actionValue, noValue, numberValue, stringValue, type BaseViewAction } from './viewActions'
 
 const integer = (maximum = 10000) => ({ type: 'integer', minimum: 0, maximum })
@@ -51,7 +51,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'properties-hide-all': write(noValue, () => controller.setOrder([])),
     'property-display-name': write(actionValue({ property: name, name: stringValue }), value => controller.setDisplayName(displayPropertyId(property(value.property)), value.name)),
     'column-width': write(actionValue({ property: name, width: numberValue(40, 100000) }), value => controller.patch({ columnSize: { ...controller.config.columnSize, [property(value.property)]: value.width } })),
-    'column-summary': write(actionValue({ property: name, summary: { anyOf: [noValue, { enum: [...new Set([...controller.available.flatMap(column => summaryNamesFor(controller.rows.map(row => row.cells[column.key]))), ...Object.keys(controller.raw.summaries ?? {})])] }] } }), value => { const key = property(value.property); if (value.summary !== null && ![...summaryNamesFor(controller.rows.map(row => row.cells[key])), ...Object.keys(controller.raw.summaries ?? {})].includes(value.summary)) fail('This summary is unavailable for the observed column.'); controller.setSummary(key, value.summary) }),
+    'column-summary': write(actionValue({ property: name, summary: { anyOf: [noValue, { enum: [...new Set([...controller.available.flatMap(column => columnSummaryNames(controller.rows, column.key)), ...Object.keys(controller.raw.summaries ?? {})])] }] } }), value => { const key = property(value.property); if (value.summary !== null && ![...columnSummaryNames(controller.rows, key), ...Object.keys(controller.raw.summaries ?? {})].includes(value.summary)) fail('This summary is unavailable for the observed column.'); controller.setSummary(key, value.summary) }),
     'column-sort': write(actionValue({ property: name, direction: { enum: ['ASC', 'DESC', 'NONE', 'TOGGLE'] } }), value => controller.setSortProperty(property(value.property), value.direction)),
     'formula-add': write(actionValue({ name, expression: stringValue }), value => { if (Object.hasOwn(controller.raw.formulas, value.name)) fail('The Base formula already exists.'); controller.patchAll({ order: [...(controller.view?.columns.map(column => displayPropertyId(column.key)) ?? []), `formula.${value.name}`] }, { formulas: { ...controller.raw.formulas, [value.name]: value.expression } }) }),
     'formula-expression': write(actionValue({ name, expression: stringValue }), value => { if (!Object.hasOwn(controller.raw.formulas, value.name)) fail('The Base formula is absent.'); controller.patch({ formulas: { ...controller.raw.formulas, [value.name]: value.expression } }, true) }),

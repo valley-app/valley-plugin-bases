@@ -2,6 +2,7 @@ import type { MountedPluginView } from '@valley/plugin-sdk'
 import type { CommandContext, CommandFileTarget } from '@valley/plugin-sdk/commands'
 import { React, currentSession, text, type BaseSession } from './runtime'
 import type { BaseController } from './controller'
+import type { BaseRow } from './engine/types'
 import { matchesSchema } from './jsonSchema'
 
 export interface BaseViewAction {
@@ -12,17 +13,45 @@ export interface BaseViewAction {
   fileTargets?(value: any): CommandFileTarget[]
   run(value: any, invocation: { validateBeforeEffect(additionalFiles?: CommandFileTarget[]): Promise<void> }): unknown | Promise<unknown>
 }
-type Owner = { mounted: MountedPluginView; controller: BaseController; actions: Map<symbol, Record<string, BaseViewAction>>; revision: string; signature: string; busy: boolean; listeners: Set<() => void> }
+type Owner = { mounted: MountedPluginView; controller: BaseController; actions: Map<symbol, Record<string, BaseViewAction>>; revision: string; signature: string; rows?: string; busy: boolean; listeners: Set<() => void> }
 const owners = new WeakMap<BaseSession, Map<string, Owner>>()
 const id = { type: 'string', minLength: 1, maxLength: 256 }
 const targetSchema = { type: 'object', additionalProperties: false, required: ['mountId', 'generation', 'area', 'paneId', 'tabId', 'filePath', 'pluginId'], properties: { mountId: id, generation: { type: 'integer', minimum: 0 }, area: { enum: ['main', 'right'] }, paneId: id, tabId: id, filePath: { type: 'string', minLength: 1, maxLength: 32768 }, pluginId: id } }
 const revision = (): string => `base-view:${crypto.randomUUID()}`
 const notApplied = (message: string): Error => Object.assign(new Error(message), { code: 'REVISION_CONFLICT', outcome: 'not-applied' })
 function state(session: BaseSession): Map<string, Owner> { let value = owners.get(session); if (!value) { value = new Map(); owners.set(session, value) }; return value }
-function signature(controller: BaseController): string { return JSON.stringify([controller.snapshot?.revision, controller.snapshot?.content, controller.snapshot?.error, controller.index, controller.search, controller.searchOpen, controller.error, controller.viewDraftRevision, controller.readonly, controller.view?.columns.map(column => [column.key, column.kind, column.widget]), controller.rows.map(row => [row.id, row.hasFrontmatter, row.widgets])]) }
+const rowSignatures = new WeakMap<readonly BaseRow[], string>()
+/** A short digest of what the rows show, worked out once per evaluated rows array instead of at every render. */
+function rowSignature(rows: readonly BaseRow[]): string {
+  let digest = rowSignatures.get(rows)
+  if (digest === undefined) {
+    let low = 0x811c9dc5, high = 0x01000193
+    for (const row of rows) {
+      const text = JSON.stringify([row.id, row.hasFrontmatter, row.widgets])
+      for (let index = 0; index < text.length; index++) { const code = text.charCodeAt(index); low = Math.imul(low ^ code, 0x01000193); high = Math.imul(high ^ code, 0x5bd1e995) }
+    }
+    rowSignatures.set(rows, digest = `${rows.length}:${(low >>> 0).toString(36)}:${(high >>> 0).toString(36)}`)
+  }
+  return digest
+}
+function signature(controller: BaseController): string { return JSON.stringify([controller.snapshot?.revision, controller.snapshot?.content, controller.snapshot?.error, controller.index, controller.search, controller.searchOpen, controller.error, controller.viewDraftRevision, controller.readonly, controller.view?.columns.map(column => [column.key, column.kind, column.widget])]) }
 const targetKey = (target: MountedPluginView): string => JSON.stringify([target.mountId, target.generation, target.area, target.paneId, target.tabId, target.filePath, target.pluginId])
 const files = (target: MountedPluginView, effect: 'read' | 'write'): CommandFileTarget[] => [{ kind: 'file', path: target.filePath, fileOperation: effect }]
-function refresh(owner: Owner): void { const next = JSON.stringify([signature(owner.controller), ...[...owner.actions.values()].map(actions => Object.entries(actions).map(([id, action]) => [id, action.state]))]); if (owner.signature !== next) { owner.signature = next; owner.revision = revision() } }
+/**
+ * Renews the revision when the observed state changed. What the rows show is compared only when an action observes the
+ * mount (`observe`), against what the previous observation saw: a render of a large base never reads every row for it.
+ */
+function refresh(owner: Owner, observe = false): void {
+  const next = JSON.stringify([signature(owner.controller), ...[...owner.actions.values()].map(actions => Object.entries(actions).map(([id, action]) => [id, action.state]))])
+  let changed = owner.signature !== next
+  owner.signature = next
+  if (observe) {
+    const rows = rowSignature(owner.controller.rows)
+    if (owner.rows !== undefined && owner.rows !== rows) changed = true
+    owner.rows = rows
+  }
+  if (changed) owner.revision = revision()
+}
 function parse(raw: unknown, observed = false) {
   const schema = { type: 'object', additionalProperties: false, required: observed ? ['target', 'expectedRevision', 'action', 'value'] : ['target'], properties: { target: targetSchema, ...(observed ? { expectedRevision: id, action: id, value: {} } : {}) } }
   if (!matchesSchema(schema, raw)) throw notApplied('Use an exact mounted Base target (the mountedView that tab:snapshot or viewer:inspect returns) and strict action arguments.')
@@ -34,11 +63,11 @@ function find(session: BaseSession, target: MountedPluginView, allowError = fals
   const owner = state(session).get(target.mountId)
   if (!owner || targetKey(owner.mounted) !== targetKey(target)) throw notApplied('The exact Base mount was replaced or closed. Inspect tab:snapshot or viewer:inspect again.')
   owner.controller.assertViewCurrent(allowError)
-  refresh(owner)
+  refresh(owner, true)
   return owner
 }
 function describe(owner: Owner) {
-  refresh(owner)
+  refresh(owner, true)
   const actions = Object.assign({}, ...owner.actions.values()) as Record<string, BaseViewAction>
   const result = { target: owner.mounted, revision: owner.revision, contentRevision: owner.controller.snapshot?.revision ?? null, view: owner.controller.index, search: owner.controller.search, source: (owner.controller.snapshot?.content ?? '').slice(0, 32768), sourceTruncated: (owner.controller.snapshot?.content.length ?? 0) > 32768, error: owner.controller.snapshot?.error || owner.controller.error || null, actions: Object.entries(actions).map(([id, action]) => ({ id, effect: action.effect, schema: action.schema, state: action.state ?? null })) }
   if (result.actions.length > 1024 || new TextEncoder().encode(JSON.stringify(result)).byteLength > 262144) throw notApplied('Inspect a smaller Base configuration; complete action descriptions exceed the response limit.')

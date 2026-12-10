@@ -17,6 +17,8 @@ const MAX_WIDTH = 300
 /** Room the sort arrow and the faded edge in front of it take at the right of a sorted header. */
 const SORT_ROOM = 24
 const ROW_HEIGHT = 30
+/** Automatic column widths fit the longest value among this many leading rows, so large bases do not work out every cell first. */
+const WIDTH_SAMPLE = 1000
 /** Space above a group heading (`.base-table-group` padding). */
 const GROUP_GAP = 10
 const HEIGHT_MULTIPLIER: Record<string, number> = { medium: 2, tall: 4, extra: 8 }
@@ -218,7 +220,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       const header = 16 + 14 + 4 + measureText(column.label, headerFont) + (view.sort.some((rule) => rule.property === column.key) ? SORT_ROOM : 0)
       let longest: BaseRow | null = null
       let longestLength = -1
-      for (const row of view.rows) {
+      for (const row of view.rows.length > WIDTH_SAMPLE ? view.rows.slice(0, WIDTH_SAMPLE) : view.rows) {
         const length = contentText(column, row).length
         if (length > longestLength) { longestLength = length; longest = row }
       }

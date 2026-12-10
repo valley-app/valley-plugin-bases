@@ -2,6 +2,22 @@ import { createIndexObserver } from '@valley/plugin-sdk'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import type { BaseSession } from './runtime'
 
+type ObservedEntry = ReturnType<ReturnType<typeof createIndexObserver>['getSnapshot']>['entries'][number]
+const lookups = new WeakMap<readonly ObservedEntry[], Map<string, ObservedEntry[]>>()
+/** Entries by every lowercased name a link may use (path, title, file name, alias, each with and without its extension), in index order. */
+function lookup(entries: readonly ObservedEntry[]): Map<string, ObservedEntry[]> {
+  let names = lookups.get(entries)
+  if (names) return names
+  names = new Map()
+  for (const entry of entries) {
+    const keys = new Set<string>()
+    for (const value of [entry.relPath, entry.title ?? '', entry.relPath.split('/').at(-1)!, ...(entry.aliases ?? [])]) keys.add(value.toLowerCase()).add(value.replace(/\.[^./]+$/, '').toLowerCase())
+    for (const key of keys) { const list = names.get(key); if (list) list.push(entry); else names.set(key, [entry]) }
+  }
+  lookups.set(entries, names)
+  return names
+}
+
 export function createBaseIndex(session: BaseSession) {
   const index = createIndexObserver(session.api, { fields: ['title', 'aliases', 'frontmatter', 'excluded', 'tags', 'links', 'linkPaths', 'embedPaths', 'size', 'ctimeMs', 'mtimeMs'] })
   let source = index.getSnapshot().entries
@@ -20,8 +36,7 @@ export function createBaseIndex(session: BaseSession) {
       if (!session.isActive() || disposal) return null
       const wanted = reference.trim().toLowerCase()
       if (!wanted) return null
-      const matches = index.getSnapshot().entries.filter(entry => [entry.relPath, entry.title ?? '', entry.relPath.split('/').at(-1)!, ...(entry.aliases ?? [])]
-        .some(value => value.toLowerCase() === wanted || value.replace(/\.[^./]+$/, '').toLowerCase() === wanted))
+      const matches = lookup(index.getSnapshot().entries).get(wanted) ?? []
       return (matches.find(entry => /\.(?:md|markdown)$/i.test(entry.relPath)) ?? matches[0])?.relPath ?? null
     },
     subscribe: index.subscribe,

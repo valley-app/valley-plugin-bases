@@ -90,6 +90,8 @@ Date and date and time cells show a calendar icon in front of the value. Clickin
 
 Table, list and cards views with more than 200 rows, and tables with more than 6,000 cells (for example 200 rows of 150 columns), mount only the rows near the visible area, plus a margin above and below; spacers keep the full scroll height, so scrolling and the scrollbar behave as if every row were there. The window follows whatever scrolls the view: its own scroller in a `.base` tab or embed, and also the note around an embed or a ```` ```base ```` block. Summaries, search, sorting and grouping still use every row. The focused cell and a cell being edited stay mounted when they scroll out of view, and arrow keys or a focus request bring a row that is not mounted into view. Cards are windowed by whole rows of cards, with the column count taken from the view width.
 
+A row's cells are worked out when the row is first shown or searched. In a realm with more than 5 000 index entries a base is evaluated in short slices between tasks, so the window keeps answering: the base shows its loading state until the first result is ready, follows index changes in the background, and while a change to the base source or its view is worked out it keeps showing the previous result, read-only. Automatic column widths in a table are measured from its first 1 000 rows.
+
 ### Formula editor
 
 `file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. This needs a Valley version whose index sends link occurrences; on older versions a target linked again in the body is listed once. `file.backlinks` counts each linking note once.
