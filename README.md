@@ -55,6 +55,10 @@ Right-clicking a column header offers **Edit property...** (or **Edit formula...
 
 Right-clicking a cell opens the actions of a file. On the name cell, or on a link to another note, they act on that file; on any other cell they act on the row's note and start with **Copy value**, which copies the value as the cell shows it. The file actions are **Open**, **Open in new tab**, **Rename...** (a new name in the same folder, keeping the extension; links to the file are repaired), **Copy path**, **Open in default app**, **Reveal in Files**, the system's reveal action (**Reveal in Finder** on macOS) and **Delete file**, which asks first, moves the file to the trash and can be undone. Rename and delete are offered for text files only and stop without changing anything when the file changed on disk or is being edited.
 
+### Keyboard
+
+Clicking a cell selects it and marks it with a ring in the accent colour; clicking an editable note property also starts editing it. The arrow keys move the selection between cells and rows, and Tab or Shift+Tab move to the next or previous cell, continuing on the next or previous row. Rows outside the rendered window are mounted and scrolled into view as the selection reaches them. Enter (or F2) starts editing the selected cell, and typing a character starts editing with that character in place of the value (on a date cell it opens the date picker). Enter saves and Escape cancels; either way the selection returns to the cell. Tab while editing saves and moves to the next cell. Enter or Space toggles a checkbox cell. Cmd+C (Ctrl+C on Windows and Linux) copies the selected cell's value as it is shown.
+
 ### Values in cells
 
 A property's type (its header icon, filter operators and the editor for empty cells) is the type assigned in Valley's property settings, otherwise the type of its first value; a property that holds numbers in some notes and text in others is typed as text. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.

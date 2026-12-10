@@ -103,6 +103,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   const [dragColumn, setDragColumn] = React.useState<string | null>(null)
   const multiplier = HEIGHT_MULTIPLIER[String(view.options.rowHeight ?? '')] ?? 1
   const rowHeight = ROW_HEIGHT * multiplier
+  const seed = React.useRef<{ row: string; column: string; text: string } | null>(null)
   const [focused, setFocused] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState<PendingFocus | null>(null)
   const groups = view.groups
@@ -139,6 +140,22 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const row = mountedRow(model.keyIndex.get(pending.key))
     if (row) { pending.done = true; pending.then(row) }
   })
+
+  const cellElement = (rowId: string, columnKey: string): HTMLElement | undefined => {
+    const rowElement = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-row-path]') ?? [])].find((item) => item.dataset.rowPath === rowId)
+    return [...(rowElement?.querySelectorAll<HTMLElement>('[data-property]') ?? [])].find((item) => item.dataset.property === columnKey)
+  }
+  const lastEditing = React.useRef(editing)
+  // An edit that ends with Enter or Escape leaves focus nowhere: hand it back to the cell so the keyboard keeps its place.
+  React.useLayoutEffect(() => {
+    const previous = lastEditing.current
+    lastEditing.current = editing
+    if (seed.current && !(editing && seed.current.row === editing.row && seed.current.column === editing.column)) seed.current = null
+    if (!previous || editing) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    if (document.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
+  }, [editing])
 
   const cellSchema = actionValue({ row: { type: 'string', minLength: 1, maxLength: 32768 }, column: { enum: view.columns.map(column => column.key) } })
   const cell = (value: { row: string; column: string }) => {
@@ -305,8 +322,21 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         data-property={column.key}
         style={{ gridColumn: index + 1 }}
         tabIndex={-1}
-        onClick={() => { if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key }) }}
-        onKeyDown={(event) => navigate(event, row, column)}
+        onClick={(event) => {
+          if (!event.currentTarget.contains(document.activeElement)) event.currentTarget.focus({ preventScroll: true })
+          if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key })
+        }}
+        onKeyDownCapture={(event) => {
+          if (!isEditing || event.key !== 'Tab' || event.target === event.currentTarget) return
+          const next = adjacentCell(event.currentTarget, event.shiftKey ? -1 : 1)
+          if (!next) return
+          event.preventDefault()
+          event.stopPropagation()
+          closeEditor.current?.()
+          setEditing(null)
+          next()
+        }}
+        onKeyDown={(event) => navigate(event, row, column, widget)}
       >
         <div className={`base-table-cell${numeric ? ' is-number' : ''}${widget === 'checkbox' || typeof row.cells[column.key] === 'boolean' ? ' is-checkbox' : ''}${mismatch ? ' base-type-mismatch' : ''}`} data-property-type={widget} title={mismatch ? text('typeMismatch') : undefined}>
           {column.kind === 'note' ? (
@@ -320,6 +350,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
                 editing={isEditing}
                 onEditingChange={(value) => setEditing(value ? { row: row.id, column: column.key } : null)}
                 closeRef={closeEditor}
+                seed={isEditing && seed.current?.row === row.id && seed.current.column === column.key ? seed.current.text : undefined}
                 onSave={(value) => controller.editProperty(row.id, displayPropertyId(column.key), value)}
               />
             ) : null
@@ -333,24 +364,59 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     )
   }
 
-  const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn): void => {
+  /** Moves focus to the cell in the row `step` rows away, mounting that row first when it is outside the rendered window. */
+  const focusRowCell = (from: HTMLElement, step: 1 | -1, pick: (row: HTMLElement) => HTMLElement | null | undefined): (() => void) | null => {
+    let index = Number(from.closest<HTMLElement>('[data-virtual-index]')?.dataset.virtualIndex) + step
+    while (model.items[index] && model.items[index].kind !== 'row') index += step
+    if (!model.items[index]) return null
+    return () => {
+      const mounted = mountedRow(index)
+      if (mounted) pick(mounted)?.focus()
+      else reveal(index, (row) => pick(row)?.focus())
+    }
+  }
+  /** The cell Tab (1) or Shift+Tab (-1) moves to: the next cell in the row, else the first or last cell of the next or previous row. */
+  const adjacentCell = (cell: HTMLElement, step: 1 | -1): (() => void) | null => {
+    const sibling = step === 1 ? cell.nextElementSibling : cell.previousElementSibling
+    if (sibling instanceof HTMLElement) return () => sibling.focus()
+    return focusRowCell(cell, step, (row) => {
+      const cells = row.querySelectorAll<HTMLElement>('[data-property]')
+      return step === 1 ? cells[0] : cells[cells.length - 1]
+    })
+  }
+
+  const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn, widget: string | undefined): void => {
     if (event.target !== event.currentTarget) return
     const cell = event.currentTarget as HTMLElement
-    const rowEl = cell.parentElement
-    let next: Element | null | undefined = null
-    if (event.key === 'ArrowRight') next = cell.nextElementSibling
-    if (event.key === 'ArrowLeft') next = cell.previousElementSibling
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      let index = Number(rowEl?.dataset.virtualIndex) + step
-      while (model.items[index] && model.items[index].kind !== 'row') index += step
-      if (!model.items[index]) return
-      const property = `[data-property="${CSS.escape(column.key)}"]`
-      next = mountedRow(index)?.querySelector(property)
-      if (!next) { event.preventDefault(); reveal(index, (row) => row.querySelector<HTMLElement>(property)?.focus()); return }
+    const editableCell = column.kind === 'note' && row.hasFrontmatter && !readonly
+    let move: (() => void) | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      const next = event.key === 'ArrowRight' ? cell.nextElementSibling : cell.previousElementSibling
+      if (next instanceof HTMLElement) move = () => next.focus()
     }
-    if (event.key === 'Enter' && column.kind === 'note' && row.hasFrontmatter && !readonly) { event.preventDefault(); setEditing({ row: row.id, column: column.key }); return }
-    if (next instanceof HTMLElement) { event.preventDefault(); next.focus() }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const property = `[data-property="${CSS.escape(column.key)}"]`
+      move = focusRowCell(cell, event.key === 'ArrowDown' ? 1 : -1, (target) => target.querySelector<HTMLElement>(property))
+      if (!move) return
+    }
+    if (event.key === 'Tab') move = adjacentCell(cell, event.shiftKey ? -1 : 1)
+    if (move) { event.preventDefault(); move(); return }
+    if (api.ui.hasModKey(event) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'c') {
+      event.preventDefault()
+      void api.ui.writeClipboardText(cellDisplayText(column, row)).catch(() => undefined)
+      return
+    }
+    if (!editableCell || widget === 'unknown') return
+    if (widget === 'checkbox') {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); cell.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click() }
+      return
+    }
+    if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); setEditing({ row: row.id, column: column.key }); return }
+    const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+    if (!typed || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    if (widget !== 'date' && widget !== 'datetime') seed.current = { row: row.id, column: column.key, text: event.key }
+    setEditing({ row: row.id, column: column.key })
   }
 
   const summaryRow = (summaries: Record<string, BaseSummary> | undefined, className: string, allRows: BaseRow[], index?: number) => (

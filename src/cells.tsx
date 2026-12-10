@@ -196,6 +196,8 @@ export interface PropertyEditorProps {
   onEditingChange: (editing: boolean) => void
   /** Receives the open editor's own finish path so the grid can close it without a native blur. */
   closeRef?: { current: (() => void) | null }
+  /** Text typed on the selected cell that started this edit; it replaces the value in the editor. */
+  seed?: string
 }
 
 const jsonText = (value: unknown): string => (typeof value === 'string' ? value : value === null || value === undefined ? '' : JSON.stringify(value))
@@ -220,12 +222,12 @@ function useCommit(onSave: (value: unknown) => Promise<void>) {
   return { error, commit }
 }
 
-function TextEditor({ value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, numeric }: PropertyEditorProps & { numeric?: boolean }) {
+function TextEditor({ value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, numeric, seed }: PropertyEditorProps & { numeric?: boolean }) {
   const { error, commit } = useCommit(onSave)
   const [draft, setDraft] = React.useState('')
   const [invalid, setInvalid] = React.useState(false)
   const cancelled = React.useRef(false)
-  React.useEffect(() => { if (editing) { setDraft(jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
+  React.useEffect(() => { if (editing) { setDraft(seed ?? jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
   const isInvalidNumber = (current: string): boolean => current.trim() !== '' && !Number.isFinite(Number(current.trim()))
   const finish = (current: string): void => {
     if (!guard.claim()) return
@@ -351,10 +353,11 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   )
 }
 
-function ListEditor({ widget, value, label, readonly, actions, onSave, editing, onEditingChange, closeRef }: PropertyEditorProps) {
+function ListEditor({ widget, value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, seed }: PropertyEditorProps) {
   const { error, commit } = useCommit(onSave)
   const items = (Array.isArray(value) ? value : value === null || value === undefined || value === '' ? [] : [value]).filter((item) => item !== null && item !== undefined)
   const [draft, setDraft] = React.useState('')
+  React.useEffect(() => { if (editing) setDraft(seed ?? '') }, [editing])
   const tags = widget === 'tags'
   const save = (next: unknown[]): void => commit(next.length ? next : null)
   const add = (): void => {

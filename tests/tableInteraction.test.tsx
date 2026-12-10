@@ -5,6 +5,7 @@ import { createMockValleyApi } from '@valley/plugin-testkit'
 import type { UiMenuItem } from '@valley/plugin-sdk'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
+import css from '../src/styles'
 import { register } from '../src/index'
 
 type Place = 'standalone' | 'embed' | 'code block'
@@ -326,5 +327,97 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     expect(clipboard.mock.calls.at(-1)![0]).toMatch(/2026/)
     choose(menu, 'copy-path')
     expect(clipboard).toHaveBeenLastCalledWith('Alpha.md')
+  })
+})
+
+describe.each(PLACES)('keyboard in the table (%s)', (place) => {
+  const focusCell = (cell: HTMLElement): void => { act(() => { cell.focus() }) }
+  const key = (target: Element, init: KeyboardEventInit): void => { act(() => { fireEvent.keyDown(target, init) }) }
+
+  it('selects a cell on click and shows the selection in the accent colour', async () => {
+    const { container } = mount(place)
+    await ready(container)
+    const name = cellOf(container, 'Beta.md', 'file.name')
+    fireEvent.click(name)
+    expect(document.activeElement).toBe(name)
+    expect(name.classList.contains('is-editing')).toBe(false)
+    expect(css).toMatch(/\.base-row \.base-td:focus[^{]*\{[^}]*box-shadow:0 0 0 2px var\(--accent-color\)/)
+  })
+
+  it('moves the selection with the arrow keys and Tab', async () => {
+    const { container } = mount(place)
+    await ready(container)
+    focusCell(cellOf(container, 'Alpha.md', 'note.title'))
+    key(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.title'))
+    key(document.activeElement!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.when'))
+    key(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.when'))
+    key(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.title'))
+    key(document.activeElement!, { key: 'Tab' })
+    expect(document.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.when'))
+    key(document.activeElement!, { key: 'Tab' })
+    key(document.activeElement!, { key: 'Tab' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'file.name'))
+    key(document.activeElement!, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.at'))
+  })
+
+  it('starts editing with Enter or typing and returns to the cell after Enter or Escape', async () => {
+    const { container, mock } = mount(place)
+    await ready(container)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const title = cellOf(container, 'Alpha.md', 'note.title')
+    focusCell(title)
+    key(title, { key: 'Enter' })
+    const input = await waitFor(() => title.querySelector('input')!)
+    expect(input.value).toBe('Alpha')
+    key(input, { key: 'Escape' })
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    expect(document.activeElement).toBe(title)
+    key(title, { key: 'Z' })
+    const typed = await waitFor(() => title.querySelector('input')!)
+    expect(typed.value).toBe('Z')
+    fireEvent.change(typed, { target: { value: 'Zeta' } })
+    key(typed, { key: 'Enter' })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toContain('title: Zeta'))
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    expect(document.activeElement).toBe(title)
+    key(title, { key: 'c', ctrlKey: true })
+    expect(title.querySelector('input')).toBeNull()
+  })
+
+  it('commits the edit and moves on with Tab while editing', async () => {
+    const { container, mock } = mount(place)
+    await ready(container)
+    const title = cellOf(container, 'Beta.md', 'note.title')
+    fireEvent.click(title)
+    const input = await waitFor(() => title.querySelector('input')!)
+    fireEvent.change(input, { target: { value: 'Bravo' } })
+    key(input, { key: 'Tab' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.when'))
+    await waitFor(async () => expect(await mock.api.realm.readFile('Beta.md')).toContain('title: Bravo'))
+    expect(title.querySelector('input')).toBeNull()
+    key(document.activeElement!, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(title)
+  })
+
+  it('copies the selected cell as shown with Cmd or Ctrl+C', async () => {
+    const { container, mock } = mount(place)
+    await ready(container)
+    const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
+    focusCell(cellOf(container, 'Beta.md', 'note.title'))
+    key(document.activeElement!, { key: 'c', metaKey: true })
+    expect(clipboard).toHaveBeenLastCalledWith('Beta')
+    focusCell(cellOf(container, 'Beta.md', 'file.name'))
+    key(document.activeElement!, { key: 'c', ctrlKey: true })
+    expect(clipboard).toHaveBeenLastCalledWith('Beta')
+    focusCell(cellOf(container, 'Beta.md', 'note.at'))
+    key(document.activeElement!, { key: 'c', metaKey: true })
+    expect(clipboard.mock.calls.at(-1)![0]).toBe(cellOf(container, 'Beta.md', 'note.at').textContent)
+    expect(clipboard).toHaveBeenCalledTimes(3)
+    expect(container.querySelector('.base-td.is-editing')).toBeNull()
   })
 })
