@@ -55,6 +55,8 @@ A property's type (its header icon, filter operators and the editor for empty ce
 
 Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text.
 
+Clicking a date or date and time cell opens Valley's date picker at the cell. Picking a day, **Today**, **Now** or a time writes `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` into the note; a new day keeps the cell's time of day. **Clear** empties the property, and Escape or a click outside leaves it unchanged. The picker stays up while focus is in it and closes when the edit moves to another cell.
+
 ### Large bases
 
 Table, list and cards views with more than 200 rows mount only the rows near the visible area, plus a margin above and below; spacers keep the full scroll height, so scrolling and the scrollbar behave as if every row were there. The window follows whatever scrolls the view: its own scroller in a `.base` tab or embed, and also the note around an embed or a ```` ```base ```` block. Summaries, search, sorting and grouping still use every row. The focused cell and a cell being edited stay mounted when they scroll out of view, and arrow keys or a focus request bring a row that is not mounted into view. Cards are windowed by whole rows of cards, with the column count taken from the view width.

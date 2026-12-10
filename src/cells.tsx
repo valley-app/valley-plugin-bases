@@ -295,6 +295,16 @@ function CheckboxEditor({ value, label, readonly, onSave }: PropertyEditorProps)
   )
 }
 
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** The value a pick writes: a day only, or a day and time that keeps the existing time when only a day came back. */
+export function pickedDateValue(next: string, time: boolean, raw: string): string {
+  if (next === '') return ''
+  if (!time) return next.slice(0, 10)
+  if (DAY_ONLY.test(next)) return `${next}T${/[T ](\d{2}:\d{2})/.exec(raw)?.[1] ?? '00:00'}`
+  return next.slice(0, 16)
+}
+
 function DateEditor({ widget, value, label, readonly, onSave, editing, onEditingChange, closeRef }: PropertyEditorProps) {
   const { error, commit } = useCommit(onSave)
   const time = widget === 'datetime'
@@ -302,25 +312,38 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   const inputValue = time ? raw.replace(' ', 'T').slice(0, 16) : raw.slice(0, 10)
   const anchor = React.useRef<HTMLSpanElement>(null)
   const picker = React.useRef<AbortController | null>(null)
-  const finish = (next: string | null): void => {
-    if (!guard.claim()) return
-    onEditingChange(false)
-    if (next !== null && next !== inputValue) commit(next || null)
-  }
-  // Closing the edit from the table closes the open picker, which then resolves its last pick.
-  const guard = useFinish(editing && !readonly, closeRef, () => { if (picker.current) picker.current.abort(); else finish(null) })
-  const latest = React.useRef(finish)
-  latest.current = finish
+  const latest = React.useRef({ raw, inputValue, editing, commit, onEditingChange })
+  latest.current = { raw, inputValue, editing, commit, onEditingChange }
+  const open = editing && !readonly
+  // The picker belongs to the edit, not to a render: focus moving into the host panel, a re-render or a draft that is
+  // briefly prepared for another operation keeps it up. Only the end of the edit (or of the cell) closes it.
+  React.useLayoutEffect(() => {
+    if (!closeRef || !open) return
+    const close = (): void => { if (picker.current) picker.current.abort(); else latest.current.onEditingChange(false) }
+    closeRef.current = close
+    return () => { if (closeRef.current === close) closeRef.current = null }
+  }, [closeRef, open])
   React.useEffect(() => {
-    if (!editing || readonly || !anchor.current) return
+    if (!open || picker.current || !anchor.current) return
     const controller = new AbortController()
     picker.current = controller
-    void api.ui.pickDateTime({ mode: time ? 'datetime' : 'date', value: inputValue, ariaLabel: label, signal: controller.signal }, { anchor: anchor.current, align: 'start', gap: 4 })
-      .then((next) => { if (picker.current === controller) picker.current = null; latest.current(next) })
-    return () => { if (picker.current === controller) { picker.current = null; controller.abort() } }
+    const start = latest.current.inputValue
+    void api.ui.pickDateTime({ mode: time ? 'datetime' : 'date', value: start, ariaLabel: label, signal: controller.signal }, { anchor: anchor.current, align: 'start', gap: 4 })
+      .catch(() => null)
+      .then((next) => {
+        if (picker.current !== controller) return
+        picker.current = null
+        const current = latest.current
+        if (current.editing) current.onEditingChange(false)
+        if (next === null) return
+        const picked = pickedDateValue(next, time, current.raw)
+        if (picked !== start) current.commit(picked || null)
+      })
     // The picker opens once per edit; the value it starts from is the one shown when editing began.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, readonly])
+  }, [open])
+  React.useEffect(() => { if (!editing) picker.current?.abort() }, [editing])
+  React.useEffect(() => () => picker.current?.abort(), [])
   return (
     <span ref={anchor} className="base-cell-text" title={error || undefined}>
       {raw ? <><Icon name={time ? 'clock' : 'calendar'} size={13} className="base-date-icon" />{displayDate(raw, time)}</> : null}
