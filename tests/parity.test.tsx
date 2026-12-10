@@ -485,3 +485,53 @@ describe.each(PLACES)('Incomplete filter rows (%s)', (place) => {
     expect(within(toolbar(container)).getByText('1 result')).toBeTruthy()
   }, 20_000)
 })
+
+describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
+  const openViews = async (container: HTMLElement, name: string) => {
+    if (screen.queryAllByRole('dialog').length) {
+      fireEvent.click(toolbarButton(container, name))
+      await waitFor(() => expect(screen.queryAllByRole('dialog')).toHaveLength(0))
+    }
+    fireEvent.click(toolbarButton(container, name))
+    await waitFor(() => expect(within(dialog(name)).getByRole('button', { name: 'Add view' })).toBeTruthy())
+    return dialog(name)
+  }
+
+  it('adds a table named View, then View 2, and opens its configuration', async () => {
+    const { container, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    let panel = await openViews(container, 'Plants')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase()).views).toEqual([{ type: 'table', name: 'Plants', order: ['file.name', 'habitat', 'abundance'] }, { type: 'table', name: 'View' }]))
+    await waitFor(() => expect((within(panel).getByRole('textbox', { name: 'View name' }) as HTMLInputElement).value).toBe('View'))
+    await waitFor(() => expect(toolbarButton(container, 'View')).toBeTruthy())
+    panel = await openViews(container, 'View')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'View', 'View 2']))
+    await waitFor(() => expect((within(panel).getByRole('textbox', { name: 'View name' }) as HTMLInputElement).value).toBe('View 2'))
+  }, 20_000)
+
+  it('keeps the implicit view of a base without views when adding one', async () => {
+    const { container, savedBase } = mount(place, 'filters: abundance > 1\n')
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    const panel = await openViews(container, 'View')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
+    await waitFor(async () => expect((await savedBase())).toEqual({ filters: 'abundance > 1', views: [{ type: 'table', name: 'View' }, { type: 'table', name: 'View 2' }] }))
+  }, 20_000)
+
+  it('names a duplicate "<name> 2", then 3, and switches to it', async () => {
+    const { container, savedBase } = mount(place)
+    await waitFor(() => expect(toolbar(container)).toBeTruthy())
+    let panel = await openViews(container, 'Plants')
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Configure view' })[0])
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Duplicate view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'Plants 2']))
+    await waitFor(() => expect(toolbarButton(container, 'Plants 2')).toBeTruthy())
+    panel = await openViews(container, 'Plants 2')
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'Configure view' })[1])
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Duplicate view' }))
+    await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'Plants 2', 'Plants 3']))
+    await waitFor(() => expect(toolbarButton(container, 'Plants 3')).toBeTruthy())
+    expect((await savedBase()).views[2].order).toEqual(['file.name', 'habitat', 'abundance'])
+  }, 20_000)
+})

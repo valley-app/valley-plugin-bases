@@ -3,7 +3,7 @@ import { Icon } from './icons'
 import { IconButton, MenuButton, Picker, SearchField, useReorder, type PickerOption } from './menuKit'
 import type { BaseController } from './controller'
 import type { BaseEditableView } from './configuration'
-import { cellText, displayPropertyId, normalizePropertyId } from './engine/document'
+import { DEFAULT_VIEW_NAME, cellText, displayPropertyId, normalizePropertyId } from './engine/document'
 import type { BaseColumn } from './engine/types'
 import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from './viewActions'
 import { baseResultTable, controllerActions } from './controllerActions'
@@ -16,7 +16,7 @@ const VIEW_TYPES = ['table', 'cards', 'list', 'map', 'kanban', 'calendar']
 
 function uniqueName(names: string[], base: string): string {
   if (!names.includes(base)) return base
-  for (let n = 1; ; n++) if (!names.includes(`${base} ${n}`)) return `${base} ${n}`
+  for (let n = 2; ; n++) if (!names.includes(`${base} ${n}`)) return `${base} ${n}`
 }
 
 // ---- Views -------------------------------------------------------------------------
@@ -59,10 +59,11 @@ export function ViewsMenu({ controller, close }: { controller: BaseController; c
         label={text('addView')}
         disabled={controller.readonly}
         onClick={() => {
-          const name = uniqueName(views.map((view) => view.name ?? ''), text('table'))
-          controller.viewsPatch([...views, { type: 'table', name, order: ['file.name'] }])
-          controller.setActive(views.length)
-          setEditing(views.length)
+          const existing: BaseEditableView[] = views.length ? views : [{ type: 'table', name: DEFAULT_VIEW_NAME }]
+          const name = uniqueName(existing.map((view) => view.name ?? ''), DEFAULT_VIEW_NAME)
+          controller.viewsPatch([...existing, { type: 'table', name }])
+          controller.setActive(existing.length)
+          setEditing(existing.length)
         }}
       />
     </div>
@@ -206,7 +207,10 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
         back()
       }} />
       <MenuButton icon="files" label={text('duplicateView')} disabled={readonly} onClick={() => {
-        const copy = { ...view, name: uniqueName(views.map((item) => item.name ?? ''), view.name ?? text('table')) }
+        const names = views.map((item) => item.name ?? '')
+        const original = view.name || DEFAULT_VIEW_NAME
+        const stem = / \d+$/.test(original) ? original.replace(/ \d+$/, '') : null
+        const copy = { ...view, name: uniqueName(names, stem && names.includes(stem) ? stem : original) }
         controller.viewsPatch([...views, copy])
         controller.setActive(views.length)
         back()

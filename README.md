@@ -20,7 +20,7 @@ The package’s `manifest.name` and `manifest.description` catalog entries trans
 
 ## Views
 
-Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. A base without views (an empty file included) shows one table named `View`; the first change to it writes that view as `- type: table` with `name: View`. Files whose name starts with a dot, and every file inside a folder whose name starts with a dot (such as `.archive`), are hidden: no base lists them, with or without filters. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
+Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. A base without views (an empty file included) shows one table named `View`; the first change to it writes that view as `- type: table` with `name: View`. **Add view** in the view picker appends `- type: table` with `name: View` (`View 2`, `View 3`, … when taken), switches to it and opens its configuration; **Duplicate view** copies a view as `<name> 2` (then 3, …) and switches to the copy. Files whose name starts with a dot, and every file inside a folder whose name starts with a dot (such as `.archive`), are hidden: no base lists them, with or without filters. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
 
 | `type` | Layout | View keys |
 | --- | --- | --- |
