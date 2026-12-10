@@ -84,7 +84,13 @@ function tokenize(src: string): Token[] {
       let s = ''
       i++
       while (i < n && src[i] !== c) {
-        if (src[i] === '\\' && i + 1 < n) {
+        if (src[i] === '\\' && i + 1 < n && src[i + 1] === 'u') {
+          const escape = /^(?:\{([0-9a-fA-F]{1,6})\}|([0-9a-fA-F]{4}))/.exec(src.slice(i + 2, i + 10))
+          const code = escape ? parseInt(escape[1] ?? escape[2], 16) : -1
+          if (code < 0 || code > 0x10ffff) throw new Error('Invalid Unicode escape in a text: use \\uXXXX with four hexadecimal digits or \\u{X} with one to six')
+          s += String.fromCodePoint(code)
+          i += 2 + escape![0].length
+        } else if (src[i] === '\\' && i + 1 < n) {
           s += ({ n: '\n', r: '\r', t: '\t' } as Record<string, string>)[src[i + 1]] ?? src[i + 1]
           i += 2
         } else s += src[i++]

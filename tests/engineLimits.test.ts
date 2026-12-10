@@ -146,4 +146,16 @@ describe('dates at the edges of the calendar', () => {
     expect(message(fraction)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given 1.5.')
     expect(empty).toBe('')
   })
+
+  it('reads \\u escapes in texts, with four digits or in braces', () => {
+    const { nul, umlaut, braced, astral, mixed, plain } = cells({
+      nul: '"a\\u0000b".length', umlaut: '"Gr\\u00fc\\u00DFe"', braced: '"\\u{48}\\u{49}"', astral: "'\\u{1F33F}'.length", mixed: '"tab\\there\\u0021"', plain: '"back\\\\u0041"',
+    })
+    expect(nul).toBe(3)
+    expect(umlaut).toBe('Grüße')
+    expect(braced).toBe('HI')
+    expect(astral).toBe(2)
+    expect(mixed).toBe('tab\there!')
+    expect(plain).toBe('back\\u0041')
+  })
 })

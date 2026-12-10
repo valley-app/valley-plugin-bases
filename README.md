@@ -71,6 +71,8 @@ Methods are called on a value (`price.round(2)`, `tags.unique()`), globals on th
 
 Limits: chains of any length (`1 + 1 + …` with tens of thousands of terms) evaluate without running out of stack; brackets and signs nest at most 200 deep. A formula that refers to itself, directly or through other formulas, shows `Circular reference in formula "name"`, and every formula that uses a failing formula shows the same error. An invalid regular expression is an error in the cell and in the formula editor, and so is a pattern that repeats a group that already repeats (`(a+)+`, `(x*)*`), because such a pattern can take exponential time on a near match.
 
+Texts are written in double or single quotes. Inside them `\n`, `\r` and `\t` are a line break, carriage return and tab, `\uXXXX` (four hexadecimal digits) and `\u{X}` (one to six) are Unicode characters (`"\u00fc"` is `ü`), and a backslash before any other character keeps that character.
+
 Besides the functions below, the language keeps `if`, `date`, `duration`, `now`, `today`, `number`, `list`, `link`, `file`, `image`, `icon`, `html`, `escapeHTML`, `min`, `max`, `random`; `contains*`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `replace`, `split`, `slice`, `repeat`, `reverse` on text; `map`, `filter`, `reduce`, `join`, `unique`, `earliest`, `latest`, `sum`, `mean`, `median`, `stddev` on lists; `format`, `date`, `time`, `relative` on dates; `abs`, `ceil`, `floor`, `toFixed` on numbers; and the file, link, object, tag and regular-expression methods.
 
 ### Math
