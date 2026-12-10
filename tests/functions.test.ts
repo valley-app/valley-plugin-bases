@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   BooleanValue, DateValue, DurationValue, ErrorValue, ListValue, NULL, NullValue, NumberValue, ObjectValue, StringValue,
-  evaluateValue, fromJS, type BaseRealm, type Scope, type Value,
+  evaluateValue, fromJS, functionCatalog, type BaseRealm, type Scope, type Value,
 } from '../src/engine/values'
 import { summarizeValues } from '../src/engine/document'
 import { graphemeCount, truncate, words } from '../src/engine/library'
 import { SUMMARY_NAMES, summaryNamesFor } from '../src/summaries'
 import en from '../locales/en.json'
+import de from '../locales/de.json'
+import es from '../locales/es.json'
+import fr from '../locales/fr.json'
+import zhCN from '../locales/zh-CN.json'
 
 const realm: BaseRealm = { resolve: () => null, backlinks: () => [] }
 const TODAY = new Date(2026, 11, 10, 15, 30)
@@ -539,5 +543,23 @@ describe('number formatting', () => {
     expect(shown('(-0.5).format()')).toBe('-0.5')
     expect(shown('(1e21).format()')).toBe('1,000,000,000,000,000,000,000')
     expect(error('(1).format("!!")')).toBe('Invalid argument in "format": expected a locale such as "en" or "de-CH", given "!!".')
+  })
+})
+
+describe('function descriptions', () => {
+  const catalogs: Record<string, Record<string, string>> = { en, de, es, fr, 'zh-CN': zhCN }
+
+  it.each(Object.keys(catalogs))('describes every function in %s', (language) => {
+    const missing = functionCatalog()
+      .map((entry) => `bases.fn.${(entry.receiver ?? 'global').toLowerCase()}.${entry.name.toLowerCase()}`)
+      .filter((key) => !catalogs[language][key]?.trim())
+    expect(missing).toEqual([])
+  })
+
+  it('keeps German umlauts and every description on one line', () => {
+    expect(de['bases.fn.list.max']).toBe('Die größte Zahl der Liste.')
+    for (const catalog of Object.values(catalogs)) {
+      for (const [key, text] of Object.entries(catalog)) if (key.startsWith('bases.fn.')) expect(text).not.toMatch(/[\n\uFFFD]/)
+    }
   })
 })

@@ -51,6 +51,98 @@ Table, list and cards views with more than 200 rows mount only the rows near the
 
 A formula property is edited in its property options. While typing, the editor suggests matching properties (`price`, `file.name`, `formula.total`) and functions with their parameters; after a dot it suggests methods, and after `note.`, `file.` or `formula.` the properties of that kind. Arrow keys move through the suggestions, Enter or Tab inserts one (functions with their parentheses), Escape closes the list. Inside a call the editor shows the function's signature with the current parameter highlighted and a short description. A formula that cannot be read, or that calls an unknown function, is marked with the reason. The formula is saved when the field loses focus.
 
+## Formula functions
+
+Methods are called on a value (`price.round(2)`, `tags.unique()`), globals on their own (`today()`, `range(0, 5)`). Rules that hold for every function below: a method on an empty value returns empty, and so does any call whose required argument is empty; a wrong argument type or count is an error such as `Type error in "pow", parameter "exponent". Expected Number, given String.`; an invalid value is an error `Invalid argument in "<name>": expected …, given ….` shown in the cell. Math never yields NaN or ∞ silently: results that are not real or too large are errors. Lists and padded texts a function builds are capped at 100 000 items and 10 000 characters. The formula editor shows every function with its signature and a one-line description in the interface language.
+
+Besides the functions below, the language keeps `if`, `date`, `duration`, `now`, `today`, `number`, `list`, `link`, `file`, `image`, `icon`, `html`, `escapeHTML`, `min`, `max`, `random`; `contains*`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `replace`, `split`, `slice`, `repeat`, `reverse` on text; `map`, `filter`, `reduce`, `join`, `unique`, `earliest`, `latest`, `sum`, `mean`, `median`, `stddev` on lists; `format`, `date`, `time`, `relative` on dates; `abs`, `ceil`, `floor`, `toFixed` on numbers; and the file, link, object, tag and regular-expression methods.
+
+### Math
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `n.pow(exponent)` | `n` to the power | `0` to a negative power, a negative base with a fractional exponent and overflow are errors |
+| `n.sqrt()`, `n.cbrt()` | square and cube root | `sqrt` of a negative number is an error |
+| `n.exp()`, `n.ln()`, `n.log10()`, `n.log(base)` | exponential and logarithms | input ≤ 0, base ≤ 0 or 1, overflow are errors |
+| `n.sin()` `cos` `tan` `asin` `acos` `atan`, `atan2(y, x)` | trigonometry in radians | `asin`/`acos` outside −1…1 are errors |
+| `pi()`, `e()` | the constants | |
+| `n.clamp(min, max)` | `n` limited to `min…max` | `min` > `max` is an error |
+| `n.sign()` | −1, 0 or 1 | −0 becomes 0 |
+| `n.mod(divisor)` | remainder with the sign of the divisor (`(-7).mod(3)` = 2) | divisor 0 is an error; `%` keeps the dividend's sign |
+| `n.gcd(m)`, `n.lcm(m)`, `gcd(a, …)`, `lcm(a, …)` | greatest common divisor, least common multiple | non-integers, values beyond ±2⁵³ and an inexact result are errors |
+| `n.round(digits?)` | half-up rounding at a decimal position, decimal-safe (`2.675` → 2.68); negative digits round to tens, hundreds, … | non-integer digits are an error; halves round up (`-2.5` → −2) |
+| `n.precision(digits)`, `n.toPrecision(digits)` | a number rounded to 1–100 significant digits | other digit counts are errors |
+
+Any of these on ∞ or NaN (for example `(1 / 0).sqrt()`) is an error.
+
+### Statistics
+
+List methods read the numbers in the list and skip everything else; an empty list, or one without numbers, gives empty. New statistics round away binary noise at 15 significant digits (`[0.1, 0.2].quantile(0.5)` = 0.15).
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `l.sum()`, `l.product()`, `l.min()`, `l.max()` | sum, product, smallest, largest | `product` overflow is an error |
+| `l.mean()` | the sum divided by the number of items (empty items count) | unchanged |
+| `l.median()`, `l.mode()` | middle number; most frequent non-empty value of any type | `mode` ties go to the value seen first |
+| `l.range()` | largest − smallest number; for dates only, the span as a duration | |
+| `l.variance()`, `l.stddev()` | population variance and standard deviation | |
+| `l.sampleVariance()`, `l.sampleStddev()` | sample (n − 1) variance and standard deviation | fewer than two numbers give empty |
+| `l.percentile(p)`, `l.quantile(q)` | linear interpolation between closest ranks, `p` 0–100, `q` 0–1 | values outside the range are errors |
+| `l.countDistinct()` | number of different non-empty values | |
+| `l.countWhere(condition)` | number of items where the condition (with `value`, `index`) is true | an item whose condition fails counts as false, as in `filter` |
+| `l.cumsum()` | running totals, one per item | non-numbers carry the total |
+
+Table summaries add **Variance**, **25th / 75th / 90th percentile** (`P25`, `P75`, `P90`) for number columns and **Count distinct** (`CountDistinct`) and **Mode** for every column, next to the existing Average, Min, Max, Sum, Range, Median, Stddev, Earliest, Latest, Checked, Unchecked, Empty, Filled and Unique.
+
+### Lists
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `l.sort(direction?)` | sorted list; `"asc"` (default) or `"desc"` | another direction is an error |
+| `l.sortBy(expression, direction?)` | list sorted by a key computed with `value` and `index`, stable | empty keys stay last in both directions |
+| `l.flat(depth?)` | nested lists inlined, all levels or `depth` levels | depth must be a whole number ≥ 0; more than 100 000 items is an error |
+| `l.zip(other)` | pairs `[a, b]`, as long as the shorter list | |
+| `l.chunk(size)` | lists of `size` items, the last may be shorter | size must be a whole number ≥ 1 |
+| `range(start, end, step?)` | numbers from `start` up to `end` (excluded); step 1 or −1 by default | step 0, ∞ and more than 100 000 items are errors |
+| `l.first()`, `l.last()` | first or last item | empty for an empty list |
+| `l.count()` | number of items, empty ones included | |
+| `l.indexOf(value)` | position of the first equal item (`==`), or −1 | |
+| `l.compact()` | list without empty values, empty texts, empty lists and empty objects | keeps `0` and `false` |
+
+### Text
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `s.padStart(length, fill?)`, `s.padEnd(length, fill?)` | text filled with spaces or `fill` to `length` characters | length 0–10 000; counts user-perceived characters, never splits one |
+| `s.truncate(length, suffix?)` | text cut to `length` characters, ending in `…` or `suffix` | a suffix longer than `length` is dropped; never splits a character |
+| `s.titleCase()` | every word capitalised, also after hyphens; spacing kept | `title()` is unchanged |
+| `s.slugify()` | lowercase slug, Latin diacritics removed, `ß` → `ss`, other scripts kept (`"Grüße Welt"` → `grusse-welt`) | text without letters or digits gives `""` |
+| `s.words()` | the words as a list, by Unicode word segmentation | |
+
+### Dates
+
+Date arithmetic stays with durations: `date + "1d"`, `date - "2w"`, and `date - date` for a duration.
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `d.businessDaysUntil(other)` | Monday–Friday days from the earlier date (included) to the later one (excluded); negative when `other` is earlier | |
+| `d.addBusinessDays(n)` | date moved by `n` weekdays; a weekend start counts from the next (or previous) weekday | `n` must be a whole number up to ±1 000 000 |
+| `d.weekOfYear()`, `d.isoWeekYear()` | ISO 8601 week and its year (weeks start on Monday) | |
+| `d.age()` | whole years from `d` until today | negative for a future date |
+| `d.diff(other, unit?)` | whole `years`, `months`, `weeks`, `days` (default), `hours`, `minutes` or `seconds` of `d − other`, truncated towards zero | months and years follow the calendar (Jan 31 → Feb 28 is one month); another unit is an error |
+| `d.startOf(unit)`, `d.endOf(unit)` | first or last moment of the `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute` or `second` | a date without time stays date-only for day and longer units |
+
+### Number formatting
+
+These return text and format in English unless a locale such as `"de-CH"` is given.
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `n.currency(code, locale?)` | amount in a currency (`(1234.5).currency("CHF")` → `CHF 1,234.50`) | a code that is not three letters or an invalid locale is an error |
+| `n.percent(digits?)` | percentage (`0.256` → `25.6%`), up to two decimals or exactly `digits` | digits 0–20 |
+| `n.unit(unit, locale?)` | number with a unit such as `kilometer`, `celsius`, `kilometer-per-hour` | an unknown unit is an error |
+| `n.format(locale?)` | number with digit grouping | an invalid locale is an error |
+
 ## Development and releases
 
 Use Node 24.19.0 and npm 11.17.0. From this repository, run:
