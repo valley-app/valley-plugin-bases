@@ -5,8 +5,9 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
+import { BaseEvalError, gcd, invalidArgument, lcm, roundSignificant, roundTo, showArgument } from './library'
 
-export class BaseEvalError extends Error {}
+export { BaseEvalError }
 
 // ---- Value classes ----------------------------------------------------------
 
@@ -663,11 +664,89 @@ define(S, 'containsAll', [p('self', S), many('values', S)], (_c, s, ...values) =
 define(S, 'slice', [p('self', S), p('start', N), opt('end', N)], (_c, s, start, end) => str((s as StringValue).data.slice((start as NumberValue).data, end ? (end as NumberValue).data : undefined)))
 define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => str((s as StringValue).data.repeat(Math.max(0, Math.min(10_000, (count as NumberValue).data)))))
 
-define(N, 'round', [p('self', N), opt('digits', N)], (_c, n, digits) => {
-  const value = (n as NumberValue).data
-  if (digits && (digits as NumberValue).data > 0) { const f = 10 ** (digits as NumberValue).data; return num(Math.round(value * f) / f) }
-  return num(Math.round(value))
+const integerArgument = (name: string, value: number, expected = 'an integer'): number => {
+  if (!Number.isInteger(value)) throw invalidArgument(name, expected, value)
+  return value
+}
+const finiteArgument = (name: string, ...values: number[]): void => {
+  for (const value of values) if (!Number.isFinite(value)) throw invalidArgument(name, 'a finite number', value)
+}
+const mathResult = (name: string, value: number): NumberValue => {
+  if (Number.isNaN(value)) throw new BaseEvalError(`Invalid argument in "${name}": the result is not a real number.`)
+  if (!Number.isFinite(value)) throw new BaseEvalError(`Invalid argument in "${name}": the result is too large to represent.`)
+  return num(value === 0 ? 0 : value)
+}
+const defineMath = (name: string, apply: (x: number) => number, domain?: [(x: number) => boolean, string]): void =>
+  define(N, name, [p('self', N)], (_c, n) => {
+    const x = (n as NumberValue).data
+    finiteArgument(name, x)
+    if (domain && !domain[0](x)) throw invalidArgument(name, domain[1], x)
+    return mathResult(name, apply(x))
+  })
+const positive: [(x: number) => boolean, string] = [(x) => x > 0, 'a number > 0']
+const unitInterval: [(x: number) => boolean, string] = [(x) => x >= -1 && x <= 1, 'a number from -1 to 1']
+defineMath('sqrt', Math.sqrt, [(x) => x >= 0, 'a number ≥ 0'])
+defineMath('cbrt', Math.cbrt)
+defineMath('exp', Math.exp)
+defineMath('ln', Math.log, positive)
+defineMath('log10', Math.log10, positive)
+defineMath('sin', Math.sin)
+defineMath('cos', Math.cos)
+defineMath('tan', Math.tan)
+defineMath('asin', Math.asin, unitInterval)
+defineMath('acos', Math.acos, unitInterval)
+defineMath('atan', Math.atan)
+defineMath('sign', Math.sign)
+define(N, 'pow', [p('self', N), p('exponent', N)], (_c, n, e) => {
+  const base = (n as NumberValue).data
+  const exponent = (e as NumberValue).data
+  finiteArgument('pow', base, exponent)
+  if (base === 0 && exponent < 0) throw new BaseEvalError('Invalid argument in "pow": 0 cannot be raised to a negative power.')
+  if (base < 0 && !Number.isInteger(exponent)) throw invalidArgument('pow', 'an integer exponent for a negative base', exponent)
+  return mathResult('pow', base ** exponent)
 })
+define(N, 'log', [p('self', N), p('base', N)], (_c, n, b) => {
+  const value = (n as NumberValue).data
+  const base = (b as NumberValue).data
+  finiteArgument('log', value, base)
+  if (value <= 0) throw invalidArgument('log', 'a number > 0', value)
+  if (base <= 0 || base === 1) throw invalidArgument('log', 'a base > 0 other than 1', base)
+  return mathResult('log', Math.log(value) / Math.log(base))
+})
+define(N, 'clamp', [p('self', N), p('min', N), p('max', N)], (_c, n, lo, hi) => {
+  const [value, min, max] = [(n as NumberValue).data, (lo as NumberValue).data, (hi as NumberValue).data]
+  if (Number.isNaN(min) || Number.isNaN(max) || min > max) throw new BaseEvalError(`Invalid argument in "clamp": min (${showArgument(min)}) must not be greater than max (${showArgument(max)}).`)
+  return Number.isNaN(value) ? (n as NumberValue) : num(Math.min(max, Math.max(min, value)))
+})
+define(N, 'mod', [p('self', N), p('divisor', N)], (_c, n, d) => {
+  const value = (n as NumberValue).data
+  const divisor = (d as NumberValue).data
+  finiteArgument('mod', value, divisor)
+  if (divisor === 0) throw invalidArgument('mod', 'a divisor other than 0', divisor)
+  return mathResult('mod', ((value % divisor) + divisor) % divisor)
+})
+const safeIntegers = (name: string, values: number[]): number[] => values.map((value) => {
+  if (!Number.isSafeInteger(value)) throw invalidArgument(name, `integers within ±${Number.MAX_SAFE_INTEGER}`, value)
+  return value
+})
+const foldIntegers = (name: string, values: number[], step: (a: number, b: number) => number): NumberValue => num(safeIntegers(name, values).reduce((a, b) => {
+  const result = step(a, b)
+  if (!Number.isSafeInteger(result)) throw new BaseEvalError(`Invalid argument in "${name}": the result is too large to represent exactly.`)
+  return result
+}))
+define(N, 'gcd', [p('self', N), p('n', N)], (_c, a, b) => foldIntegers('gcd', [(a as NumberValue).data, (b as NumberValue).data], gcd))
+define(N, 'lcm', [p('self', N), p('n', N)], (_c, a, b) => foldIntegers('lcm', [(a as NumberValue).data, (b as NumberValue).data], lcm))
+define(N, 'round', [p('self', N), opt('digits', N)], (_c, n, digits) => {
+  const places = digits ? integerArgument('round', (digits as NumberValue).data, 'an integer number of digits') : 0
+  return num(roundTo((n as NumberValue).data, places))
+})
+const definePrecision = (name: string): void => define(N, name, [p('self', N), p('digits', N)], (_c, n, digits) => {
+  const count = (digits as NumberValue).data
+  if (!Number.isInteger(count) || count < 1 || count > 100) throw invalidArgument(name, 'an integer from 1 to 100', count)
+  return num(roundSignificant((n as NumberValue).data, count))
+})
+definePrecision('precision')
+definePrecision('toPrecision')
 define(N, 'ceil', [p('self', N)], (_c, n) => num(Math.ceil((n as NumberValue).data)))
 define(N, 'floor', [p('self', N)], (_c, n) => num(Math.floor((n as NumberValue).data)))
 define(N, 'abs', [p('self', N)], (_c, n) => num(Math.abs((n as NumberValue).data)))
@@ -774,6 +853,14 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))
+defineGlobal('pi', [], () => num(Math.PI))
+defineGlobal('e', [], () => num(Math.E))
+defineGlobal('atan2', [p('y', N), p('x', N)], (_c, y, x) => {
+  finiteArgument('atan2', (y as NumberValue).data, (x as NumberValue).data)
+  return mathResult('atan2', Math.atan2((y as NumberValue).data, (x as NumberValue).data))
+})
+defineGlobal('gcd', [p('value', N), many('values', N)], (_c, ...values) => foldIntegers('gcd', values.map((value) => (value as NumberValue).data), gcd))
+defineGlobal('lcm', [p('value', N), many('values', N)], (_c, ...values) => foldIntegers('lcm', values.map((value) => (value as NumberValue).data), lcm))
 defineGlobal('min', [many('inputs', N)], (_c, ...inputs) => {
   const numbers = inputs.filter(Boolean).map((value) => (value as NumberValue).data)
   return numbers.length ? num(Math.min(...numbers)) : NULL
