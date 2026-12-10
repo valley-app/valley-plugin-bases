@@ -226,5 +226,15 @@
   "bases.calendarEndDate": "Enddatum",
   "bases.calendarWeekStart": "Woche beginnt am",
   "bases.calendarMonday": "Montag",
-  "bases.calendarSunday": "Sonntag"
+  "bases.calendarSunday": "Sonntag",
+  "bases.calendarNeedsDate": "Notizen im Kalender anzeigen",
+  "bases.calendarChooseDate": "Wähle die Datumseigenschaft, nach der jede Notiz eingetragen wird",
+  "bases.calendarToday": "Heute",
+  "bases.calendarPrevious": "Zurück",
+  "bases.calendarNext": "Weiter",
+  "bases.calendar_month": "Monat",
+  "bases.calendar_week": "Woche",
+  "bases.calendar_day": "Tag",
+  "bases.calendarAllDay": "Ganztägig",
+  "bases.calendarMore": "+{{count}} weitere"
 }

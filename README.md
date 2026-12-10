@@ -29,10 +29,17 @@ Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a n
 | `list` | Bulleted or numbered list | `markers`, `separator`, `indentProperties` |
 | `map` | Markers from coordinates | `coordinates`, `markerIcon`, `markerColor`, `center`, `defaultZoom`, `minZoom`, `maxZoom`, `mapHeight` |
 | `kanban` | One column per `groupBy` value | `groupOrder`, `columnWidth`, `image`, `imageFit`, `imageAspectRatio` |
+| `calendar` | Month, week or day calendar | `startDate`, `endDate`, `weekStartDay` (`monday` or `sunday`) |
 
 ### Kanban
 
 Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
+
+### Calendar
+
+Each note appears on the day of its `startDate` property (`note.start`, a formula, or `file.ctime`/`file.mtime`). With `endDate` a note spans every day up to and including a date-only end; a date and time end closes a timed event. A timed note without an end lasts one hour. The toolbar steps through months, weeks or days, returns to today and switches between month, week and day; the chosen mode is kept while the realm stays open. Month view stacks spans across days and folds the rest of a busy day into **+n more**. Week and day views show an all-day row above an hourly grid with overlapping events side by side and a line for the current time.
+
+Dragging an event to another day (or to a time in week and day view, snapped to 15 minutes) writes the new start and moves the end by the same amount, keeping each value's date-only or date-time form, in one undoable edit. Dragging an event's trailing edge changes only `endDate`. Clicking an event opens its note, with Cmd or Ctrl in a new tab; clicking an empty day creates a note dated that day, and an empty time slot a note with that start and a one-hour end. Dates computed by a formula are shown but not dragged. `weekStartDay` sets the first column. Without `startDate` the view asks for a date property.
 
 Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block.
 

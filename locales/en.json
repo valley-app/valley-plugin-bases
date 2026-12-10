@@ -226,5 +226,15 @@
   "bases.calendarEndDate": "End date",
   "bases.calendarWeekStart": "Week starts on",
   "bases.calendarMonday": "Monday",
-  "bases.calendarSunday": "Sunday"
+  "bases.calendarSunday": "Sunday",
+  "bases.calendarNeedsDate": "Show notes on a calendar",
+  "bases.calendarChooseDate": "Choose the date property that places each note",
+  "bases.calendarToday": "Today",
+  "bases.calendarPrevious": "Previous",
+  "bases.calendarNext": "Next",
+  "bases.calendar_month": "Month",
+  "bases.calendar_week": "Week",
+  "bases.calendar_day": "Day",
+  "bases.calendarAllDay": "All day",
+  "bases.calendarMore": "+{{count}} more"
 }

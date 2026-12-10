@@ -226,5 +226,15 @@
   "bases.calendarEndDate": "Date de fin",
   "bases.calendarWeekStart": "La semaine commence le",
   "bases.calendarMonday": "Lundi",
-  "bases.calendarSunday": "Dimanche"
+  "bases.calendarSunday": "Dimanche",
+  "bases.calendarNeedsDate": "Afficher les notes dans un calendrier",
+  "bases.calendarChooseDate": "Choisissez la propriété de date qui place chaque note",
+  "bases.calendarToday": "Aujourd’hui",
+  "bases.calendarPrevious": "Précédent",
+  "bases.calendarNext": "Suivant",
+  "bases.calendar_month": "Mois",
+  "bases.calendar_week": "Semaine",
+  "bases.calendar_day": "Jour",
+  "bases.calendarAllDay": "Toute la journée",
+  "bases.calendarMore": "+{{count}} de plus"
 }

@@ -226,5 +226,15 @@
   "bases.calendarEndDate": "结束日期",
   "bases.calendarWeekStart": "每周开始于",
   "bases.calendarMonday": "星期一",
-  "bases.calendarSunday": "星期日"
+  "bases.calendarSunday": "星期日",
+  "bases.calendarNeedsDate": "在日历中显示笔记",
+  "bases.calendarChooseDate": "选择用于放置每条笔记的日期属性",
+  "bases.calendarToday": "今天",
+  "bases.calendarPrevious": "上一个",
+  "bases.calendarNext": "下一个",
+  "bases.calendar_month": "月",
+  "bases.calendar_week": "周",
+  "bases.calendar_day": "日",
+  "bases.calendarAllDay": "全天",
+  "bases.calendarMore": "另外 {{count}} 项"
 }
