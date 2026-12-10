@@ -1174,15 +1174,16 @@ function evalNode(node: Node, scope: Scope): Value {
     case 'id': {
       if (node.name === 'true') return bool(true)
       if (node.name === 'false') return bool(false)
-      return scope.identifier(node.name)
+      return passError(scope.identifier(node.name))
     }
     case 'member': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
       const value = target.access(node.name)
       if (value === null) throw new BaseEvalError(`Cannot find "${node.name}" on type ${target.typeName}`)
-      return value
+      return passError(value)
     }
+    case 'fail': throw new BaseEvalError(node.message)
     case 'index': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
@@ -1217,17 +1218,30 @@ function evalNode(node: Node, scope: Scope): Value {
       if (!(value instanceof NumberValue)) throw new BaseEvalError(`Unable to negate ${value.toString()}`)
       return node.op === '-' ? num(-value.data) : value
     }
-    case 'bin': return evalBinary(node.op, node.l, node.r, scope)
+    case 'bin': {
+      const chain: Array<Extract<Node, { k: 'bin' }>> = []
+      let first: Node = node
+      while (first.k === 'bin') { chain.push(first); first = first.l }
+      let value = evalNode(first, scope)
+      for (let i = chain.length - 1; i >= 0; i--) value = evalBinary(chain[i].op, value, chain[i].r, scope)
+      return value
+    }
     case 'call': return evalCall(node, scope)
   }
   return NULL
 }
 
-function evalBinary(op: string, leftNode: Node, rightNode: Node, scope: Scope): Value {
-  if (op === '&&') return bool(evalNode(leftNode, scope).isTruthy() && evalNode(rightNode, scope).isTruthy())
-  if (op === '||') return bool(evalNode(leftNode, scope).isTruthy() || evalNode(rightNode, scope).isTruthy())
+/** A value that is itself a failure, such as a formula that could not be evaluated, fails whatever uses it with the same message. */
+function passError(value: Value): Value {
+  if (value instanceof ErrorValue) throw new BaseEvalError(value.message)
+  return value
+}
+
+function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Value {
+  if (op === '&&') return bool(left.isTruthy() && evalNode(rightNode, scope).isTruthy())
+  if (op === '||') return bool(left.isTruthy() || evalNode(rightNode, scope).isTruthy())
   if (op === 'where') throw new BaseEvalError('Unexpected where')
-  let l = evalNode(leftNode, scope)
+  let l = left
   let r = evalNode(rightNode, scope)
   if (op === '==') return bool(looseEquals(l, r))
   if (op === '!=') return bool(!looseEquals(l, r))
@@ -1381,7 +1395,7 @@ function testValue(node: Node, scope: Scope): boolean {
 
 const parsed = new Map<string, Node | null>()
 const parseFailures = new Map<string, string>()
-const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+const failure = (error: unknown): string => (error instanceof RangeError && /call stack/i.test(error.message) ? 'Expression is nested too deeply' : error instanceof Error ? error.message : String(error))
 
 /** Parse once; a syntax error is reported as `null` so callers can decide how to show it. */
 export function parseExpression(source: string): Node | null {
@@ -1399,7 +1413,7 @@ export function evaluateValue(source: string, scope: Scope): Value {
   const node = parseExpression(source)
   if (!node) return NULL
   try { return evalNode(node, scope) } catch (error) {
-    return new ErrorValue(error instanceof Error ? error.message : String(error))
+    return new ErrorValue(failure(error))
   }
 }
 

@@ -16,6 +16,42 @@ export type Node =
   | { k: 'call'; callee: Node; args: Node[] }
   | { k: 'unary'; op: string; arg: Node }
   | { k: 'bin'; op: string; l: Node; r: Node }
+  | { k: 'fail'; message: string }
+
+const MAX_NESTING = 200
+
+/** A group that repeats while something inside it repeats too, such as `(a+)+`: such patterns can take exponential time on a near match. */
+function repeatsRepetition(pattern: string): boolean {
+  const groups: boolean[] = []
+  let quantified = false
+  let i = 0
+  const quantifierAt = (at: number): boolean => pattern[at] === '*' || pattern[at] === '+' || (pattern[at] === '{' && /^\{\d+,\d*\}/.test(pattern.slice(at)) && !/^\{(\d+),\1\}/.test(pattern.slice(at)))
+  while (i < pattern.length) {
+    const c = pattern[i]
+    if (c === '\\') { i += 2; continue }
+    if (c === '[') {
+      i++
+      while (i < pattern.length && pattern[i] !== ']') i += pattern[i] === '\\' ? 2 : 1
+      i++
+      if (quantifierAt(i)) quantified = true
+      continue
+    }
+    if (c === '(') { groups.push(quantified); quantified = false; i++; continue }
+    if (c === ')') {
+      const inner = quantified
+      quantified = groups.pop() ?? false
+      i++
+      if (quantifierAt(i)) {
+        if (inner) return true
+        quantified = true
+      } else if (inner) quantified = true
+      continue
+    }
+    if (quantifierAt(i)) quantified = true
+    i++
+  }
+  return false
+}
 
 const TWO_CHAR_OPS = new Set(['==', '!=', '>=', '<=', '&&', '||'])
 const REGEX_PREFIX = new Set(['(', '[', ',', '==', '!=', '&&', '||', '!', '=', '+', '-', '*', '/', '%', '<', '>', '<=', '>='])
@@ -87,6 +123,7 @@ const PRECEDENCE: Record<string, number> = {
 
 class Parser {
   private pos = 0
+  private depth = 0
   constructor(private readonly tokens: Token[]) {}
   private peek(): Token | undefined { return this.tokens[this.pos] }
   private next(): Token | undefined { return this.tokens[this.pos++] }
@@ -98,6 +135,11 @@ class Parser {
   }
 
   private parseExpr(minPrec: number): Node {
+    if (++this.depth > MAX_NESTING) throw new Error('Expression is nested too deeply')
+    try { return this.parseChain(minPrec) } finally { this.depth-- }
+  }
+
+  private parseChain(minPrec: number): Node {
     let left = this.parseUnary()
     for (;;) {
       const tok = this.peek()
@@ -114,7 +156,8 @@ class Parser {
     const tok = this.peek()
     if (tok && tok.t === 'op' && (tok.v === '-' || tok.v === '+' || tok.v === '!')) {
       this.next()
-      return { k: 'unary', op: tok.v, arg: this.parseUnary() }
+      if (++this.depth > MAX_NESTING) throw new Error('Expression is nested too deeply')
+      try { return { k: 'unary', op: tok.v, arg: this.parseUnary() } } finally { this.depth-- }
     }
     return this.parsePostfix(this.parsePrimary())
   }
@@ -126,7 +169,8 @@ class Parser {
     if (tok.t === 'str') return { k: 'lit', v: tok.v }
     if (tok.t === 'regex') {
       const [pattern, flags] = JSON.parse(tok.v) as [string, string]
-      return { k: 'lit', v: new RegExp(pattern, flags) }
+      if (repeatsRepetition(pattern)) return { k: 'fail', message: `Regular expression /${pattern}/ repeats a group that already repeats; write it without the nested repetition` }
+      try { return { k: 'lit', v: new RegExp(pattern, flags) } } catch (error) { return { k: 'fail', message: (error as Error).message } }
     }
     if (tok.t === 'id') {
       if (tok.v === 'true') return { k: 'lit', v: true }

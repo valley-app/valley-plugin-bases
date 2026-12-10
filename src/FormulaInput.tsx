@@ -63,20 +63,25 @@ export function signatureText(entry: FunctionSignature): string {
   return `${entry.receiver ? `${entry.receiver}.` : ''}${entry.name}(${entry.params.map((param) => `${param.variadic ? '...' : ''}${param.name}${param.optional ? '?' : ''}`).join(', ')})`
 }
 
-function collectCalls(node: Node, out: Array<{ name: string; method: boolean }>): void {
-  switch (node.k) {
-    case 'call':
-      if (node.callee.k === 'id') out.push({ name: node.callee.name, method: false })
-      else if (node.callee.k === 'member') { out.push({ name: node.callee.name, method: true }); collectCalls(node.callee.obj, out) }
-      for (const arg of node.args) collectCalls(arg, out)
-      break
-    case 'member': collectCalls(node.obj, out); break
-    case 'index': collectCalls(node.obj, out); collectCalls(node.key, out); break
-    case 'array': for (const item of node.items) collectCalls(item, out); break
-    case 'object': for (const [, value] of node.entries) collectCalls(value, out); break
-    case 'unary': collectCalls(node.arg, out); break
-    case 'bin': collectCalls(node.l, out); collectCalls(node.r, out); break
-    default: break
+function collectCalls(root: Node, out: Array<{ name: string; method: boolean }>, failures: string[] = []): void {
+  const pending: Node[] = [root]
+  while (pending.length) {
+    const node = pending.pop()!
+    switch (node.k) {
+      case 'call':
+        if (node.callee.k === 'id') out.push({ name: node.callee.name, method: false })
+        else if (node.callee.k === 'member') { out.push({ name: node.callee.name, method: true }); pending.push(node.callee.obj) }
+        pending.push(...node.args)
+        break
+      case 'member': pending.push(node.obj); break
+      case 'index': pending.push(node.obj, node.key); break
+      case 'array': pending.push(...node.items); break
+      case 'object': for (const [, value] of node.entries) pending.push(value); break
+      case 'unary': pending.push(node.arg); break
+      case 'bin': pending.push(node.l, node.r); break
+      case 'fail': failures.push(node.message); break
+      default: break
+    }
   }
 }
 
@@ -86,7 +91,9 @@ export function formulaProblem(source: string): string | null {
   const node = parseExpression(source)
   if (!node) return text('formulaSyntaxError')
   const calls: Array<{ name: string; method: boolean }> = []
-  collectCalls(node, calls)
+  const failures: string[] = []
+  collectCalls(node, calls, failures)
+  if (failures.length) return failures[0]
   const catalog = functionCatalog()
   const unknown = calls.find((call) => !catalog.some((entry) => entry.name.toLowerCase() === call.name.toLowerCase() && (call.method ? entry.receiver !== null : entry.receiver === null)))
   return unknown ? text('formulaUnknownFunction', { name: unknown.name }) : null
