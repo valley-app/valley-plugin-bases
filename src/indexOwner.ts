@@ -19,7 +19,9 @@ function lookup(entries: readonly ObservedEntry[]): Map<string, ObservedEntry[]>
 }
 
 export function createBaseIndex(session: BaseSession) {
-  const index = createIndexObserver(session.api, { fields: ['title', 'aliases', 'frontmatter', 'excluded', 'tags', 'links', 'linkPaths', 'embedPaths', 'size', 'ctimeMs', 'mtimeMs'] })
+  // Link occurrences came with insertMarkdown (SDK 8.15); an older host refuses a scope that names them.
+  const occurrences = typeof (session.api.workspace as { insertMarkdown?: unknown } | undefined)?.insertMarkdown === 'function'
+  const index = createIndexObserver(session.api, { fields: ['title', 'aliases', 'frontmatter', 'excluded', 'tags', 'links', 'linkPaths', 'embedPaths', ...(occurrences ? ['linkOccurrences', 'embedOccurrences'] as const : []), 'size', 'ctimeMs', 'mtimeMs'] })
   let source = index.getSnapshot().entries
   let entries: IndexEntry[] = []
   let disposal: Promise<void> | undefined

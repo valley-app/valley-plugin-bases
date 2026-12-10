@@ -70,7 +70,8 @@ it('keeps queries behind complete scoped pages while file-context creation answe
   expect(projected).toMatchObject({ size: 0, frontmatter: { price: 0 }, linkPaths: ['Tree.md'], embedPaths: ['Tree.png'], tags: ['trees'], ctimeMs: 100, mtimeMs: 1000 })
   expect(projected.aliases).toEqual(['unused'])
   expect(mock.api.index.observe).toHaveBeenCalledOnce()
-  expect(mock.api.index.observe).toHaveBeenCalledWith({ fields: ['aliases', 'ctimeMs', 'embedPaths', 'excluded', 'frontmatter', 'linkPaths', 'links', 'mtimeMs', 'size', 'tags', 'title'] }, expect.any(Function))
+  // Deliberately changed with the link occurrence row: a host that can insert into notes also sends ordered link occurrences.
+  expect(mock.api.index.observe).toHaveBeenCalledWith({ fields: ['aliases', 'ctimeMs', 'embedOccurrences', 'embedPaths', 'excluded', 'frontmatter', 'linkOccurrences', 'linkPaths', 'links', 'mtimeMs', 'size', 'tags', 'title'] }, expect.any(Function))
 })
 
 it('keeps committed property edits visible before their scoped index update arrives', async () => {

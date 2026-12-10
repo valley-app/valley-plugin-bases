@@ -28,7 +28,7 @@ function noteFile(frontmatter: Record<string, unknown>): string {
   return `---\n${Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n---\n# Body\n`
 }
 
-function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string, Record<string, unknown>> = {}) {
+function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string, Record<string, unknown>> = {}, { olderHost = false } = {}) {
   const files: Record<string, string> = Object.fromEntries(Object.entries(notes).map(([path, frontmatter]) => [path, noteFile(frontmatter)]))
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n\nAfter äöü\n`
   else files['Plants.base'] = source
@@ -47,6 +47,7 @@ function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string
     function close() { queueMicrotask(() => panel.unmount()); resolve() }
   }))
   const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null as never)
+  if (olderHost) Reflect.deleteProperty(mock.api.workspace, 'insertMarkdown')
   register(mock.api)
   const element = place === 'standalone'
     ? <BaseEditor relPath="Plants.base" />
@@ -365,6 +366,26 @@ describe('Link occurrences sent by the host', () => {
   it('falls back to the distinct link paths on a host without occurrences', () => {
     const probe = rows([entry('Probe.md', {}, { links: ['target'], linkPaths: ['Target'], embedPaths: [] }), entry('Target.md', {})]).Probe
     expect(probe['formula.count']).toBe(1)
+  })
+})
+
+describe.each(PLACES)('Link occurrences sent by the host (%s)', (place) => {
+  it('counts each occurrence of a repeated body link in the table', async () => {
+    const source = 'formulas:\n  count: file.links.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.count]\n'
+    const notes = { 'Probe.md': {}, 'Asphodel.md': {} }
+    const { container } = mount(place, source, notes, { 'Probe.md': { linkPaths: ['Asphodel', 'Heather'], linkOccurrences: ['Asphodel', 'Heather', 'Asphodel', 'Asphodel'], embedOccurrences: [] } })
+    await waitFor(() => expect(container.querySelectorAll('.base-tbody .base-tr, .base-table-row').length).toBeGreaterThan(0))
+    const probe = [...container.querySelectorAll('[role="row"], .base-tr')].find((row) => row.textContent?.includes('Probe'))!
+    expect([...probe.querySelectorAll('.base-td')].map((cell) => cell.textContent?.trim()).filter(Boolean).at(-1)).toBe('4')
+  })
+
+  it('asks an older host only for the distinct link paths', async () => {
+    const source = 'formulas:\n  count: file.links.length\nviews:\n  - type: table\n    name: Links\n    order: [file.name, formula.count]\n'
+    const notes = { 'Probe.md': {}, 'Asphodel.md': {} }
+    const { container } = mount(place, source, notes, { 'Probe.md': { linkPaths: ['Asphodel', 'Heather'], linkOccurrences: ['Asphodel', 'Heather', 'Asphodel', 'Asphodel'], embedOccurrences: [] } }, { olderHost: true })
+    await waitFor(() => expect(container.querySelectorAll('.base-tbody .base-tr, .base-table-row').length).toBeGreaterThan(0))
+    const probe = [...container.querySelectorAll('[role="row"], .base-tr')].find((row) => row.textContent?.includes('Probe'))!
+    expect([...probe.querySelectorAll('.base-td')].map((cell) => cell.textContent?.trim()).filter(Boolean).at(-1)).toBe('2')
   })
 })
 

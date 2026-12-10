@@ -26,4 +26,4 @@ Group rows by any property and add summaries such as averages per group. Formula
 
 ![A full base and a named card view embedded in a note](gallery/dark/embed.png)
 
-Embed a whole base or one of its named views in any note. Embedded bases stay fully interactive, so a project page can show its live task table or reading list right where you need it.
+Embed a whole base or one of its named views in any note. Embedded bases stay fully interactive, so a project page can show its live task table or reading list right where you need it. Or run **Bases: Insert new base** from the palette to drop a fresh table into the note you are writing.

@@ -1,3 +1,4 @@
+import { DEFAULT_VIEW_NAME } from './engine/document'
 import type { MountedPluginView } from '@valley/plugin-sdk'
 import type { CommandContext, CommandFileTarget } from '@valley/plugin-sdk/commands'
 import { React, currentSession, text, type BaseSession } from './runtime'
@@ -207,6 +208,9 @@ export function activeBaseSurface(session: BaseSession): BaseSurface | null {
   return latest(tab) ?? latest(entries.filter(entry => entry.focusedAt > 0))
 }
 
+/** What "Insert new base" puts at the caret: a code block with one table, on lines of its own. */
+export const NEW_BASE_BLOCK = `\n\`\`\`base\nviews:\n  - type: table\n    name: ${DEFAULT_VIEW_NAME}\n\`\`\`\n`
+
 export function registerActiveBaseCommands(session: BaseSession): () => void {
   const active = (): BaseSurface => {
     session.assertActive()
@@ -233,6 +237,15 @@ export function registerActiveBaseCommands(session: BaseSession): () => void {
       } }),
     session.api.commands.register({ id: 'add-view', label: 'Bases: Add view', labelKey: 'bases.command.addView', sideEffect: 'write', paletteSafe: true, outputSchema: viewName,
       run: () => ({ value: { view: editable().addView() }, revert: null }) }),
+    session.api.commands.register({ id: 'insert-base', label: 'Bases: Insert new base', labelKey: 'bases.command.insert', sideEffect: 'write', paletteSafe: true, outputSchema: { type: 'object', additionalProperties: false, required: ['path'], properties: { path: { type: 'string' } } },
+      run: async () => {
+        session.assertActive()
+        const workspace = session.api.workspace as typeof session.api.workspace & { insertMarkdown?: unknown }
+        if (typeof workspace.insertMarkdown !== 'function') throw new Error(text('command.insertUnavailable'))
+        const result = await session.api.workspace.insertMarkdown(NEW_BASE_BLOCK)
+        if (!result.inserted) throw new Error(result.message)
+        return { value: { path: result.path }, revert: null }
+      } }),
     session.api.commands.register({ id: 'add-item', label: 'Bases: Add item', labelKey: 'bases.command.addItem', sideEffect: 'write', paletteSafe: true, outputSchema: { type: 'null' },
       run: async () => { await editable().addItem(); return { value: null, revert: null } } }),
   ]

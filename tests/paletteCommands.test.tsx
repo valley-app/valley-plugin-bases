@@ -7,6 +7,7 @@ import type { MountedPluginView, UiMenuTarget, UiPopoverOptions } from '@valley/
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
+import { NEW_BASE_BLOCK } from '../src/viewActions'
 
 const TABLE = 'views:\n  - type: table\n    name: Grove\n    order: [file.name, status]\n  - type: cards\n    name: Board\n    order: [file.name]\n'
 type Place = 'standalone' | 'embed' | 'code block'
@@ -20,8 +21,9 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setup(activePath: string | null = null, overrides: Record<string, string> = {}) {
+function setup(activePath: string | null = null, overrides: Record<string, string> = {}, options: Partial<Parameters<typeof createMockValleyApi>[0]> = {}) {
   const mock = createMockValleyApi({
+    ...options,
     manifest: { id: 'bases' },
     activePath,
     files: { 'Alpha.md': '---\nstatus: Todo\n---\n# Alpha\n', 'Plan.base': TABLE, 'Note.md': `# Plan\n\n![[Plan.base#Grove]]\n`, 'Block.md': `# Block\n\n\`\`\`base\n${TABLE}\`\`\`\n`, ...overrides },
@@ -258,5 +260,63 @@ describe('empty view state without editing', () => {
     cleanups.push(mounted.unmount)
     await waitFor(() => expect(mounted.container.querySelector('.base-toolbar')).not.toBeNull())
     expect(screen.queryByText('No notes in this view')).toBeNull()
+  })
+})
+
+describe('Insert new base', () => {
+  const NOTE = '# Trip\n\nPacking list\n'
+  it('is a palette-safe command with a translated label', () => {
+    const { mock } = setup()
+    const command = mock.commands.find((entry) => entry.id === 'insert-base' || entry.id === 'bases:insert-base')!
+    expect([command.label, command.labelKey, command.paletteSafe, command.sideEffect]).toEqual(['Bases: Insert new base', 'bases.command.insert', true, 'write'])
+  })
+
+  it('inserts a code block with one table view at the caret, replacing the selection', async () => {
+    const at = NOTE.indexOf('Packing')
+    const { execute, mock } = setup('Trip.md', { 'Trip.md': NOTE }, { markdownEditor: { path: 'Trip.md', text: NOTE, selection: { from: at, to: at + 'Packing list'.length } } })
+    const result = await execute('insert-base')
+    expect(result).toMatchObject({ ok: true, value: { path: 'Trip.md' } })
+    expect(mock.markdownInsertions).toEqual([{ path: 'Trip.md', text: NEW_BASE_BLOCK }])
+    expect(mock.markdownEditor?.text).toBe('# Trip\n\n\n```base\nviews:\n  - type: table\n    name: View\n```\n\n')
+  })
+
+  it.each(PLACES)('renders the inserted base as a table named View (%s)', async (place) => {
+    const source = /```base\n([\s\S]*?)```/.exec(NEW_BASE_BLOCK)![1]
+    setup(null, { 'Plan.base': source, 'Note.md': '# Plan\n\n![[Plan.base]]\n', 'Block.md': `# Block\n${NEW_BASE_BLOCK}` })
+    const mounted = render(place === 'standalone'
+      ? <BaseEditor relPath="Plan.base" tab={{ id: target.tabId }} mountedView={target} />
+      : place === 'embed'
+        ? <BaseEditor relPath="Plan.base" thisPath="Note.md" />
+        : <BaseEditor editableSource relPath="Block.md" thisPath="Block.md" source={source} />)
+    cleanups.push(mounted.unmount)
+    await waitFor(() => expect(mounted.container.querySelector('button.base-toolbar-views')?.textContent).toContain('View'))
+    expect(mounted.container.querySelector('.base-table')).not.toBeNull()
+    expect(screen.queryAllByRole('alert')).toEqual([])
+  })
+
+  it('refuses without an active Markdown editor and writes nothing', async () => {
+    const { execute, mock } = setup('Plan.base')
+    const result = await execute('insert-base')
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.message).toBeTruthy()
+    expect(mock.markdownInsertions).toEqual([])
+  })
+
+  it('refuses a read-only note', async () => {
+    const { execute, mock } = setup('Trip.md', { 'Trip.md': NOTE }, { markdownEditor: { path: 'Trip.md', text: NOTE, readOnly: true } })
+    const result = await execute('insert-base')
+    expect(result.ok).toBe(false)
+    expect(mock.markdownInsertions).toEqual([])
+    expect(mock.markdownEditor?.text).toBe(NOTE)
+  })
+
+  it('explains that an older Valley cannot insert into notes', async () => {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {} })
+    Reflect.deleteProperty(mock.api.workspace, 'insertMarkdown')
+    cleanups.push(register(mock.api))
+    let result: Awaited<ReturnType<typeof mock.api.commands.execute>> | undefined
+    await act(async () => { result = await mock.api.commands.execute('bases:insert-base', undefined) })
+    expect(result!.ok).toBe(false)
+    if (!result!.ok) expect(result!.error.message).toBe('bases.command.insertUnavailable')
   })
 })

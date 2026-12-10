@@ -66,7 +66,9 @@ Besides **Bases: Create new base**, the command palette has four commands that a
 - **Bases: Add view** adds a table view (named like the view picker's **Add view**) and switches to it.
 - **Bases: Add item** runs **New** and opens the note's popover at the toolbar's **New** button.
 
-Add view and Add item refuse a read-only base. There is no command to insert a new base into a note yet: plugins have no way to insert text at the cursor of the active Markdown editor.
+- **Bases: Insert new base** puts a `base` code block with one table view named **View** at the cursor of the active note, replacing the selection, on lines of its own. It refuses when no Markdown note is being edited or the note is read-only, and needs a Valley version whose plugins can insert into notes.
+
+Add view and Add item refuse a read-only base.
 
 ### Table columns
 
