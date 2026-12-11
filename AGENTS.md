@@ -11,3 +11,5 @@ Bases shows realm files and their properties as database views with filters, for
 - Source editing uses the same Monaco editor as ordinary code files (YAML highlighting, shared typography, line numbers, editor settings), never the SDK's plain CodeMirror widget.
 - View mode is the default footer detail; verify that Reset to defaults and the active development footer both show the selector.
 - Footer or source-editor changes are finished only in the running development app: refresh the core release, confirm the installed package matches the built runtime, reload Bases, and verify the footer selector and the configured edit shortcut. A source build alone is incomplete.
+- Clean room (10 Dec): never open, read, decompile or copy the reference application's or any add-on's source, styles or assets. Implement from observed behaviour, written files and the public file format only; every line of code, CSS, icon and copy is Valley's own.
+- Measuring and benchmark loops (limits probes, frame-time samplers, watchers) are stopped only by their exact pid, checked against the run folder right before the kill; never `pkill -f` or `killall` (11 Dec).
