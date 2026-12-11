@@ -100,6 +100,7 @@
   "bases.limitPlaceholder": "z. B. 10",
   "bases.limitResults": "Anzahl der Ergebnisse begrenzen",
   "bases.list": "Liste",
+  "bases.listTruncated": "… Liste gekürzt auf {{shown}} von {{total}}",
   "bases.loading": "Wird geladen…",
   "bases.map": "Karte",
   "bases.mapCenter": "Mittelpunkt-Koordinaten",
