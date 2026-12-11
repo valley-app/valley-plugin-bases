@@ -60,7 +60,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'row-open': execute(actionValue({ row: integer(), newTab: { type: 'boolean' } }), value => { const row = controller.rows[value.row] ?? fail('The Base result row is absent.'); return controller.openFile(row.id, value.newTab ? { metaKey: true, ctrlKey: true } : undefined) }),
     'results-copy': execute(noValue, () => controller.api.ui.writeClipboardText(tabSeparatedTable(controller))),
     'results-copy-markdown': execute(noValue, () => controller.api.ui.writeClipboardText(markdownTable(table()))),
-    'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, table().map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')); return path ? { path } : fail('The download destination saved no file.') }),
+    'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, csvTable(controller)); return path ? { path } : fail('The download destination saved no file.') }),
   }
   const options: Record<string, { key: string; schema: Record<string, unknown> }> = {
     'view-layout': { key: 'type', schema: { enum: ['table', 'cards', 'list', 'map', 'kanban', 'calendar'] } }, 'table-row-height': { key: 'rowHeight', schema: { enum: ['', 'medium', 'tall', 'extra'] } },
@@ -87,6 +87,11 @@ export function markdownTable(rows: string[][]): string {
 export function tabSeparatedTable(controller: BaseController): string {
   const table = baseResultTable(controller, true)
   return table.map(row => row.map(cell => /[\t\n\r"]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join('\t')).join('\n')
+}
+
+/** Export CSV: the same stored values as Copy to clipboard (`true`/`false`, full date-times, `#tags`), comma-separated. */
+export function csvTable(controller: BaseController): string {
+  return baseResultTable(controller, true).map(row => row.map(cell => /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')
 }
 
 function storedText(widget: string, raw: unknown): string {

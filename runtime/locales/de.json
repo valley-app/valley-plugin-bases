@@ -440,5 +440,8 @@
   "bases.fn.string.trim": "Der Text ohne Leerraum am Anfang und Ende.",
   "bases.fn.string.truncate": "Der Text auf die angegebene Anzahl Zeichen gekürzt, endend auf … oder einem Suffix.",
   "bases.fn.string.upper": "Der Text in Großbuchstaben.",
-  "bases.fn.string.words": "Die Wörter des Texts als Liste."
+  "bases.fn.string.words": "Die Wörter des Texts als Liste.",
+  "bases.exportedTo": "Gespeichert unter {{path}}",
+  "bases.exportFailed": "Die CSV-Datei konnte nicht gespeichert werden.",
+  "bases.dismiss": "Schließen"
 }

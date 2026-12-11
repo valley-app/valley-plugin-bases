@@ -129,8 +129,9 @@ describe('calendar layout', () => {
   it('builds month weeks from the configured first weekday', () => {
     const monday = monthWeeks(new Date(2026, 11, 10), 1)
     expect(monday[0][0]).toEqual(new Date(2026, 10, 30))
-    expect(monday.at(-1)!.at(-1)).toEqual(new Date(2027, 0, 3))
-    expect(monday).toHaveLength(5)
+    // Deliberate change (11 Dec): the month grid always has six weeks, so December 2026 ends with 4-10 January.
+    expect(monday.at(-1)!.at(-1)).toEqual(new Date(2027, 0, 10))
+    expect(monday).toHaveLength(6)
     const sunday = monthWeeks(new Date(2026, 11, 10), 0)
     expect(sunday[0][0]).toEqual(new Date(2026, 10, 29))
     expect(startOfWeek(new Date(2026, 11, 13), 1)).toEqual(new Date(2026, 11, 7))
@@ -277,6 +278,17 @@ describe.each(PLACES)('calendar event content (%s)', (place) => {
     expect(event(container, '2026-12-04.md').querySelector('.base-calendar-event-title')?.textContent).toBe('8')
     expect(details(event(container, '2026-12-04.md'))).toEqual(['[x]'])
     expect(container.querySelector('.base-calendar-month')?.textContent).not.toContain('2026-12-0')
+  })
+
+  it('shows every week the month grid needs and puts each detail on its own line under the title', async () => {
+    const { container } = mount(place, LOG, { ...DAYS, '2027-01-08.md': { date: '2027-01-08', mood: 'rested' } } as unknown as Record<string, Record<string, string>>)
+    await screen.findByText('December 2026')
+    expect(container.querySelectorAll('.base-calendar-weeks > .base-calendar-week')).toHaveLength(6)
+    expect(day(container, '2027-01-10')).toBeTruthy()
+    expect(event(container, '2027-01-08.md').querySelector('.base-calendar-event-title')?.textContent).toBe('rested')
+    const focused = event(container, '2026-12-03.md')
+    expect([...focused.children].map((child) => child.className)).toEqual(['base-calendar-event-line', 'base-calendar-event-detail', 'base-calendar-event-detail'])
+    expect(focused.querySelector('.base-calendar-event-line .base-calendar-event-title')?.textContent).toBe('focused')
   })
 
   it('titles an event with its file name when file.name comes first in the order', async () => {

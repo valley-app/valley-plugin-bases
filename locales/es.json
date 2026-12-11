@@ -440,5 +440,8 @@
   "bases.fn.string.trim": "El texto sin espacios al principio ni al final.",
   "bases.fn.string.truncate": "El texto acortado al número de caracteres indicado, terminado en … o un sufijo.",
   "bases.fn.string.upper": "El texto en mayúsculas.",
-  "bases.fn.string.words": "Las palabras del texto como lista."
+  "bases.fn.string.words": "Las palabras del texto como lista.",
+  "bases.exportedTo": "Guardado en {{path}}",
+  "bases.exportFailed": "No se pudo guardar el archivo CSV.",
+  "bases.dismiss": "Descartar"
 }

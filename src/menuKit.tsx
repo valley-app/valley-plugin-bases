@@ -30,11 +30,7 @@ export function SearchField({ value, onChange, label, placeholder = label, class
 
 /** Open a host menu at a pointer position inside this surface. */
 export function openMenuAt(items: Parameters<typeof api.ui.openMenu>[0], x: number, y: number): void {
-  const marker = document.createElement('span')
-  marker.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:0;height:0;pointer-events:none`
-  document.body.append(marker)
-  void api.ui.openMenu(items, { anchor: marker }).finally(() => marker.remove())
-  queueMicrotask(() => setTimeout(() => marker.remove(), 0))
+  void api.ui.openMenu(items, { x, y })
 }
 
 export interface PickerOption { value: string; label: string }

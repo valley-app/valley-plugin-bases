@@ -569,9 +569,10 @@ export function insensitiveKey(record: Record<string, unknown>, key: string): st
 /** View sort comparator for one property (nulls always last). */
 export function compareForSort(a: Value, b: Value): number | 'nullA' | 'nullB' {
   if (a instanceof NullValue && b instanceof NullValue) return 0
-  if (a instanceof BooleanValue || b instanceof BooleanValue) return (a.isTruthy() ? 1 : -1) - (b.isTruthy() ? 1 : -1)
+  // A missing value sorts last in both directions, also against checkboxes.
   if (a instanceof NullValue) return 'nullA'
   if (b instanceof NullValue) return 'nullB'
+  if (a instanceof BooleanValue || b instanceof BooleanValue) return (a.isTruthy() ? 1 : -1) - (b.isTruthy() ? 1 : -1)
   if (a instanceof NumberValue && b instanceof NumberValue) return a.data - b.data
   if (a instanceof DateValue && b instanceof DateValue) return a.date.getTime() - b.date.getTime()
   if (a instanceof DurationValue && b instanceof DurationValue) return a.getMilliseconds() - b.getMilliseconds()

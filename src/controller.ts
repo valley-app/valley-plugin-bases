@@ -148,6 +148,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const indexOwner = React.useMemo(() => session.index, [session])
   const [entries, setEntries] = React.useState(indexOwner.entries)
   const [indexError, setIndexError] = React.useState('')
+  const [notice, setNotice] = React.useState<{ message: string; path?: string } | null>(null)
   const [chosen, setActive] = React.useState<number | null>(null)
   const [search, setSearch] = React.useState('')
   const [searchOpen, setSearchOpen] = React.useState(false)
@@ -311,7 +312,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, saveFailed: Boolean(error), setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    rows, available: view?.available ?? [], baseProperties: view?.baseProperties, missingView, openFile, newNote, noteMatches, editProperty, editProperties,
+    notice, setNotice, rows, available: view?.available ?? [], baseProperties: view?.baseProperties, missingView, openFile, newNote, noteMatches, editProperty, editProperties,
   }
   React.useLayoutEffect(() => {
     live.controller = controller

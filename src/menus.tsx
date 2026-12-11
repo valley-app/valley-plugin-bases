@@ -6,7 +6,7 @@ import type { BaseEditableView } from './configuration'
 import { DEFAULT_VIEW_NAME, cellText, displayPropertyId, normalizePropertyId } from './engine/document'
 import type { BaseColumn } from './engine/types'
 import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from './viewActions'
-import { baseResultTable, controllerActions, markdownTable, tabSeparatedTable } from './controllerActions'
+import { baseResultTable, controllerActions, csvTable, markdownTable, tabSeparatedTable } from './controllerActions'
 import { uiText } from './localization'
 import { FormulaInput } from './FormulaInput'
 
@@ -248,8 +248,7 @@ export function ResultsMenu({ controller, close }: { controller: BaseController;
       <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => { void api.ui.writeClipboardText(tabSeparatedTable(controller)); close() }} />
       <MenuButton icon="file-text" label={text('copyAsMarkdown')} onClick={() => { void api.ui.writeClipboardText(markdownTable(table())); close() }} />
       <MenuButton icon="file-down" label={text('exportCsv')} onClick={() => {
-        const csv = table().map((row) => row.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(',')).join('\n')
-        void api.files.downloadFile(`${controller.doc.name}.csv`, csv)
+        void api.files.downloadFile(`${controller.doc.name}.csv`, csvTable(controller)).then((path) => controller.setNotice(path ? { message: text('exportedTo', { path }), path } : { message: text('exportFailed') }))
         close()
       }} />
     </div>

@@ -440,5 +440,8 @@
   "bases.fn.string.trim": "The text without leading and trailing whitespace.",
   "bases.fn.string.truncate": "The text shortened to the given number of characters, ending in … or a suffix.",
   "bases.fn.string.upper": "The text in uppercase.",
-  "bases.fn.string.words": "The words of the text as a list."
+  "bases.fn.string.words": "The words of the text as a list.",
+  "bases.exportedTo": "Saved to {{path}}",
+  "bases.exportFailed": "The CSV file could not be saved.",
+  "bases.dismiss": "Dismiss"
 }

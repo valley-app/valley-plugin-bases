@@ -53,11 +53,9 @@ export function startOfWeek(date: Date, weekStart: number): Date {
 
 /** Weeks (7 days each) that cover the month of `anchor`. */
 export function monthWeeks(anchor: Date, weekStart: number): Date[][] {
-  const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
-  const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0)
-  const weeks: Date[][] = []
-  for (let start = startOfWeek(first, weekStart); start <= last; start = addDays(start, 7)) weeks.push(Array.from({ length: 7 }, (_, index) => addDays(start, index)))
-  return weeks
+  // Always six weeks, so the grid keeps its height from month to month and shows the start of the next month.
+  const first = startOfWeek(new Date(anchor.getFullYear(), anchor.getMonth(), 1), weekStart)
+  return Array.from({ length: 6 }, (_, week) => Array.from({ length: 7 }, (_, index) => addDays(first, week * 7 + index)))
 }
 
 export interface ParsedMoment { date: Date; time: boolean }

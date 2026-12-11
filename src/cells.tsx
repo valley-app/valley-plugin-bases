@@ -38,11 +38,11 @@ export function formatDate(date: Date, pattern: string): string {
 }
 
 export function formatTime(date: Date): string {
+  // Hours and minutes only, also for file times and stored seconds; the note keeps the full value.
   const twelve = api.getState().timeFormat === '12h'
-  const seconds = date.getSeconds() ? `:${pad(date.getSeconds())}` : ''
-  if (!twelve) return `${pad(date.getHours())}:${pad(date.getMinutes())}${seconds}`
+  if (!twelve) return `${pad(date.getHours())}:${pad(date.getMinutes())}`
   const hours = date.getHours() % 12 || 12
-  return `${hours}:${pad(date.getMinutes())}${seconds} ${date.getHours() < 12 ? 'AM' : 'PM'}`
+  return `${hours}:${pad(date.getMinutes())} ${date.getHours() < 12 ? 'AM' : 'PM'}`
 }
 
 /** Parse `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm[:ss]` as a local date. */

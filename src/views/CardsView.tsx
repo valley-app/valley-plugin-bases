@@ -42,7 +42,10 @@ export function cardLayout(view: BaseEvaluatedView) {
 export function BaseCard({ controller, view, row, actions, editing, setEditing, className, ...rest }: CardEditing & { controller: BaseController; view: BaseEvaluatedView; row: BaseRow; actions: CellActions; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className'>) {
   const { ratio, contain, imageKey, titleColumn, propertyColumns } = cardLayout(view)
   const property = (column: BaseColumn) => {
-    const empty = column.kind === 'note' ? row.raw[column.key] === undefined || row.raw[column.key] === null || !row.hasFrontmatter : row.cells[column.key] === null || row.cells[column.key] === undefined
+    const raw = row.raw[column.key]
+    const empty = column.kind === 'note'
+      ? !row.hasFrontmatter || raw === undefined || raw === null || raw === '' || (Array.isArray(raw) && raw.length === 0)
+      : row.cells[column.key] === null || row.cells[column.key] === undefined || (typeof row.cells[column.key] !== 'boolean' && cellText(row.cells[column.key]) === '')
     const isEditing = editing?.row === row.id && editing.column === column.key
     const mismatch = row.hasFrontmatter && mismatchesType(column, row.raw[column.key])
     return (

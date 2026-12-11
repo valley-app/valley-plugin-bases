@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import type { MountedPluginView, UiMenuTarget, UiPopoverOptions } from '@valley/plugin-sdk'
 import { parse } from 'yaml'
@@ -340,8 +340,25 @@ describe.each(PLACES)('results menu copies (%s)', (place) => {
       await waitFor(() => expect(harness.clipboard.mock.calls.length).toBe(calls + 1))
       return harness.clipboard.mock.calls.at(-1)![0]
     }
-    return copy
+    return Object.assign(copy, { harness })
   }
+
+  it('exports a CSV of the stored values and says where it was saved, with Copy path', async () => {
+    const copy = await richSurface()
+    const download = vi.spyOn(copy.harness.mock.api.files, 'downloadFile').mockResolvedValue('/Downloads/Plan.csv')
+    fireEvent.click(screen.getByRole('button', { name: '1 result' }))
+    const menu = await waitFor(() => { const value = copy.harness.panels.at(-1)?.element; expect(value?.isConnected).toBe(true); return value! })
+    fireEvent.click([...menu.querySelectorAll('button')].find((item) => item.textContent === 'Export CSV...')!)
+    await waitFor(() => expect(download).toHaveBeenCalled())
+    const lines = String(download.mock.calls[0][1]).split('\n')
+    expect(lines[1]).toBe(['Alpha', 'false', '2026-12-01T09:30:00', '"#x, #y"', '[[Item B]]', 'Tab\there'].join(','))
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toContain('Saved to /Downloads/Plan.csv')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Copy path' }))
+    await waitFor(() => expect(copy.harness.clipboard).toHaveBeenLastCalledWith('/Downloads/Plan.csv'))
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(screen.queryByText('Saved to /Downloads/Plan.csv')).toBeNull())
+  })
 
   it('copies tab-separated stored values that paste into a spreadsheet as columns', async () => {
     const copy = await richSurface()

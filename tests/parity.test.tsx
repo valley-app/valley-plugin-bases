@@ -348,6 +348,65 @@ describe.each(PLACES)('Properties menu lists the base\'s own properties (%s)', (
   })
 })
 
+describe.each(PLACES)('Empty values on cards (%s)', (place) => {
+  const source = (type: string) => ['views:', `  - type: ${type}`, '    name: Plants', ...(type === 'kanban' ? ['    groupBy:', '      property: habitat', '      direction: ASC'] : []), '    order: [file.name, habitat, notes, tags, abundance]', ''].join('\n')
+  const notes = { 'Asphodel.md': { habitat: 'bog', notes: '', tags: [], abundance: 3 }, 'Heather.md': { habitat: 'heath', notes: 'dry', tags: ['moor'] } }
+
+  it.each(['cards', 'kanban'])('shows a muted dash for an empty text, an empty list and a missing value in %s', async (type) => {
+    const { container } = mount(place, source(type), notes)
+    await waitFor(() => expect(container.querySelectorAll('.base-card')).toHaveLength(2))
+    const cards = [...container.querySelectorAll<HTMLElement>('.base-card')]
+    const asphodel = cards.find((card) => card.textContent?.includes('Asphodel'))!
+    const heather = cards.find((card) => card.textContent?.includes('Heather'))!
+    const empties = (card: HTMLElement) => [...card.querySelectorAll('.base-card-value')].map((node) => Boolean(node.querySelector('.base-card-empty')))
+    expect(empties(asphodel).filter(Boolean).length).toBe(2)
+    expect(empties(heather).filter(Boolean).length).toBe(1)
+    expect(asphodel.querySelector('.base-card-empty')?.textContent).toBe('—')
+  })
+})
+
+describe.each(PLACES)('File times without seconds (%s)', (place) => {
+  it('shows created and modified time as day and hours:minutes, like every other date and time cell', async () => {
+    const source = ['views:', '  - type: table', '    name: Plants', '    order: [file.name, file.ctime, file.mtime]', ''].join('\n')
+    const ctime = new Date(2026, 11, 1, 9, 30, 41).getTime()
+    const mtime = new Date(2026, 11, 2, 14, 5, 7).getTime()
+    const { container } = mount(place, source, { 'Asphodel.md': { habitat: 'bog' } }, { 'Asphodel.md': { ctimeMs: ctime, mtimeMs: mtime } })
+    await waitFor(() => expect(container.querySelectorAll('.base-value-date')).toHaveLength(2))
+    expect([...container.querySelectorAll('.base-value-date')].map((node) => node.textContent)).toEqual(['01-12-2026 09:30', '02-12-2026 14:05'])
+  })
+})
+
+describe.each(PLACES)('Missing values sort last (%s)', (place) => {
+  const source = (direction: string) => ['views:', '  - type: table', '    name: Plants', '    order: [file.name, measure]', '    sort:', '      - property: measure', `        direction: ${direction}`, ''].join('\n')
+  const notes = { 'A.md': { measure: 12 }, 'B.md': { measure: '12' }, 'C.md': { measure: [12, 14] }, 'D.md': { measure: true }, 'E.md': { measure: 'twelve' }, 'F.md': { measure: null }, 'G.md': { other: 1 } }
+
+  it.each(['ASC', 'DESC'])('puts notes without a value after every value, also checkboxes, in %s order', async (direction) => {
+    const { container } = mount(place, source(direction), notes)
+    await waitFor(() => expect(container.querySelectorAll('.base-row')).toHaveLength(7))
+    const names = [...container.querySelectorAll('.base-row')].map((row) => row.querySelector('.base-td')?.textContent?.trim())
+    expect(names.slice(5).sort()).toEqual(['F', 'G'])
+    expect(names.indexOf('D')).toBeLessThan(5)
+  })
+
+  it.each(['ASC', 'DESC'])('puts a note without the property after a checked checkbox in %s order', async (direction) => {
+    const { container } = mount(place, source(direction), { 'D.md': { measure: true }, 'G.md': { other: 1 } })
+    await waitFor(() => expect(container.querySelectorAll('.base-row')).toHaveLength(2))
+    expect([...container.querySelectorAll('.base-row')].map((row) => row.querySelector('.base-td')?.textContent?.trim())).toEqual(['D', 'G'])
+  })
+})
+
+describe.each(PLACES)('Context menus open at the pointer (%s)', (place) => {
+  it('passes the pointer position of a right-click on a header and on a cell to the host menu', async () => {
+    const { container, menu } = mount(place)
+    await waitFor(() => expect(container.querySelector('.base-row')).toBeTruthy())
+    fireEvent.contextMenu(container.querySelector('.base-th') as HTMLElement, { clientX: 131, clientY: 38 })
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 131, y: 38 })
+    fireEvent.contextMenu(container.querySelector('.base-row .base-td') as HTMLElement, { clientX: 60, clientY: 72 })
+    await waitFor(() => expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 60, y: 72 }))
+  })
+})
+
 describe('Every link occurrence in file.links', () => {
   const entry = (relPath: string, frontmatter: Record<string, unknown>, linkPaths: string[] = [], embedPaths: string[] = []) => ({
     relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, ctimeMs: 1, size: 1, frontmatter, tags: [], links: linkPaths.map((path) => path.toLowerCase()), linkPaths, embedPaths,

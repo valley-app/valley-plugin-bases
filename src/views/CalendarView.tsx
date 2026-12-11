@@ -18,29 +18,13 @@ export const HOUR_HEIGHT = 48
 const LANE_HEIGHT = 20
 const DAY_NUMBER_HEIGHT = 24
 const MORE_HEIGHT = 18
+/** Events shown per month day before the rest folds into "+n more"; rows grow to fit what they show. */
+const MONTH_LANES = 3
+const MONTH_ROW_HEIGHT = 96
 
 const viewModes = new Map<string, { mode: CalendarMode; anchor: number }>()
 
 export function forgetCalendarState(): void { viewModes.clear() }
-
-function useLanes(): [React.RefObject<HTMLDivElement>, number] {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [lanes, setLanes] = React.useState(3)
-  React.useLayoutEffect(() => {
-    const node = ref.current
-    if (!node || typeof ResizeObserver === 'undefined') return
-    const measure = (): void => {
-      const row = node.querySelector<HTMLElement>('.base-calendar-week')
-      const height = row?.clientHeight ?? 0
-      if (height > 0) setLanes(Math.max(1, Math.floor((height - DAY_NUMBER_HEIGHT - MORE_HEIGHT) / LANE_HEIGHT)))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-  })
-  return [ref, lanes]
-}
 
 export function CalendarView({ controller, view, rows, actions, embedded, scope }: { controller: BaseController; view: BaseEvaluatedView; rows: BaseRow[]; actions: CellActions; embedded: boolean; scope: string }) {
   const stateKey = `${scope}\0${view.name}`
@@ -50,7 +34,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const [dragging, setDragging] = React.useState<string | null>(null)
   const [target, setTarget] = React.useState<string | null>(null)
   const drag = React.useRef<Drag | null>(null)
-  const [monthRef, lanes] = useLanes()
+  const monthRef = React.useRef<HTMLDivElement>(null)
   const gridRef = React.useRef<HTMLDivElement>(null)
   const setMode = (next: CalendarMode): void => { setModeState(next); viewModes.set(stateKey, { mode: next, anchor: anchor.getTime() }) }
   const setAnchor = (next: Date): void => { setAnchorState(next); viewModes.set(stateKey, { mode, anchor: next.getTime() }) }
@@ -146,11 +130,11 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     return { title: first >= 0 ? cellText(shown[first].cell) : cellText(event.row.cells['file.name']) || event.row.id, details: shown.filter((_, index) => index !== first) }
   }
   const title = (event: CalendarEvent): string => eventHeading(event).title
-  const content = (event: CalendarEvent) => {
+  const content = (event: CalendarEvent, lead?: React.ReactNode) => {
     const { title: label, details } = eventHeading(event)
     return (
       <>
-        <span className="base-calendar-event-title">{label}</span>
+        <span className="base-calendar-event-line">{lead}<span className="base-calendar-event-title">{label}</span></span>
         {details.map(({ column, cell }) => (
           <span key={column.key} className="base-calendar-event-detail">
             {typeof cell === 'boolean' ? <input className="base-checkbox" type="checkbox" checked disabled aria-label={column.label} /> : cellText(cell)}
@@ -215,9 +199,10 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
         onKeyDown={(key) => { if (key.key === 'Enter') actions.openFile(event.row.id, key) }}
         onContextMenu={(mouse) => contextMenu(event, mouse)}
       >
-        {!bar && <span className="base-calendar-event-dot" />}
-        {!event.allDay && !segment.continuesBefore && <span className="base-calendar-event-time">{formatTime(event.start)}</span>}
-        {content(event)}
+        {content(event, <>
+          {!bar && <span className="base-calendar-event-dot" />}
+          {!event.allDay && !segment.continuesBefore && <span className="base-calendar-event-time">{formatTime(event.start)}</span>}
+        </>)}
         {editableEnd && bar && !segment.continuesAfter && (
           <span className="base-calendar-resize is-horizontal" draggable aria-hidden="true" onClick={(mouse) => mouse.stopPropagation()} onDragStart={(dom) => beginDrag('resize', event, days[segment.to], dom)} onDragEnd={endDrag} />
         )}
@@ -236,12 +221,14 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
 
   const weekRow = (days: Date[], month: number | null, index: number) => {
     const segments = layoutSpans(events, days)
-    const shown = segments.filter((segment) => segment.lane < lanes)
+    const shown = segments.filter((segment) => segment.lane < MONTH_LANES)
+    const lanes = Math.max(1, Math.min(MONTH_LANES, ...segments.map((segment) => segment.lane + 1)))
+    const folded = segments.length > shown.length
     return (
-      <div key={index} className="base-calendar-week" style={{ gridTemplateRows: `${DAY_NUMBER_HEIGHT}px repeat(${lanes}, ${LANE_HEIGHT}px) ${MORE_HEIGHT}px` }}>
+      <div key={index} className="base-calendar-week" style={{ gridTemplateRows: `${DAY_NUMBER_HEIGHT}px repeat(${lanes}, minmax(${LANE_HEIGHT}px, auto)) ${folded ? MORE_HEIGHT : 4}px` }}>
         {days.map((day, column) => {
           const id = `day:${dayKey(day)}`
-          const hidden = segments.filter((segment) => segment.lane >= lanes && segment.from <= column && segment.to >= column).map((segment) => segment.event)
+          const hidden = segments.filter((segment) => segment.lane >= MONTH_LANES && segment.from <= column && segment.to >= column).map((segment) => segment.event)
           return (
             <React.Fragment key={id}>
               <div
@@ -354,8 +341,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
                     onKeyDown={(key) => { if (key.key === 'Enter') actions.openFile(event.row.id, key) }}
                     onContextMenu={(mouse) => contextMenu(event, mouse)}
                   >
-                    <span className="base-calendar-event-time">{formatTime(event.start)}</span>
-                    {content(event)}
+                    {content(event, <span className="base-calendar-event-time">{formatTime(event.start)}</span>)}
                     {editableEnd && (
                       <span className="base-calendar-resize is-vertical" draggable aria-hidden="true" onClick={(mouse) => mouse.stopPropagation()} onDragStart={(dom) => beginDrag('resize', event, day, dom)} onDragEnd={endDrag} />
                     )}
@@ -401,7 +387,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
       {mode === 'month' ? (
         <div ref={monthRef} className="base-calendar-month">
           <div className="base-calendar-weekdays">{weekdayNames(weeks[0]).map((name, index) => <div key={index} className="base-calendar-weekday">{name}</div>)}</div>
-          <div className="base-calendar-weeks" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}>
+          <div className="base-calendar-weeks" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(${MONTH_ROW_HEIGHT}px, auto))` }}>
             {weeks.map((days, index) => weekRow(days, anchor.getMonth(), index))}
           </div>
         </div>

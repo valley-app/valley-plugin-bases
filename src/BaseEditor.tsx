@@ -161,6 +161,13 @@ export default function BaseEditor(props: BaseEditorProps) {
           <span className="base-search-count">{text('showingCount', { count })}</span>
         </div>
       )}
+      {controller.notice && (
+        <div className="base-notice" role="status">
+          <span className="base-notice-text">{controller.notice.message}</span>
+          {controller.notice.path && <button type="button" className="base-toolbar-button" onClick={() => void api.ui.writeClipboardText(controller.notice!.path!)}>{text('copyPath')}</button>}
+          <button type="button" className="base-toolbar-button is-icon" aria-label={text('dismiss')} onClick={() => controller.setNotice(null)}><Icon name="x" size={14} /></button>
+        </div>
+      )}
       {!sourceView && controller.missingView && view && <div className="base-view-missing" role="status">{text('viewNotFound', { name: controller.missingView, view: view.name })}</div>}
       {(snapshot?.error || error) && (
         <div className="base-error" role="alert">
