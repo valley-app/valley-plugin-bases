@@ -234,9 +234,10 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     if (!root) return
     const probe = root.querySelector('.base-td') as HTMLElement | null
     const header = root.querySelector('.base-table-header-name') as HTMLElement | null
-    const style = getComputedStyle(probe ?? root)
+    const frame = root.ownerDocument.defaultView ?? window
+    const style = frame.getComputedStyle(probe ?? root)
     setFont(`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`)
-    if (header) { const h = getComputedStyle(header); setHeaderFont(`${h.fontWeight} ${h.fontSize} ${h.fontFamily}`) }
+    if (header) { const h = frame.getComputedStyle(header); setHeaderFont(`${h.fontWeight} ${h.fontSize} ${h.fontFamily}`) }
   }, [])
 
   const widths = React.useMemo(() => {

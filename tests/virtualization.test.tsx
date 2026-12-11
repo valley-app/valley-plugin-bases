@@ -296,6 +296,21 @@ describe('windowing scroll contexts', () => {
     }
   }, 20_000)
 
+  it('reads the cell and header fonts with the frame the table renders in', async () => {
+    const real = window
+    const measured: Element[] = []
+    const style = real.getComputedStyle.bind(real)
+    const frameStyle = (element: Element) => { measured.push(element); return style(element) }
+    const frame = new Proxy(real, { get: (target, key) => key === 'getComputedStyle' ? frameStyle : ((value) => typeof value === 'function' ? value.bind(target) : value)(Reflect.get(target, key)) })
+    vi.spyOn(document, 'defaultView', 'get').mockReturnValue(frame as Window & typeof globalThis)
+    const global = vi.spyOn(real, 'getComputedStyle')
+    const { container } = mount('standalone', TABLE, 200)
+    await ready(container)
+    expect(measured.some((element) => element.classList.contains('base-td'))).toBe(true)
+    expect(measured.some((element) => element.classList.contains('base-table-header-name'))).toBe(true)
+    expect(global.mock.calls.some(([element]) => element.classList.contains('base-td') || element.classList.contains('base-table-header-name'))).toBe(false)
+  }, 20_000)
+
   it('follows the note scroller around a code block that is only partly visible', async () => {
     const { container } = mount('code block')
     await ready(container)
