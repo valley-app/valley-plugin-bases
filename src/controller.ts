@@ -31,6 +31,14 @@ export const PROGRESSIVE_ENTRIES = 5000
 /** Longest stretch one evaluation slice runs before it hands the frame back. */
 export const SLICE_MS = 24
 
+/** Runs `run` as the next task. Timers in the plugin's frames fire at most once a second, so slices yield through a message port. */
+export function nextTask(run: () => void): () => void {
+  const channel = new MessageChannel()
+  channel.port1.onmessage = () => { channel.port1.close(); run() }
+  channel.port2.postMessage(null)
+  return () => channel.port1.close()
+}
+
 interface EvaluationInputs { content: string; relPath: string; entries: readonly IndexEntry[]; thisPath?: string; types: Record<string, string>; active: number }
 const sameBase = (a: EvaluationInputs, b: EvaluationInputs): boolean => a.relPath === b.relPath && a.thisPath === b.thisPath
 const sameShape = (a: EvaluationInputs, b: EvaluationInputs): boolean => sameBase(a, b) && a.content === b.content && a.types === b.types && a.active === b.active
@@ -48,14 +56,14 @@ function useEvaluation(inputs: EvaluationInputs): { doc: BaseEvaluation; pending
   // While nothing is evaluated yet, the source alone gives the views, their names and settings.
   const outline = React.useMemo(() => large ? evaluateBase(content, relPath, NO_ENTRIES, thisPath, { propertyTypes: types, view: active }) : null, [large, content, relPath, thisPath, types, active])
   const [done, setDone] = React.useState<{ inputs: EvaluationInputs; doc: BaseEvaluation } | null>(null)
-  const job = React.useRef<{ inputs: EvaluationInputs; timer?: ReturnType<typeof setTimeout>; next?: EvaluationInputs } | null>(null)
+  const job = React.useRef<{ inputs: EvaluationInputs; cancel?: () => void; next?: EvaluationInputs } | null>(null)
   const latest = React.useMemo(() => inputs, [content, relPath, entries, thisPath, types, active])
   React.useEffect(() => {
     const running = job.current
-    if (!large) { if (running) clearTimeout(running.timer); job.current = null; return }
+    if (!large) { running?.cancel?.(); job.current = null; return }
     if (running) {
       if (sameShape(running.inputs, latest)) { running.next = latest === running.inputs ? undefined : latest; return }
-      clearTimeout(running.timer)
+      running.cancel?.()
     }
     const start = (target: EvaluationInputs): void => {
       const steps = evaluationSteps(target.content, target.relPath, target.entries, target.thisPath, { propertyTypes: target.types, view: target.active })
@@ -72,14 +80,14 @@ function useEvaluation(inputs: EvaluationInputs): { doc: BaseEvaluation; pending
             if (current.next) start(current.next)
             return
           }
-          if (performance.now() - began >= SLICE_MS) { current.timer = setTimeout(slice, 0); return }
+          if (performance.now() - began >= SLICE_MS) { current.cancel = nextTask(slice); return }
         }
       }
       slice()
     }
     start(latest)
   }, [large, latest])
-  React.useEffect(() => () => { if (job.current) clearTimeout(job.current.timer); job.current = null }, [])
+  React.useEffect(() => () => { job.current?.cancel?.(); job.current = null }, [])
   if (direct) return { doc: direct, pending: false, stale: false }
   if (done?.inputs === latest) return { doc: done.doc, pending: false, stale: false }
   if (done && sameBase(done.inputs, latest)) return { doc: done.doc, pending: false, stale: !sameShape(done.inputs, latest) }

@@ -8,7 +8,7 @@ import { register } from '../src/index'
 import { currentSession } from '../src/runtime'
 import * as documentModule from '../src/engine/document'
 import { evaluateBase, evaluationSteps } from '../src/engine/document'
-import { PROGRESSIVE_ENTRIES } from '../src/controller'
+import { nextTask, PROGRESSIVE_ENTRIES } from '../src/controller'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -193,4 +193,36 @@ describe('large bases', () => {
     expect(container.querySelector('.base-row')).toHaveAttribute('data-row-path', expected.rows[0].id)
     expect(container.querySelector('.base-group-value')?.textContent).toBe(String(expected.groups![0].key))
   }, 30_000)
+
+  it('keeps evaluating a large base when the frame runs its timers once a second', async () => {
+    // Plugin frames get their zero-delay timers throttled to one a second; evaluation slices must not wait for them.
+    const timeout = globalThis.setTimeout
+    let evaluating = false
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, delay?: number, ...rest: unknown[]) => timeout(run, evaluating && !delay ? 1000 : delay, ...rest)) as typeof setTimeout)
+    let steps = 0
+    const real = documentModule.evaluationSteps
+    vi.spyOn(documentModule, 'evaluationSteps').mockImplementation((...args) => {
+      evaluating = true
+      const inner = real(...args)
+      return { next: () => { steps++; const until = performance.now() + 30; while (performance.now() < until); const step = inner.next(); if (step.done) evaluating = false; return step }, [Symbol.iterator]() { return this } } as ReturnType<typeof evaluationSteps>
+    })
+    const entries = tasks(PROGRESSIVE_ENTRIES + 1_000)
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Tasks.base': tracker(true) }, indexEntries: entries })
+    register(mock.api)
+    const started = performance.now()
+    const { container } = render(<BaseEditor relPath="Tasks.base" />)
+    await waitFor(() => expect(container.querySelector('.base-row')).toBeTruthy(), { timeout: 20_000, interval: 20 })
+    expect(steps).toBeGreaterThan(5)
+    expect(performance.now() - started).toBeLessThan(steps * 30 + 2_500)
+  }, 30_000)
+
+  it('runs the next task once and not after it was cancelled', async () => {
+    const ran: string[] = []
+    nextTask(() => ran.push('a'))
+    const cancel = nextTask(() => ran.push('b'))
+    cancel()
+    await new Promise((resolve) => nextTask(() => resolve(undefined)))
+    await new Promise((resolve) => nextTask(() => resolve(undefined)))
+    expect(ran).toEqual(['a'])
+  })
 })
