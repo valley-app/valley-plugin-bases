@@ -606,6 +606,25 @@ describe('dates and durations in bases', () => {
   })
 })
 
+describe('date cells with a zone', () => {
+  it('show a stored instant in local time and edit it from there', async () => {
+    const { parseLocalDate, editorDateTime, pickedDateValue } = await import('../src/cells')
+    const { widgetAccepts } = await import('../src/engine/document')
+    const expected = new Date(Date.UTC(2026, 11, 20, 12, 5))
+    for (const text of ['2026-12-20T12:05:00Z', '2026-12-20T13:05:00+01:00', '2026-12-20T13:05+0100', '2026-12-20T07:05:00-05', '2026-12-20 12:05:00.250Z']) {
+      expect(parseLocalDate(text)?.getTime(), text).toBe(expected.getTime())
+      expect(widgetAccepts('datetime', text), text).toBe(true)
+    }
+    expect(parseLocalDate('2026-12-20T13:05')?.getHours()).toBe(13)
+    expect(parseLocalDate('2026-02-30T13:05Z')).toBeNull()
+    const local = `${expected.getFullYear()}-${String(expected.getMonth() + 1).padStart(2, '0')}-${String(expected.getDate()).padStart(2, '0')}T${String(expected.getHours()).padStart(2, '0')}:${String(expected.getMinutes()).padStart(2, '0')}`
+    expect(editorDateTime('2026-12-20T12:05:00Z')).toBe(local)
+    expect(editorDateTime('2026-12-20 13:05:30')).toBe('2026-12-20T13:05')
+    expect(pickedDateValue('2026-12-21', true, editorDateTime('2026-12-20T12:05:00Z'))).toBe(`2026-12-21T${local.slice(11)}`)
+    expect(widgetAccepts('datetime', '2026-12-20T13:05 Europe')).toBe(false)
+  })
+})
+
 describe('earliest and latest', () => {
   it('keep a whole day a whole day', () => {
     expect(value('[date("2026-05-14T08:30"), date("2026-05-14")].earliest()')).toBe('2026-05-14')

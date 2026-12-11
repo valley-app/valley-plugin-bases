@@ -86,7 +86,7 @@ export function widgetAccepts(widget: string, value: unknown): boolean {
     case 'checkbox': return typeof value === 'boolean'
     case 'number': return typeof value === 'number'
     case 'date': return !value || (typeof value === 'string' && DATE.test(value))
-    case 'datetime': return !value || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(value))
+    case 'datetime': return !value || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(value))
     case 'multitext': case 'tags': case 'aliases':
       return typeof value === 'string' || (Array.isArray(value) && value.filter((v) => v != null).every((v) => typeof v === 'string'))
     case 'text': case 'file': case 'folder': return typeof value === 'string'
