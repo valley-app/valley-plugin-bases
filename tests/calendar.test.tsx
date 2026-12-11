@@ -275,7 +275,7 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     const toolbar = container.querySelector('.base-calendar-toolbar') as HTMLElement
     expect(within(toolbar).getByText('4 notes found')).toBeTruthy()
     expect(within(toolbar).getAllByRole('radio').map((node) => node.textContent)).toEqual(['Day', 'Week', 'Month', 'Year'])
-    expect([...toolbar.children].map((node) => node.className)).toEqual(['base-calendar-title', 'base-calendar-count', 'base-calendar-spacer', 'base-calendar-modes', 'base-picker base-calendar-mode-picker', 'base-calendar-divider', 'base-calendar-nav'])
+    expect([...toolbar.children].map((node) => node.className)).toEqual(['base-calendar-title', 'base-calendar-count', 'base-calendar-spacer', 'base-calendar-modes', 'base-calendar-mode-menu', 'base-calendar-divider', 'base-calendar-nav'])
     expect([...toolbar.querySelectorAll('.base-calendar-nav button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['Previous', 'Today', 'Next'])
   })
 
@@ -287,6 +287,13 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     expect(title.querySelector('.base-calendar-title-short')?.textContent).toBe('Dec 2026')
     const picker = container.querySelector('.base-calendar-mode-picker') as HTMLElement
     expect(picker.textContent).toBe('Month')
+    const style = document.createElement('style')
+    style.textContent = css.replace(/@container[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '')
+    document.head.appendChild(style)
+    expect(getComputedStyle(picker.parentElement as HTMLElement).display).toBe('none')
+    expect(picker.parentElement?.className).toBe('base-calendar-mode-menu')
+    expect(getComputedStyle(container.querySelector('.base-calendar-modes') as HTMLElement).display).not.toBe('none')
+    style.remove()
     const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
     fireEvent.click(picker)
     const items = menu.mock.calls[0][0] as Array<{ label: string; checked: boolean; onSelect(): void }>
@@ -415,7 +422,7 @@ describe('calendar toolbar width styles', () => {
     const rule = (width: number) => new RegExp(`@container base-calendar \\(max-width: ${width}px\\) \\{([^@]*)\\}`).exec(css)?.[1] ?? ''
     expect(css).toContain('container:base-calendar / inline-size')
     expect(rule(700)).toContain('.base-calendar-count { display:none; }')
-    expect(rule(560)).toMatch(/\.base-calendar-modes \{ display:none; \} \.base-calendar-mode-picker \{ display:inline-flex; \}/)
+    expect(rule(560)).toMatch(/\.base-calendar-modes \{ display:none; \} \.base-calendar-mode-menu \{ display:inline-flex; \}/)
     expect(rule(420)).toMatch(/\.base-calendar-title-long \{ display:none; \}[\s\S]*\.base-calendar-title-short \{ display:inline; \}/)
   })
 })

@@ -222,10 +222,11 @@ const css = `
 .base-calendar-divider { flex:none; width:1px; height:14px; margin:0 4px; background:var(--border-light, var(--base-border)); }
 .base-calendar-nav { display:flex; align-items:center; flex:none; gap:2px; }
 /* Narrow calendars give up the note count first, then fold the modes into a dropdown, then shorten the title (December 2026 → Dec 2026). */
-.base-calendar-title-short, .base-calendar-mode-picker { display:none; }
+.base-calendar-title-short, .base-calendar-mode-menu { display:none; }
+.base-calendar-mode-menu { flex:none; }
 .base-calendar-mode-picker { flex:none; height:var(--shell-control-toolbar, 26px); color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); }
 @container base-calendar (max-width: 700px) { .base-calendar-count { display:none; } }
-@container base-calendar (max-width: 560px) { .base-calendar-modes { display:none; } .base-calendar-mode-picker { display:inline-flex; } }
+@container base-calendar (max-width: 560px) { .base-calendar-modes { display:none; } .base-calendar-mode-menu { display:inline-flex; } }
 @container base-calendar (max-width: 420px) {
   .base-calendar-title-long { display:none; }
   .base-calendar-title-short { display:inline; }

@@ -490,8 +490,10 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
             </button>
           ))}
         </div>
-        <Picker className="base-calendar-mode-picker" label={text('layout')} value={mode} options={MODES.map((value) => ({ value, label: text(`calendar_${value}`) }))}
-          onChange={(value) => { if ((MODES as string[]).includes(value)) setMode(value as CalendarMode) }} />
+        <span className="base-calendar-mode-menu">
+          <Picker className="base-calendar-mode-picker" label={text('layout')} value={mode} options={MODES.map((value) => ({ value, label: text(`calendar_${value}`) }))}
+            onChange={(value) => { if ((MODES as string[]).includes(value)) setMode(value as CalendarMode) }} />
+        </span>
         <span className="base-calendar-divider" />
         <div className="base-calendar-nav">
           <button type="button" className="base-icon-button" aria-label={text('calendarPrevious')} title={text('calendarPrevious')} onClick={() => step(-1)}><Icon name="chevron-left" size={16} /></button>
