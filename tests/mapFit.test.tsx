@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
+import { lastMenuItems, rowsWithoutIcons } from './menuIcons'
 
 const maps = vi.hoisted(() => ({ values: [] as any[] }))
 vi.mock('maplibre-gl', () => ({
@@ -15,7 +16,11 @@ vi.mock('maplibre-gl', () => ({
     resized = 0
     pending: number[][] = []
     constructor(readonly options: any) { maps.values.push(this) }
-    on(event: string, callback: any) { if (typeof callback === 'function') this.events.set(event, callback); return this }
+    on(event: string, layerOrCallback: any, callback?: any) {
+      if (typeof layerOrCallback === 'function') this.events.set(event, layerOrCallback)
+      else if (typeof callback === 'function') this.events.set(`${event}:${layerOrCallback}`, callback)
+      return this
+    }
     once(_event: string, callback: () => void) { queueMicrotask(callback) }
     emit(event: string, value?: unknown) { this.events.get(event)?.(value) }
     getContainer() { return this.options.container }
@@ -230,5 +235,19 @@ describe('Map controls', () => {
     fireEvent.click(button('Switch to light map'))
     expect(await screen.findByText('Could not save the map style: Read-only realm')).toBeTruthy()
     expect(mock.api.settings.get().mapThemes).toEqual({ 'Places.base#Places': 'dark', 'Other.base#Places': 'light' })
+  })
+})
+
+describe('Map pin menu', () => {
+  it('draws a glyph next to every action of a pin', async () => {
+    const { mock } = mount('standalone', base())
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    const instance = await map()
+    await waitFor(() => expect(instance.events.has('contextmenu:marker-pins')).toBe(true))
+    act(() => instance.emit('contextmenu:marker-pins', { preventDefault() {}, features: [{ properties: { entryIndex: 0 } }], originalEvent: { clientX: 12, clientY: 34 } }))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 12, y: 34 })
+    expect(lastMenuItems(menu).map((item) => item.id)).toEqual(['open', 'open-tab', 'copy-coordinates'])
+    expect(rowsWithoutIcons(lastMenuItems(menu))).toEqual([])
   })
 })

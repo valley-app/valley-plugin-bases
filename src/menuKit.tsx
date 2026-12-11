@@ -1,5 +1,5 @@
 import { React, api, text } from './runtime'
-import { Icon } from './icons'
+import { Icon, menuIcon } from './icons'
 
 export function SearchField({ value, onChange, label, placeholder = label, className = '', onKeyDown }: {
   value: string
@@ -33,7 +33,8 @@ export function openMenuAt(items: Parameters<typeof api.ui.openMenu>[0], x: numb
   void api.ui.openMenu(items, { x, y })
 }
 
-export interface PickerOption { value: string; label: string }
+/** `icon` names the option's own glyph (a property's type, a view's layout); plain values keep the selection tick in the icon slot. */
+export interface PickerOption { value: string; label: string; icon?: string }
 
 /** Compact value button (`label ⌃⌄`) that opens a Valley menu of options. */
 export function Picker({ value, options, onChange, label, icon, placeholder, disabled, className }: {
@@ -55,7 +56,7 @@ export function Picker({ value, options, onChange, label, icon, placeholder, dis
       disabled={disabled}
       onClick={(event) => {
         void api.ui.openMenu(
-          options.map((option) => ({ id: option.value || '(empty)', label: option.label, type: 'radio' as const, checked: option.value === value, onSelect: () => onChange(option.value) })),
+          options.map((option) => ({ id: option.value || '(empty)', label: option.label, icon: option.icon ? menuIcon(option.icon) : undefined, type: 'radio' as const, checked: option.value === value, onSelect: () => onChange(option.value) })),
           { anchor: event.currentTarget },
         )
       }}

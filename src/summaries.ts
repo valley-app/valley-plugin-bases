@@ -8,6 +8,14 @@ export const SUMMARY_NAMES: Record<string, string> = {
   Variance: 'summaryVariance', P25: 'summaryP25', P75: 'summaryP75', P90: 'summaryP90', CountDistinct: 'summaryCountDistinct', Mode: 'summaryMode',
 }
 
+/** Built-in summary names → menu glyphs; a realm's own summary formulas show the formula glyph. */
+export const SUMMARY_ICONS: Record<string, string> = {
+  Average: 'equal-approximately', Min: 'arrow-down-to-line', Max: 'arrow-up-to-line', Sum: 'sigma', Range: 'move-horizontal',
+  Median: 'align-center-vertical', Stddev: 'activity', Earliest: 'arrow-left-to-line', Latest: 'arrow-right-to-line',
+  Checked: 'check-square', Unchecked: 'square', Empty: 'circle-dashed', Filled: 'circle-dot', Unique: 'fingerprint',
+  Variance: 'chart-spline', P25: 'percent', P75: 'percent', P90: 'percent', CountDistinct: 'hash', Mode: 'chart-column',
+}
+
 const ANY = ['Empty', 'Filled', 'Unique', 'CountDistinct', 'Mode']
 
 /** Summaries offered for a column, chosen by its first non-empty value's type. */

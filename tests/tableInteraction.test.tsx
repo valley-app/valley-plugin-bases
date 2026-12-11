@@ -7,6 +7,7 @@ import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import css from '../src/styles'
 import { register } from '../src/index'
+import { rowsWithoutIcons } from './menuIcons'
 
 type Place = 'standalone' | 'embed' | 'code block'
 const PLACES: Place[] = ['standalone', 'embed', 'code block']
@@ -205,6 +206,8 @@ describe.each(PLACES)('column header menu (%s)', (place) => {
     expect(menuIds(menu)).not.toContain('edit-formula')
     expect(lastMenu(menu)[0].label).toBe('Edit property…')
     expect(menuIds(menu)).toEqual(expect.arrayContaining(['hide', 'summarize', 'group', 'asc', 'desc']))
+    expect(lastMenu(menu).find((item) => item.id === 'property-type')!.submenu!.length).toBeGreaterThan(1)
+    expect(rowsWithoutIcons(lastMenu(menu))).toEqual([])
     choose(menu, 'edit-property')
     const dialog = await screen.findByRole('dialog', { name: 'Edit title' })
     expect(dialog.querySelector('.is-back')).toBeNull()
@@ -223,6 +226,7 @@ describe.each(PLACES)('column header menu (%s)', (place) => {
     await waitFor(() => expect(menuIds(menu)).toContain('edit-formula'))
     expect(menuIds(menu)).not.toContain('edit-property')
     expect(lastMenu(menu)[0].label).toBe('Edit formula…')
+    expect(rowsWithoutIcons(lastMenu(menu))).toEqual([])
     choose(menu, 'edit-formula')
     await screen.findByRole('dialog', { name: 'Edit shout' })
     const input = await screen.findByRole('combobox', { name: 'Formula' }) as HTMLTextAreaElement
@@ -247,6 +251,7 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     expect(menuIds(menu).filter((id) => id !== '-')).toEqual(['open', 'open-tab', 'open-right', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
     expect(lastMenu(menu).find((item) => item.id === 'reveal-system')!.label).toBe('Reveal in Finder')
     expect(lastMenu(menu).find((item) => item.id === 'delete')!.danger).toBe(true)
+    expect(rowsWithoutIcons(lastMenu(menu))).toEqual([])
     choose(menu, 'copy-path')
     expect(clipboard).toHaveBeenCalledWith('Alpha.md')
     choose(menu, 'reveal-files')
@@ -279,6 +284,7 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     await waitFor(() => expect(menu).toHaveBeenCalled())
     expect(menuIds(menu)).toContain('open')
     expect(menuIds(menu)).not.toContain('copy-value')
+    expect(rowsWithoutIcons(lastMenu(menu))).toEqual([])
     choose(menu, 'copy-path')
     expect(clipboard).toHaveBeenCalledWith('Beta.md')
   })
@@ -330,6 +336,7 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     expect(menuIds(menu)[0]).toBe('copy-value')
     expect(lastMenu(menu)[0].label).toBe('Copy value')
     expect(menuIds(menu)).toEqual(expect.arrayContaining(['open', 'rename', 'copy-path', 'delete']))
+    expect(rowsWithoutIcons(lastMenu(menu))).toEqual([])
     choose(menu, 'copy-value')
     expect(clipboard).toHaveBeenLastCalledWith('Alpha')
     fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'note.when'))

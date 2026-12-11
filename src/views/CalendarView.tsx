@@ -1,6 +1,6 @@
 import { React, api, text } from '../runtime'
 import type { UiMenuTarget } from '@valley/plugin-sdk'
-import { Icon } from '../icons'
+import { Icon, menuIcon } from '../icons'
 import { Picker, openMenuAt } from '../menuKit'
 import { fileMenuItems } from '../fileMenu'
 import { formatTime, type CellActions } from '../cells'
@@ -72,7 +72,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const weekStart = weekStartIndex(view.options.weekStartDay)
   const language = api.ui.language()
   if (!startKey) {
-    const options = controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.ctime' || column.key === 'file.mtime').map((column) => ({ value: displayPropertyId(column.key), label: column.label }))
+    const options = controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.ctime' || column.key === 'file.mtime').map((column) => ({ value: displayPropertyId(column.key), label: column.label, icon: column.icon }))
     return (
       <div className="base-view base-kanban-placeholder base-calendar-placeholder">
         <Icon name="calendar" size={28} />
@@ -176,7 +176,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     mouse.preventDefault()
     mouse.stopPropagation()
     const anchor = mouse.currentTarget as HTMLElement
-    const edits = editableStart && event.row.hasFrontmatter ? [{ id: 'change-date', label: text('changeDate'), onSelect: () => changeDate(event, anchor) }] : []
+    const edits = editableStart && event.row.hasFrontmatter ? [{ id: 'change-date', label: text('changeDate'), icon: menuIcon('calendar'), onSelect: () => changeDate(event, anchor) }] : []
     openMenuAt(fileMenuItems(event.row.id, anchor, actions.openFile, edits), mouse.clientX, mouse.clientY)
   }
   // Moves the event to a picked start; its end moves by the same amount, so the event keeps its length.
@@ -254,6 +254,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     openMenuAt(eventsOnDay(events, day).map((event) => ({
       id: event.row.id,
       label: event.allDay ? title(event) : `${formatTime(event.start)} ${title(event)}`,
+      icon: menuIcon(event.allDay ? 'calendar' : 'clock'),
       onSelect: (context?: { newTab?: boolean }) => actions.openFile(event.row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined),
     })), mouse.clientX, mouse.clientY)
   }

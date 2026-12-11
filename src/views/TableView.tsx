@@ -1,15 +1,15 @@
 import { React, api, text } from '../runtime'
 import { isMap, parseDocument } from 'yaml'
-import { Icon } from '../icons'
+import { Icon, menuIcon } from '../icons'
 import { openMenuAt } from '../menuKit'
 import { CellValue, PropertyEditor, displayDate, mismatchesType, LinkSource, type CellActions } from '../cells'
 import { fileMenuItems } from '../fileMenu'
-import { RESERVED_WIDGETS, cellText, displayPropertyId, rawCellText } from '../engine/document'
+import { RESERVED_WIDGETS, WIDGET_ICONS, cellText, displayPropertyId, rawCellText } from '../engine/document'
 import { PROPERTY_TYPES, type PropertyTypeName } from '../propertyTypes'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
 import { actionValue, stringValue, useBaseViewActions, useLiveBaseController } from '../viewActions'
-import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
+import { SUMMARY_ICONS, SUMMARY_NAMES, summaryNamesFor } from '../summaries'
 import { PropertyOptions } from '../menus'
 import { VIRTUAL_CELL_BUDGET, VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
@@ -275,17 +275,17 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const header = event.currentTarget as HTMLElement
     openMenuAt([
       column.kind === 'formula'
-        ? { id: 'edit-formula', label: text('editFormulaMenu'), onSelect: () => editProperty(column, header) }
-        : { id: 'edit-property', label: text('editPropertyMenu'), onSelect: () => editProperty(column, header) },
+        ? { id: 'edit-formula', label: text('editFormulaMenu'), icon: menuIcon('square-function'), onSelect: () => editProperty(column, header) }
+        : { id: 'edit-property', label: text('editPropertyMenu'), icon: menuIcon('square-pen'), onSelect: () => editProperty(column, header) },
       { type: 'separator' as const },
-      ...(column.kind === 'note' && !RESERVED_WIDGETS[displayPropertyId(column.key).toLowerCase()] ? [{ id: 'property-type', label: text('propertyType'), submenu: propertyTypeMenu(column) }] : []),
-      { id: 'hide', label: text('hideColumn'), onSelect: () => controller.setOrder(view.columns.filter((item) => item.key !== column.key).map((item) => item.key)) },
-      { id: 'summarize', label: text('summarize'), submenu: summaryMenu(column.key, values) },
-      ...(!UNGROUPABLE.has(column.key) && column.widget !== 'aliases' ? [{ id: 'group', label: text('groupByProperty'), onSelect: () => controller.setGroupBy({ property: column.key, direction: 'ASC' }) }] : []),
+      ...(column.kind === 'note' && !RESERVED_WIDGETS[displayPropertyId(column.key).toLowerCase()] ? [{ id: 'property-type', label: text('propertyType'), icon: menuIcon('shapes'), submenu: propertyTypeMenu(column) }] : []),
+      { id: 'hide', label: text('hideColumn'), icon: menuIcon('eye-off'), onSelect: () => controller.setOrder(view.columns.filter((item) => item.key !== column.key).map((item) => item.key)) },
+      { id: 'summarize', label: text('summarize'), icon: menuIcon('sigma'), submenu: summaryMenu(column.key, values) },
+      ...(!UNGROUPABLE.has(column.key) && column.widget !== 'aliases' ? [{ id: 'group', label: text('groupByProperty'), icon: menuIcon('group'), onSelect: () => controller.setGroupBy({ property: column.key, direction: 'ASC' }) }] : []),
       { type: 'separator' as const },
-      { id: 'asc', label: text('sortAZ'), type: 'checkbox' as const, checked: current?.direction === 'ASC', onSelect: () => controller.setSortProperty(column.key, 'ASC') },
-      { id: 'desc', label: text('sortZA'), type: 'checkbox' as const, checked: current?.direction === 'DESC', onSelect: () => controller.setSortProperty(column.key, 'DESC') },
-      ...(current ? [{ id: 'clear', label: text('clearSort'), danger: true, onSelect: () => controller.setSortProperty(column.key, 'NONE') }] : []),
+      { id: 'asc', label: text('sortAZ'), icon: menuIcon('arrow-down-az'), type: 'checkbox' as const, checked: current?.direction === 'ASC', onSelect: () => controller.setSortProperty(column.key, 'ASC') },
+      { id: 'desc', label: text('sortZA'), icon: menuIcon('arrow-down-za'), type: 'checkbox' as const, checked: current?.direction === 'DESC', onSelect: () => controller.setSortProperty(column.key, 'DESC') },
+      ...(current ? [{ id: 'clear', label: text('clearSort'), icon: menuIcon('x'), danger: true, onSelect: () => controller.setSortProperty(column.key, 'NONE') }] : []),
     ], event.clientX, event.clientY)
   }
   const propertyTypeMenu = (column: BaseColumn) => {
@@ -296,9 +296,9 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       controller.setPropertyType(property, type)
     }
     return [
-      { id: 'type-auto', label: text('typeAutomatic'), type: 'radio' as const, checked: !assigned, onSelect: () => choose(null) },
+      { id: 'type-auto', label: text('typeAutomatic'), icon: menuIcon('wand-sparkles'), type: 'radio' as const, checked: !assigned, onSelect: () => choose(null) },
       { type: 'separator' as const },
-      ...PROPERTY_TYPES.map((type) => ({ id: `type-${type}`, label: text(`type.${type}`), type: 'radio' as const, checked: assigned?.[1] === type, onSelect: () => choose(type) })),
+      ...PROPERTY_TYPES.map((type) => ({ id: `type-${type}`, label: text(`type.${type}`), icon: menuIcon(WIDGET_ICONS[type === 'list' ? 'multitext' : type]), type: 'radio' as const, checked: assigned?.[1] === type, onSelect: () => choose(type) })),
     ]
   }
   const editProperty = (column: BaseColumn, anchor: HTMLElement): void => {
@@ -314,8 +314,8 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     const current = view.summaries?.[key]?.name
     const names = [...summaryNamesFor(values), ...Object.keys(controller.raw.summaries ?? {})]
     return [
-      { id: 'none', label: text('none'), type: 'checkbox' as const, checked: !current, onSelect: () => controller.setSummary(key, null) },
-      ...[...new Set(names)].map((name) => ({ id: `summary:${name}`, label: SUMMARY_NAMES[name] ? text(SUMMARY_NAMES[name]) : name, type: 'checkbox' as const, checked: current === name, onSelect: () => controller.setSummary(key, name) })),
+      { id: 'none', label: text('none'), icon: menuIcon('ban'), type: 'checkbox' as const, checked: !current, onSelect: () => controller.setSummary(key, null) },
+      ...[...new Set(names)].map((name) => ({ id: `summary:${name}`, label: Object.hasOwn(SUMMARY_NAMES, name) ? text(SUMMARY_NAMES[name]) : name, icon: menuIcon(Object.hasOwn(SUMMARY_ICONS, name) ? SUMMARY_ICONS[name] : 'square-function'), type: 'checkbox' as const, checked: current === name, onSelect: () => controller.setSummary(key, name) })),
     ]
   }
 
@@ -485,7 +485,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
             >
               {summary ? (
                 <span className="base-summary-content">
-                  <span className="base-summary-name">{SUMMARY_NAMES[summary.name] ? text(SUMMARY_NAMES[summary.name]) : summary.name}</span>
+                  <span className="base-summary-name">{Object.hasOwn(SUMMARY_NAMES, summary.name) ? text(SUMMARY_NAMES[summary.name]) : summary.name}</span>
                   <span className="base-summary-value">{summary.value === null ? <span className="base-summary-empty">{text('emptyValue')}</span> : <CellValue cell={summary.value} actions={actions} />}</span>
                 </span>
               ) : (
@@ -517,7 +517,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         if (link || !column) { openMenuAt(fileMenuItems(link || row.id, anchor, actions.openFile), event.clientX, event.clientY); return }
         const value = cellDisplayText(column, row)
         openMenuAt([
-          ...(value ? [{ id: 'copy-value', label: text('copyValue'), onSelect: () => void api.ui.writeClipboardText(value).catch(() => undefined) }, { type: 'separator' as const }] : []),
+          ...(value ? [{ id: 'copy-value', label: text('copyValue'), icon: menuIcon('clipboard-copy'), onSelect: () => void api.ui.writeClipboardText(value).catch(() => undefined) }, { type: 'separator' as const }] : []),
           ...fileMenuItems(row.id, anchor, actions.openFile),
         ], event.clientX, event.clientY)
       }}

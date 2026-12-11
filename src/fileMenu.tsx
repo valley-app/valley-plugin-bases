@@ -1,6 +1,7 @@
 import type { UiMenuItem } from '@valley/plugin-sdk'
 import { React, api, text } from './runtime'
 import type { CellActions } from './cells'
+import { menuIcon } from './icons'
 
 /** Files the guarded text-document API can rename and move to the trash. */
 const TEXT_FILE = /\.(md|markdown|txt|base|canvas|json|csv)$/i
@@ -82,17 +83,17 @@ async function deleteFile(path: string): Promise<void> {
 export function fileMenuItems(path: string, anchor: HTMLElement, openFile: CellActions['openFile'], edits: UiMenuItem[] = []): UiMenuItem[] {
   const editable = TEXT_FILE.test(path)
   return [
-    { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => openFile(path, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-    { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(path, undefined, { newTab: true }) },
-    { id: 'open-right', label: text('openToTheRight'), onSelect: () => void api.workspace.openFile(path, undefined, { split: 'right' }) },
+    { id: 'open', label: text('open'), icon: menuIcon('log-in'), onSelect: (context?: { newTab?: boolean }) => openFile(path, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
+    { id: 'open-tab', label: text('openInNewTab'), icon: menuIcon('panels-top-left'), onSelect: () => void api.workspace.openFile(path, undefined, { newTab: true }) },
+    { id: 'open-right', label: text('openToTheRight'), icon: menuIcon('columns-2'), onSelect: () => void api.workspace.openFile(path, undefined, { split: 'right' }) },
     { type: 'separator' },
     ...edits,
-    ...(editable ? [{ id: 'rename', label: text('renameFile'), onSelect: () => renameFile(path, anchor) }] : []),
-    { id: 'copy-path', label: text('copyPath'), onSelect: () => void api.ui.writeClipboardText(path).catch(() => undefined) },
+    ...(editable ? [{ id: 'rename', label: text('renameFile'), icon: menuIcon('pencil'), onSelect: () => renameFile(path, anchor) }] : []),
+    { id: 'copy-path', label: text('copyPath'), icon: menuIcon('copy'), onSelect: () => void api.ui.writeClipboardText(path).catch(() => undefined) },
     { type: 'separator' },
-    { id: 'open-default', label: text('openInDefaultApp'), onSelect: () => api.files.openWithDefaultApp(path) },
-    { id: 'reveal-files', label: text('revealInFiles'), onSelect: () => api.workspace.revealInFiles(path) },
-    { id: 'reveal-system', label: api.files.revealLabel(), onSelect: () => api.files.revealInFinder(path) },
-    ...(editable ? [{ type: 'separator' as const }, { id: 'delete', label: text('deleteFile'), danger: true, onSelect: () => void deleteFile(path) }] : []),
+    { id: 'open-default', label: text('openInDefaultApp'), icon: menuIcon('square-arrow-out-up-right'), onSelect: () => api.files.openWithDefaultApp(path) },
+    { id: 'reveal-files', label: text('revealInFiles'), icon: menuIcon('folder-tree'), onSelect: () => api.workspace.revealInFiles(path) },
+    { id: 'reveal-system', label: api.files.revealLabel(), icon: menuIcon('folder-open'), onSelect: () => api.files.revealInFinder(path) },
+    ...(editable ? [{ type: 'separator' as const }, { id: 'delete', label: text('deleteFile'), icon: menuIcon('trash-2'), danger: true, onSelect: () => void deleteFile(path) }] : []),
   ]
 }

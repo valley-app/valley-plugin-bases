@@ -1,5 +1,6 @@
 import { React, api, text } from '../runtime'
 import { openMenuAt } from '../menuKit'
+import { menuIcon } from '../icons'
 import { CellValue, RichText, LinkSource, mismatchesType, type CellActions } from '../cells'
 import { cellText, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
@@ -75,8 +76,8 @@ export function ListView({ view, rows, actions }: { view: BaseEvaluatedView; row
         onContextMenu={(event) => {
           event.preventDefault()
           openMenuAt([
-            { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-            { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
+            { id: 'open', label: text('open'), icon: menuIcon('log-in'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
+            { id: 'open-tab', label: text('openInNewTab'), icon: menuIcon('panels-top-left'), onSelect: () => void api.workspace.openFile(row.id, undefined, { newTab: true }) },
           ], event.clientX, event.clientY)
         }}
       >

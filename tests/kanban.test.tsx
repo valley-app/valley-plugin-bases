@@ -7,6 +7,7 @@ import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { evaluateBase } from '../src/engine/document'
+import { rowsWithoutIcons } from './menuIcons'
 
 const BOARD = [
   'views:',
@@ -175,6 +176,7 @@ describe('Kanban view states', () => {
     fireEvent.click(within(container.querySelector('.base-kanban-placeholder') as HTMLElement).getByRole('button', { name: 'Group by' }))
     const items = menu.mock.calls[0][0] as Array<{ label: string; onSelect: () => void }>
     expect(items.map((item) => item.label)).not.toContain('file name')
+    expect(rowsWithoutIcons(menu.mock.calls[0][0])).toEqual([])
     act(() => items.find((item) => item.label === 'status')!.onSelect())
     await waitFor(async () => expect((await savedBase()).views[0].groupBy).toEqual({ property: 'status', direction: 'ASC' }))
   })

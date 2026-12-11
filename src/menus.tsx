@@ -90,7 +90,7 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
   const [name, setName] = React.useState(view.name ?? '')
   const update = (patch: Partial<BaseEditableView> & Record<string, unknown>): void =>
     controller.viewsPatch(views.map((item, i) => (i === index ? ({ ...item, ...patch } as BaseEditableView) : item)))
-  const properties: PickerOption[] = [{ value: '', label: text('none') }, ...controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.file').map((column) => ({ value: displayPropertyId(column.key), label: column.label }))]
+  const properties: PickerOption[] = [{ value: '', label: text('none'), icon: 'ban' }, ...controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.file').map((column) => ({ value: displayPropertyId(column.key), label: column.label, icon: column.icon }))]
   const type = view.type ?? 'table'
   const raw = (controller.raw.originalViews[index] ?? {}) as Record<string, unknown>
   useBaseViewActions(controller, { ...controllerActions(controller, index), 'configure-view-back': { effect: 'write', schema: noValue, state: index, run: () => back() } })
@@ -116,7 +116,7 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
       {nameError && <div className="base-option-error">{nameError}</div>}
       <div className="base-option">
         <span className="base-option-label">{text('layout')}</span>
-        <Picker label={text('layout')} value={type} disabled={readonly} options={VIEW_TYPES.map((value) => ({ value, label: text(value) }))} onChange={(next) => update({ type: next })} />
+        <Picker label={text('layout')} value={type} disabled={readonly} options={VIEW_TYPES.map((value) => ({ value, label: text(value), icon: viewIcon(value) }))} onChange={(next) => update({ type: next })} />
       </div>
       {type === 'table' && (
         <div className="base-option">
@@ -265,6 +265,9 @@ function directionLabels(column: BaseColumn | undefined): [string, string] {
   return [text('sortAZ'), text('sortZA')]
 }
 
+const directionOptions = (asc: string, desc: string): PickerOption[] =>
+  [{ value: 'ASC', label: asc, icon: 'arrow-up-narrow-wide' }, { value: 'DESC', label: desc, icon: 'arrow-down-wide-narrow' }]
+
 const GROUP_EXCLUDED = ['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename']
 
 export function SortMenu({ controller }: { controller: BaseController }) {
@@ -273,7 +276,7 @@ export function SortMenu({ controller }: { controller: BaseController }) {
   const readonly = controller.readonly
   const [sort, setSort] = React.useState(view.sort.map((rule) => ({ ...rule })))
   const [pending, setPending] = React.useState(false)
-  const options = controller.available.map((column) => ({ value: column.key, label: column.label }))
+  const options = controller.available.map((column) => ({ value: column.key, label: column.label, icon: column.icon }))
   const columnOf = (key: string) => controller.available.find((column) => column.key === key)
   const save = (next: typeof sort): void => {
     setSort(next)
@@ -282,7 +285,7 @@ export function SortMenu({ controller }: { controller: BaseController }) {
   const reorder = useReorder((from, to) => { const next = [...sort]; next.splice(to, 0, next.splice(from, 1)[0]); save(next) }, 'sort')
   const direction = (property: string | undefined, value: 'ASC' | 'DESC', onChange: (value: 'ASC' | 'DESC') => void) => {
     const [asc, desc] = directionLabels(property ? columnOf(property) : undefined)
-    return <Picker label={text('direction')} value={value} disabled={readonly} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]} onChange={(next) => onChange(next as 'ASC' | 'DESC')} />
+    return <Picker label={text('direction')} value={value} disabled={readonly} options={directionOptions(asc, desc)} onChange={(next) => onChange(next as 'ASC' | 'DESC')} />
   }
   return (
     <div className="base-menu base-sort-menu">
@@ -320,7 +323,7 @@ export function GroupMenu({ controller }: { controller: BaseController }) {
   const columnOf = (key: string) => controller.available.find((column) => column.key === key)
   const options = controller.available
     .filter((column) => !GROUP_EXCLUDED.includes(column.key) && column.widget !== 'aliases')
-    .map((column) => ({ value: column.key, label: column.label }))
+    .map((column) => ({ value: column.key, label: column.label, icon: column.icon }))
   const [asc, desc] = directionLabels(group ? columnOf(group.property) : undefined)
   return (
     <div className="base-menu base-group-menu">
@@ -329,7 +332,7 @@ export function GroupMenu({ controller }: { controller: BaseController }) {
         <span className="base-picker-group">
           <Picker label={text('groupBy')} icon={group ? columnOf(group.property)?.icon : undefined} value={group?.property ?? ''} placeholder={text('property')} disabled={readonly}
             options={options} onChange={(property) => controller.setGroupBy({ property, direction: group?.direction ?? 'ASC' })} />
-          <Picker label={text('direction')} value={group?.direction ?? 'ASC'} disabled={readonly || !group} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]}
+          <Picker label={text('direction')} value={group?.direction ?? 'ASC'} disabled={readonly || !group} options={directionOptions(asc, desc)}
             onChange={(next) => group && controller.setGroupBy({ property: group.property, direction: next as 'ASC' | 'DESC' })} />
         </span>
         <IconButton icon="trash-2" label={text('removeGroup')} disabled={readonly || !group} onClick={() => controller.setGroupBy(null)} />
@@ -497,7 +500,7 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath, i
         ) : (
           <>
             <Picker label={text('property')} icon={column?.icon} value={filter.property} placeholder={text('property')} disabled={readonly}
-              options={properties.map((item) => ({ value: item.key, label: item.label }))}
+              options={properties.map((item) => ({ value: item.key, label: item.label, icon: item.icon }))}
               onChange={(property) => {
                 const nextKind = kindOf(property, properties.find((item) => item.key === property))
                 const nextOps = operatorsFor(nextKind)
@@ -636,7 +639,7 @@ export function FilterPanel({ controller }: { controller: BaseController }) {
     <div className="base-filter-panel" onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
       <div className="base-filter-panel-header">
         <Picker className="base-filter-panel-view" label={text('views')} icon={viewIcon(view.type)} value={String(controller.index)}
-          options={controller.doc.views.map((item, index) => ({ value: String(index), label: item.name }))}
+          options={controller.doc.views.map((item, index) => ({ value: String(index), label: item.name, icon: viewIcon(item.type) }))}
           onChange={(next) => controller.setActive(Number(next))} />
         <span className="base-filter-panel-count" role="status">{text(count === 1 ? 'resultOne' : 'resultMany', { count })}</span>
       </div>

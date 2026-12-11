@@ -35,7 +35,7 @@ export function KanbanView({ controller, view, rows, actions }: { controller: Ba
   const drag = React.useRef<Drag | null>(null)
   const groupBy = view.groupBy
   if (!groupBy || !view.groups) {
-    const options = controller.available.filter((column) => !UNGROUPABLE.includes(column.key) && column.widget !== 'aliases').map((column) => ({ value: column.key, label: column.label }))
+    const options = controller.available.filter((column) => !UNGROUPABLE.includes(column.key) && column.widget !== 'aliases').map((column) => ({ value: column.key, label: column.label, icon: column.icon }))
     return (
       <div className="base-view base-kanban-placeholder">
         <Icon name="square-kanban" size={28} />

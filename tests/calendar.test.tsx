@@ -11,6 +11,7 @@ import {
   calendarEvents, formatMoment, layoutSpans, layoutTimed, monthWeeks, parseMoment, startOfWeek, weekStartIndex,
 } from '../src/calendarLayout'
 import type { BaseRow } from '../src/engine/types'
+import { rowsWithoutIcons } from './menuIcons'
 
 const CALENDAR = [
   'views:',
@@ -299,6 +300,8 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     const items = menu.mock.calls[0][0] as Array<{ label: string; checked: boolean; onSelect(): void }>
     expect(items.map((item) => item.label)).toEqual(['Day', 'Week', 'Month', 'Year'])
     expect(items.find((item) => item.checked)?.label).toBe('Month')
+    // Plain values carry no glyph, so the host draws the selection tick in the icon slot.
+    expect(menu.mock.calls[0][0].every((item) => item.icon === undefined && item.type === 'radio')).toBe(true)
     act(() => { items[0].onSelect() })
     expect(screen.getByRole('radio', { name: 'Day' }).getAttribute('aria-checked')).toBe('true')
     expect(container.querySelector('.base-calendar-title-long')?.textContent).toBe('Thursday, December 10, 2026')
@@ -475,6 +478,7 @@ describe.each(PLACES)('calendar month overflow (%s)', (place) => {
     fireEvent.click(within(day(container, '2026-12-09').parentElement as HTMLElement).getByRole('button', { name: '+6 more' }))
     const items = menu.mock.calls[0][0] as Array<{ label: string; onSelect(): void }>
     expect(items.map((item) => item.label)).toEqual(['Long', ...Array.from({ length: 8 }, (_, index) => `Event ${index + 1}`)])
+    expect(rowsWithoutIcons(menu.mock.calls[0][0])).toEqual([])
     for (const item of items.slice(3)) act(() => { item.onSelect() })
     await waitFor(() => expect(open).toHaveBeenCalledTimes(6))
     expect(open.mock.calls.map((call) => call[0])).toEqual(['Event 3.md', 'Event 4.md', 'Event 5.md', 'Event 6.md', 'Event 7.md', 'Event 8.md'])
@@ -491,6 +495,7 @@ describe.each(PLACES)('calendar month overflow (%s)', (place) => {
     const items = menu.mock.calls.at(-1)![0] as Array<{ id?: string; onSelect?(context?: { newTab?: boolean }): void }>
     expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 40, y: 60 })
     expect(items.map((item) => item.id).filter(Boolean)).toEqual(['open', 'open-tab', 'open-right', 'change-date', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
+    expect(rowsWithoutIcons(menu.mock.calls.at(-1)![0])).toEqual([])
     act(() => { items.find((item) => item.id === 'open-right')!.onSelect!() })
     expect(open).toHaveBeenCalledWith('Review.md', undefined, { split: 'right' })
     act(() => { items.find((item) => item.id === 'copy-path')!.onSelect!() })
@@ -565,6 +570,7 @@ describe('calendar view states', () => {
     fireEvent.click(await within(views).findByRole('button', { name: /Week starts on/ }))
     const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect(): void }>
     expect(items.map((item) => item.label)).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
+    expect(menu.mock.calls.at(-1)![0].every((item) => item.icon === undefined)).toBe(true)
     act(() => { items.find((item) => item.label === 'Wednesday')!.onSelect() })
     await waitFor(async () => expect((await savedBase()).views[0].weekStartDay).toBe('wednesday'))
     await waitFor(() => expect(container.querySelector('.base-calendar-month .base-calendar-day')?.getAttribute('data-day')).toBe('2026-11-25'))
@@ -584,6 +590,7 @@ describe('calendar view states', () => {
     fireEvent.click(more)
     const items = menu.mock.calls[0][0] as Array<{ label: string; onSelect(): void }>
     expect(items.map((item) => item.label)).toEqual(['Task 1', 'Task 2', 'Task 3', 'Task 4', 'Task 5', 'Task 6'])
+    expect(rowsWithoutIcons(menu.mock.calls[0][0])).toEqual([])
     act(() => { items[5].onSelect() })
     await waitFor(() => expect(open).toHaveBeenCalledWith('Task 6.md', undefined, { newTab: false }))
   })
@@ -594,6 +601,7 @@ describe('calendar view states', () => {
     const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
     fireEvent.click(screen.getByRole('button', { name: /Start date/ }))
     const items = menu.mock.calls[0][0] as Array<{ label: string; onSelect(): void }>
+    expect(rowsWithoutIcons(menu.mock.calls[0][0])).toEqual([])
     act(() => { items.find((item) => item.label === 'start')!.onSelect() })
     await waitFor(async () => expect((await savedBase()).views[0].startDate).toBe('note.start'))
   })
