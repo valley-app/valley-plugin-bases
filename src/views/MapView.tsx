@@ -13,6 +13,19 @@ const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/bright'
 const DARK_STYLE = 'https://tiles.openfreemap.org/styles/dark'
 const DEFAULT_ZOOM = 4
 const DEFAULT_HEIGHT = 400
+/** Plugin setting: `{ "<base path>#<view name>": "dark" | "light" }`, a map style chosen instead of the app's palette. */
+const MAP_THEMES = 'mapThemes'
+type MapTheme = 'dark' | 'light'
+
+function storedThemes(): Record<string, unknown> {
+  try {
+    const value = api.settings.get()[MAP_THEMES]
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  } catch { return {} }
+}
+function subscribeSettings(listener: () => void): () => void {
+  try { return api.settings.subscribe(listener) } catch { return () => {} }
+}
 
 function parseCoordinate(value: unknown): number | null {
   if (typeof value === 'number') return Number.isNaN(value) ? null : value
@@ -212,7 +225,14 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
   const container = React.useRef<HTMLDivElement>(null)
   const mapRef = React.useRef<MapLibre | null>(null)
   const [palette, setPalette] = React.useState('')
-  const dark = palette.startsWith('dark')
+  const themeKey = `${controller.relPath}#${view.name}`
+  const stored = React.useSyncExternalStore(subscribeSettings, () => storedThemes()[themeKey])
+  const [chosen, setChosen] = React.useState<{ key: string; theme: MapTheme | null } | null>(null)
+  const override: MapTheme | null = chosen?.key === themeKey ? chosen.theme : stored === 'dark' || stored === 'light' ? stored : null
+  // The choice shows at once; it gives way to the saved setting once that holds the same value.
+  React.useEffect(() => { if (chosen && (chosen.key !== themeKey || (stored ?? null) === chosen.theme)) setChosen(null) }, [chosen, stored, themeKey])
+  const hostDark = palette.startsWith('dark')
+  const dark = override ? override === 'dark' : hostDark
   const [loaded, setLoaded] = React.useState(false)
   const [library, setLibrary] = React.useState<typeof import('maplibre-gl') | null>(null)
   const option = (key: string): unknown => view.options[key]
@@ -252,9 +272,43 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
   const live = React.useRef({ points, columns: view.columns, hidden: new Set<string>(), actions })
   live.current = { points, columns: view.columns, hidden: new Set([coordinateKey, iconKey, colorKey].filter((key): key is string => Boolean(key))), actions }
 
+  // The camera of a map rebuilt for another style: the reader's view survives the switch instead of fitting again.
+  const restore = React.useRef<{ center: [number, number]; zoom: number } | null>(null)
+  const restored = React.useRef(false)
+  const fitPoints = React.useRef<() => void>(() => {})
+  fitPoints.current = () => {
+    const map = mapRef.current
+    if (!map || !library) return
+    map.resize()
+    const bounds = new library.LngLatBounds()
+    points.forEach((point) => bounds.extend([point.coordinates[1], point.coordinates[0]]))
+    if (center) map.setCenter([center[1], center[0]])
+    else if (points.length) map.setCenter(bounds.getCenter())
+    if (configuredZoom) map.setZoom(defaultZoom)
+    else if (points.length) map.fitBounds(bounds, { padding: 20, animate: false })
+  }
+  const ready = (): MapLibre => {
+    const map = mapRef.current
+    if (!map || !loaded) throw Object.assign(new Error('The owning Base map is not ready.'), { outcome: 'not-applied' })
+    return map
+  }
+  /** Shows every pin again, as the first view did, and lets new rows move the camera again. */
+  const fit = (): void => { moved.current = false; fitPoints.current() }
+  const setTheme = (theme: MapTheme): void => {
+    const next = theme === (hostDark ? 'dark' : 'light') ? null : theme
+    setChosen({ key: themeKey, theme: next })
+    const themes = { ...storedThemes() }
+    if (next) themes[themeKey] = next
+    else delete themes[themeKey]
+    void Promise.resolve().then(() => api.settings.set(MAP_THEMES, themes)).then((result) => { if (result && !result.ok) throw new Error(result.error ?? 'The setting was not saved.') })
+      .catch((reason: unknown) => controller.setNotice({ message: text('mapThemeError', { message: reason instanceof Error ? reason.message : String(reason) }) }))
+  }
+
   const [camera, setCamera] = React.useState<unknown>(null)
   useBaseViewActions(controller, {
-    ...Object.fromEntries(['map-zoom-in', 'map-zoom-out'].map(id => [id, { effect: 'write' as const, schema: noValue, state: [loaded, camera], run: () => { const map = mapRef.current; if (!map || !loaded) throw Object.assign(new Error('The owning Base map is not ready.'), { outcome: 'not-applied' }); moved.current = true; if (id === 'map-zoom-in') map.zoomIn({ duration: 0 }); else map.zoomOut({ duration: 0 }); return { zoom: map.getZoom() } } }])),
+    ...Object.fromEntries(['map-zoom-in', 'map-zoom-out'].map(id => [id, { effect: 'write' as const, schema: noValue, state: [loaded, camera], run: () => { const map = ready(); moved.current = true; if (id === 'map-zoom-in') map.zoomIn({ duration: 0 }); else map.zoomOut({ duration: 0 }); return { zoom: map.getZoom() } } }])),
+    'map-fit': { effect: 'write', schema: noValue, state: [loaded, camera, moved.current], run: () => { const map = ready(); fit(); return { zoom: map.getZoom() } } },
+    'map-theme': { effect: 'write', schema: { enum: ['dark', 'light'] }, state: dark ? 'dark' : 'light', run: (value: MapTheme) => { ready(); setTheme(value) } },
     'map-copy-coordinates': { effect: 'execute', schema: { enum: points.length ? points.map(point => point.row.id) : [''] }, state: points.map(point => [point.row.id, point.coordinates]), run: row => { const point = points.find(point => point.row.id === row); if (!point) throw Object.assign(new Error('The exact Base map marker is absent.'), { outcome: 'not-applied' }); return controller.api.ui.writeClipboardText(`${point.coordinates[0]}, ${point.coordinates[1]}`) } },
   })
 
@@ -284,11 +338,14 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
   React.useEffect(() => {
     const element = container.current
     if (!element || !library || !palette) return
+    const saved = restore.current
+    restore.current = null
+    restored.current = Boolean(saved)
     const map = new library.Map({
       container: element,
       style: `${PROTOCOL}://fetch/${encodeURIComponent(dark ? DARK_STYLE : LIGHT_STYLE)}`,
-      center: center ? [center[1], center[0]] : [0, 0],
-      zoom: defaultZoom,
+      center: saved ? saved.center : center ? [center[1], center[0]] : [0, 0],
+      zoom: saved ? saved.zoom : defaultZoom,
       minZoom,
       maxZoom,
       attributionControl: { compact: false },
@@ -341,7 +398,10 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
     map.on('moveend', () => setCamera([map.getZoom(), map.getCenter().toArray()]))
     map.on('movestart', (event: { originalEvent?: unknown }) => { if (event.originalEvent) moved.current = true })
     map.once('style.load', () => setLoaded(true))
-    return () => { window.clearTimeout(hideTimer); popup?.remove(); map.remove(); mapRef.current = null; fitted.current = null; moved.current = false; setLoaded(false) }
+    return () => {
+      if (moved.current) { const [lng, lat] = map.getCenter().toArray(); restore.current = { center: [lng, lat], zoom: map.getZoom() } }
+      window.clearTimeout(hideTimer); popup?.remove(); map.remove(); mapRef.current = null; fitted.current = null; moved.current = false; setLoaded(false)
+    }
   }, [library, dark, Boolean(palette)])
 
   // A map laid out at zero size (a collapsed embed, a hidden tab) fits its markers into nothing; it fits again once it has room.
@@ -403,24 +463,29 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
     if (fitted.current === fitKey || !sized) return
     const cameraChanged = !fitted.current || JSON.parse(fitted.current)[0] !== cameraKey
     fitted.current = fitKey
+    if (restored.current) { restored.current = false; moved.current = true; return }
     if (moved.current && !cameraChanged) return
     if (cameraChanged) moved.current = false
-    map.resize()
-    const bounds = new library.LngLatBounds()
-    points.forEach((point) => bounds.extend([point.coordinates[1], point.coordinates[0]]))
-    if (center) map.setCenter([center[1], center[0]])
-    else if (points.length) map.setCenter(bounds.getCenter())
-    if (configuredZoom) map.setZoom(defaultZoom)
-    else if (points.length) map.fitBounds(bounds, { padding: 20, animate: false })
+    fitPoints.current()
   }, [library, loaded, points, minZoom, maxZoom, cameraKey, pointsKey, sized, palette])
 
   return (
-    <div className={`base-view base-map-view${dark ? ' is-dark' : ''}`} style={embedded ? { height } : undefined}>
+    <div className={`base-view base-map-view${dark ? ' is-dark' : ''}`} data-map-theme={dark ? 'dark' : 'light'} style={embedded ? { height } : undefined}>
       <div ref={container} className="base-map" />
       <div className="base-map-controls">
-        <button type="button" className="base-map-control" aria-label={text('zoomIn')} onClick={() => mapRef.current?.zoomIn()}><Icon name="plus" size={16} /></button>
-        <button type="button" className="base-map-control" aria-label={text('zoomOut')} onClick={() => mapRef.current?.zoomOut()}><Icon name="minus" size={16} /></button>
+        <MapControl icon="crosshair" label={text('mapFit')} onClick={fit} />
+        <MapControl icon="plus" label={text('zoomIn')} onClick={() => { moved.current = true; mapRef.current?.zoomIn() }} />
+        <MapControl icon="minus" label={text('zoomOut')} onClick={() => { moved.current = true; mapRef.current?.zoomOut() }} />
+        <MapControl icon={dark ? 'moon' : 'sun'} label={text(dark ? 'mapLight' : 'mapDark')} onClick={() => setTheme(dark ? 'light' : 'dark')} />
       </div>
     </div>
+  )
+}
+
+function MapControl({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="base-map-control" aria-label={label} title={label} data-tooltip-placement="left" onClick={onClick}>
+      <Icon name={icon} size={16} />
+    </button>
   )
 }

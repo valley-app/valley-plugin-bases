@@ -461,5 +461,15 @@
   "bases.type.number": "数字",
   "bases.type.checkbox": "复选框",
   "bases.type.date": "日期",
-  "bases.type.datetime": "日期和时间"
+  "bases.type.datetime": "日期和时间",
+  "bases.detail.baseView": "当前视图",
+  "bases.detail.results": "结果",
+  "bases.detail.filters": "筛选条件",
+  "bases.filterCountOne": "{{count}} 个筛选条件",
+  "bases.filterCountMany": "{{count}} 个筛选条件",
+  "bases.filterPanelUnavailable": "在标签页中打开此 Base 以查看其筛选条件。",
+  "bases.mapFit": "显示所有标记",
+  "bases.mapDark": "切换到深色地图",
+  "bases.mapLight": "切换到浅色地图",
+  "bases.mapThemeError": "无法保存地图样式：{{message}}"
 }

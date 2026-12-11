@@ -461,5 +461,15 @@
   "bases.type.number": "Number",
   "bases.type.checkbox": "Checkbox",
   "bases.type.date": "Date",
-  "bases.type.datetime": "Date and time"
+  "bases.type.datetime": "Date and time",
+  "bases.detail.baseView": "Active view",
+  "bases.detail.results": "Results",
+  "bases.detail.filters": "Filters",
+  "bases.filterCountOne": "{{count}} filter",
+  "bases.filterCountMany": "{{count}} filters",
+  "bases.filterPanelUnavailable": "Open this base in a tab to see its filters.",
+  "bases.mapFit": "Show all pins",
+  "bases.mapDark": "Switch to dark map",
+  "bases.mapLight": "Switch to light map",
+  "bases.mapThemeError": "Could not save the map style: {{message}}"
 }

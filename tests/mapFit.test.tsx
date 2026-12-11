@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -20,8 +20,12 @@ vi.mock('maplibre-gl', () => ({
     emit(event: string, value?: unknown) { this.events.get(event)?.(value) }
     getContainer() { return this.options.container }
     getCanvas() { return this.options.container }
-    getZoom() { return 4 }
-    getCenter() { return { toArray: () => [0, 0] } }
+    zoom = 4
+    zooms: string[] = []
+    getZoom() { return this.zoom }
+    getCenter() { return { toArray: () => [3, 5] } }
+    zoomIn() { this.zoom++; this.zooms.push('in') }
+    zoomOut() { this.zoom--; this.zooms.push('out') }
     setCenter(value: unknown) { this.centers.push(value) }
     setZoom() {}
     setMinZoom() {}
@@ -79,15 +83,20 @@ const frontmatter = (text: string): Record<string, unknown> => {
 const base = (filters = '', options = '') => `views:\n  - type: map\n    name: Places\n    coordinates: note.coordinates\n${filters ? `    filters: '${filters}'\n` : ''}${options}`
 
 type Place = 'standalone' | 'embed' | 'code block'
-function mount(place: Place, source: string) {
+function mount(place: Place, source: string, settings: Record<string, unknown> = {}) {
   const files: Record<string, string> = { ...NOTES }
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n`
   else files['Places.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Places.base]]\n'
   const mock = createMockValleyApi({
     manifest: { id: 'bases' },
+    settings,
     files,
     indexEntries: Object.entries(NOTES).map(([relPath, text], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter: frontmatter(text) })),
+  })
+  vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+    vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
+    return () => {}
   })
   register(mock.api)
   const element = (next: string) => place === 'standalone'
@@ -96,7 +105,7 @@ function mount(place: Place, source: string) {
       ? <BaseEditor relPath="Places.base" thisPath="Note.md" embedded />
       : <BaseEditor editableSource relPath="Note.md" thisPath="Note.md" source={next} />
   const view = render(element(source))
-  return { rerender: (next: string) => view.rerender(element(next)) }
+  return { mock, rerender: (next: string) => view.rerender(element(next)) }
 }
 const map = async () => {
   await waitFor(() => expect(maps.values.length).toBeGreaterThan(0))
@@ -167,5 +176,59 @@ describe('Map view fit as rows and size change', () => {
     act(() => { instance.emit('movestart', { originalEvent: new MouseEvent('mousedown') }) })
     view.rerender(base('', '    center: "47.37, 8.54"\n'))
     await waitFor(() => expect(instance.centers).toContainEqual([8.54, 47.37]))
+  })
+})
+
+describe('Map controls', () => {
+  const button = (name: string) => screen.getByRole('button', { name })
+  const style = (instance: { options: { style: string } }) => decodeURIComponent(instance.options.style)
+
+  it('shows every pin again after the reader zoomed and moved the map', async () => {
+    mount('standalone', base())
+    const instance = await map()
+    await waitFor(() => expect(instance.fits).toHaveLength(1))
+    expect([...document.querySelectorAll('.base-map-control')].map(control => control.getAttribute('aria-label'))).toEqual(['Show all pins', 'Zoom in', 'Zoom out', 'Switch to dark map'])
+    fireEvent.click(button('Zoom in'))
+    fireEvent.click(button('Zoom in'))
+    fireEvent.click(button('Zoom out'))
+    expect(instance.zooms).toEqual(['in', 'in', 'out'])
+    act(() => { instance.emit('movestart', { originalEvent: new MouseEvent('mousedown') }) })
+    fireEvent.click(button('Show all pins'))
+    expect(instance.fits).toHaveLength(2)
+    expect(instance.fits[1]).toEqual(instance.fits[0])
+  })
+
+  it('switches only the map between dark and light, keeps the camera and remembers the choice per view', async () => {
+    const { mock } = mount('standalone', base())
+    const light = await map()
+    await waitFor(() => expect(light.fits).toHaveLength(1))
+    expect(style(light)).toContain('/styles/bright')
+    expect(document.querySelector('.base-map-view')).toHaveAttribute('data-map-theme', 'light')
+    fireEvent.click(button('Zoom in'))
+    fireEvent.click(button('Switch to dark map'))
+    await waitFor(() => expect(maps.values).toHaveLength(2))
+    const dark = maps.values[1]
+    expect(style(dark)).toContain('/styles/dark')
+    expect(dark.options).toMatchObject({ center: [3, 5], zoom: 5 })
+    expect(document.querySelector('.base-map-view')).toHaveAttribute('data-map-theme', 'dark')
+    expect(button('Switch to light map')).toBeTruthy()
+    await waitFor(() => expect(mock.api.settings.get().mapThemes).toEqual({ 'Places.base#Places': 'dark' }))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(dark.fits).toHaveLength(0)
+    fireEvent.click(button('Switch to light map'))
+    await waitFor(() => expect(maps.values).toHaveLength(3))
+    expect(style(maps.values[2])).toContain('/styles/bright')
+    await waitFor(() => expect(mock.api.settings.get().mapThemes).toEqual({}))
+  })
+
+  it('opens a view with its remembered map style and reports a style that cannot be saved', async () => {
+    const { mock } = mount('standalone', base(), { mapThemes: { 'Places.base#Places': 'dark', 'Other.base#Places': 'light' } })
+    const instance = await map()
+    expect(style(instance)).toContain('/styles/dark')
+    expect(maps.values).toHaveLength(1)
+    vi.spyOn(mock.api.settings, 'set').mockResolvedValueOnce({ ok: false, error: 'Read-only realm' } as never)
+    fireEvent.click(button('Switch to light map'))
+    expect(await screen.findByText('Could not save the map style: Read-only realm')).toBeTruthy()
+    expect(mock.api.settings.get().mapThemes).toEqual({ 'Places.base#Places': 'dark', 'Other.base#Places': 'light' })
   })
 })

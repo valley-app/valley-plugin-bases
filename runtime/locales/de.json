@@ -461,5 +461,15 @@
   "bases.type.number": "Zahl",
   "bases.type.checkbox": "Kontrollkästchen",
   "bases.type.date": "Datum",
-  "bases.type.datetime": "Datum und Uhrzeit"
+  "bases.type.datetime": "Datum und Uhrzeit",
+  "bases.detail.baseView": "Aktive Ansicht",
+  "bases.detail.results": "Ergebnisse",
+  "bases.detail.filters": "Filter",
+  "bases.filterCountOne": "{{count}} Filter",
+  "bases.filterCountMany": "{{count}} Filter",
+  "bases.filterPanelUnavailable": "Öffne diese Base in einem Tab, um ihre Filter zu sehen.",
+  "bases.mapFit": "Alle Markierungen zeigen",
+  "bases.mapDark": "Zur dunklen Karte wechseln",
+  "bases.mapLight": "Zur hellen Karte wechseln",
+  "bases.mapThemeError": "Der Kartenstil konnte nicht gespeichert werden: {{message}}"
 }

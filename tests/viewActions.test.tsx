@@ -17,7 +17,8 @@ vi.mock('maplibre-gl', () => ({
   addProtocol: vi.fn(),
   Map: class {
     zoom: number; min: number; max: number; container: HTMLElement; events = new Map<string, () => void>(); center = [0, 0]
-    constructor(options: any) { this.zoom = options.zoom; this.min = options.minZoom; this.max = options.maxZoom; this.container = options.container; mapOwners.values.push(this) }
+    style: string
+    constructor(options: any) { this.style = options.style; this.zoom = options.zoom; this.min = options.minZoom; this.max = options.maxZoom; this.container = options.container; mapOwners.values.push(this) }
     on(event: string, callback: any) { if (typeof callback === 'function') this.events.set(event, callback); return this }
     once(_event: string, callback: () => void) { queueMicrotask(callback) }
     getContainer() { return this.container }
@@ -335,6 +336,16 @@ describe('Base media and guarded file effects', () => {
     await h.run('map-zoom-in', null); expect(owned.zoom).toBe(6); expect(other.zoom).toBe(5)
     await h.run('map-zoom-out', null); expect(owned.zoom).toBe(5)
     await expect(h.run('map-zoom-in', null, undefined, { validateBeforeRun: async () => false })).rejects.toMatchObject({ outcome: 'not-applied' }); expect(owned.zoom).toBe(5)
+    await h.run('map-zoom-in', null); await h.run('map-zoom-in', null); expect(owned.zoom).toBe(7)
+    expect(JSON.stringify(await h.run('map-fit', null))).toContain('"zoom":5'); expect(owned.zoom).toBe(5); expect(other.zoom).toBe(5)
+    await h.run('map-theme', 'dark')
+    await waitFor(() => expect(h.mock.api.settings.get().mapThemes).toEqual({ 'Canopy.base#Table': 'dark' }))
+    await waitFor(() => expect(mapOwners.values.length).toBe(before + 4))
+    expect(decodeURIComponent(mapOwners.values.at(-1).style ?? '')).toContain('/styles/dark')
+    await waitFor(() => expect(h.inspect().actions.find(action => action.id === 'map-theme')).toBeTruthy())
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await h.run('map-theme', 'light')
+    await waitFor(() => expect(h.mock.api.settings.get().mapThemes).toEqual({}))
     const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
     await h.run('map-copy-coordinates', 'Fern.md', undefined, {}, 'execute'); expect(clipboard).toHaveBeenCalledWith('47, 8'); expect(clipboard).toHaveBeenCalledTimes(1); expect(h.mock.api.ui.writeClipboardText).toHaveBeenCalledWith('47, 8')
     await act(async () => { h.rendered.unmount(); await h.dispose() })

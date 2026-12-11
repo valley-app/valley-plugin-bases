@@ -353,7 +353,7 @@ function asGroup(value: unknown): { kind: Conjunction; items: FilterNode[] } {
   }
   return { kind: 'and', items: [] }
 }
-const countFilters = (value: unknown): number => {
+export const countFilters = (value: unknown): number => {
   if (value === undefined || value === null) return 0
   if (typeof value === 'string') return 1
   return asGroup(value).items.reduce((total, item) => total + countFilters(item), 0)
@@ -605,6 +605,50 @@ export function FilterMenu({ controller }: { controller: BaseController }) {
           </button>
           {open[section.key] && <FilterGroup actionPath={section.key} value={section.value} controller={controller} onChange={(next) => section.save(next)} />}
         </div>
+      ))}
+    </div>
+  )
+}
+
+/** A filter tree as one readable expression: nested groups in parentheses, `not` as `not (… or …)`. */
+export function formatFilter(value: unknown, nested = false): string {
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'string') return value
+  const group = asGroup(value)
+  const parts = group.items.map((item) => formatFilter(item, true)).filter(Boolean)
+  if (!parts.length) return ''
+  const joined = parts.join(group.kind === 'and' ? ' and ' : ' or ')
+  if (group.kind === 'not') return parts.length > 1 ? `not (${joined})` : `not ${parts[0].startsWith('(') ? parts[0] : `(${parts[0]})`}`
+  return nested && parts.length > 1 ? `(${joined})` : joined
+}
+
+/** The Properties panel's Filters tab: the active view's switcher and result count, then both filter sections, editable as in the toolbar's Filter menu. */
+export function FilterPanel({ controller }: { controller: BaseController }) {
+  controller = useLiveBaseController(controller)
+  const view = controller.view
+  if (!view) return null
+  const count = controller.rows.length
+  const sections = [
+    { key: 'panel-all', label: text('allViews'), value: controller.raw.filters, save: (next: unknown) => controller.patch({ filters: next }, true) },
+    { key: 'panel-view', label: text('thisView'), value: view.filters, save: (next: unknown) => controller.patch({ filters: next }) },
+  ]
+  return (
+    <div className="base-filter-panel" onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
+      <div className="base-filter-panel-header">
+        <Picker className="base-filter-panel-view" label={text('views')} icon={viewIcon(view.type)} value={String(controller.index)}
+          options={controller.doc.views.map((item, index) => ({ value: String(index), label: item.name }))}
+          onChange={(next) => controller.setActive(Number(next))} />
+        <span className="base-filter-panel-count" role="status">{text(count === 1 ? 'resultOne' : 'resultMany', { count })}</span>
+      </div>
+      {view.filterError && <p className="base-filter-panel-error" role="alert">{text('filterError', { expression: view.filterError.expression, message: view.filterError.message })}</p>}
+      {sections.map((section) => (
+        <section key={section.key} className="base-filter-section" aria-label={section.label}>
+          <h3 className="base-filter-panel-title">
+            <span>{section.label}</span>
+            <span className="base-badge">{countFilters(section.value)}</span>
+          </h3>
+          <FilterGroup actionPath={section.key} value={section.value} controller={controller} onChange={(next) => section.save(next)} />
+        </section>
       ))}
     </div>
   )

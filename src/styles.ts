@@ -210,12 +210,12 @@ const css = `
 .base-kanban-placeholder .base-picker { margin-top:6px; border:1px solid var(--base-border); }
 
 /* Calendar */
-.base-calendar-view { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; }
+.base-calendar-view { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; container:base-calendar / inline-size; }
 .base-calendar-view.is-embedded { height:560px; flex:0 0 auto; }
 .base-surface.has-embed-size .base-calendar-view.is-embedded { height:auto; flex:1 1 auto; min-height:0; }
 .base-calendar-toolbar { flex:0 0 auto; display:flex; align-items:center; gap:6px; height:37px; padding:0 12px; box-sizing:border-box; border-bottom:1px solid var(--base-border); overflow-x:auto; scrollbar-width:none; }
 .base-calendar-toolbar::-webkit-scrollbar { display:none; }
-.base-calendar-title { flex:none; margin:0 4px 0 2px; color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); font-weight:var(--font-semi-bold, 600); white-space:nowrap; }
+.base-calendar-title { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; margin:0 4px 0 2px; color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); font-weight:var(--font-semi-bold, 600); white-space:nowrap; }
 .base-calendar-count { flex:none; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .base-calendar-spacer { flex:1 1 auto; min-width:8px; }
 .base-calendar-modes { display:inline-flex; flex:none; gap:2px; }
@@ -224,6 +224,19 @@ const css = `
 .base-calendar-mode.is-active, .base-calendar-mode.is-active:hover { background:var(--accent-tint-bg, var(--accent-soft-bg, var(--hover-bg))); color:var(--title-color, var(--text-color)); }
 .base-calendar-divider { flex:none; width:1px; height:14px; margin:0 4px; background:var(--border-light, var(--base-border)); }
 .base-calendar-nav { display:flex; align-items:center; flex:none; gap:2px; }
+/* Narrow calendars give up the note count first, then fold the modes into a dropdown, then shorten the title (December 2026 → Dec 2026). */
+.base-calendar-title-short, .base-calendar-mode-menu { display:none; }
+.base-calendar-mode-menu { flex:none; }
+.base-calendar-mode-picker { flex:none; height:var(--shell-control-toolbar, 26px); color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); }
+@container base-calendar (max-width: 700px) { .base-calendar-count { display:none; } }
+@container base-calendar (max-width: 560px) { .base-calendar-modes { display:none; } .base-calendar-mode-menu { display:inline-flex; } }
+@container base-calendar (max-width: 420px) {
+  .base-calendar-title-long { display:none; }
+  .base-calendar-title-short { display:inline; }
+  .base-calendar-toolbar { gap:4px; padding:0 8px; }
+  .base-calendar-divider { display:none; }
+}
+@container base-calendar (max-width: 300px) { .base-calendar-today { display:none; } }
 .base-calendar-month.is-slide-next, .base-calendar-year.is-slide-next { animation:base-calendar-in-next .18s ease-out; }
 .base-calendar-month.is-slide-prev, .base-calendar-year.is-slide-prev { animation:base-calendar-in-prev .18s ease-out; }
 @keyframes base-calendar-in-next { from { transform:translateX(32px); opacity:.3; } to { transform:none; opacity:1; } }
@@ -306,11 +319,12 @@ const css = `
 .base-map-view { overflow:hidden; min-height:200px; scrollbar-gutter:auto; }
 .base-map-view .base-map { position:absolute; inset:0; }
 .base-map-view .maplibregl-canvas { outline:none; }
-.base-map-controls { position:absolute; top:10px; right:10px; display:flex; flex-direction:column; border:1px solid var(--base-border); border-radius:var(--radius-sm);
-  overflow:hidden; background:var(--surface-color); box-shadow:var(--shadow-sm, none); z-index:2; }
-.base-map-control { display:flex; align-items:center; justify-content:center; padding:7px; border:0; background:var(--container-color); color:var(--text-secondary); cursor:pointer; }
-.base-map-control + .base-map-control { border-top:1px solid var(--base-border); }
-.base-map-control:hover { color:var(--text-color); background:var(--hover-bg); }
+.base-map-controls { position:absolute; top:12px; right:12px; display:flex; flex-direction:column; align-items:center; gap:8px; z-index:2; }
+.base-map-control { display:grid; place-items:center; flex:0 0 auto; width:34px; height:34px; padding:0; border:1px solid var(--border-medium); border-radius:50%;
+  background:var(--surface-color); color:var(--text-color); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.18); }
+.base-map-control:hover { background:var(--container-color-light, var(--hover-bg)); }
+.base-map-control:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
+.base-map-control .base-icon { width:16px; height:16px; }
 .base-map-view .maplibregl-ctrl.maplibregl-ctrl-attrib { margin:0; padding:0 5px; background:var(--container-color); color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-map-view .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact { min-height:20px; margin:10px; padding:2px 24px 2px 0; display:flex; align-items:center; box-sizing:content-box;
   border-radius:12px; background:color-mix(in srgb, var(--container-color) 20%, transparent); color:var(--text-tertiary, var(--text-secondary)); }
@@ -449,6 +463,26 @@ const css = `
 .base-filter-advanced { font-family:var(--mono-font, monospace); font-size:var(--smaller-font-size, 0.75rem); }
 .base-filter-actions { display:flex; gap:4px; padding-left:48px; }
 .base-filter-actions .base-menu-item { flex:0 0 auto; color:var(--text-secondary); }
+
+/* Properties panel: Filters tab */
+.base-filter-panel { --base-border:var(--border-light, var(--border-medium)); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; padding:8px 10px 12px;
+  color:var(--text-color); font-size:var(--small-font-size, 0.8125rem); }
+.base-filter-panel-header { display:flex; align-items:center; gap:8px; min-width:0; }
+.base-filter-panel-view { flex:0 1 auto; min-width:0; font-weight:var(--font-medium, 500); }
+.base-filter-panel-count { flex:0 0 auto; margin-left:auto; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); }
+.base-filter-panel-error { margin:0; color:var(--negative-color, var(--danger)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
+.base-filter-panel-empty { margin:0; color:var(--text-secondary); }
+.base-filter-panel .base-filter-section { border-top:1px solid var(--base-border); padding-top:6px; }
+.base-filter-panel-title { display:flex; align-items:center; gap:6px; margin:0 0 2px; padding:0 4px; font-size:var(--smaller-font-size, 0.75rem); font-weight:var(--font-semi-bold, 600);
+  color:var(--text-secondary); text-transform:none; }
+.base-filter-panel .base-filter-group { padding:2px 0 4px; }
+.base-filter-panel .base-filter-row { flex-wrap:wrap; align-items:flex-start; }
+.base-filter-panel .base-filter-conjunction { flex:0 0 100%; text-align:left; padding:0 4px; font-size:var(--smaller-font-size, 0.75rem); }
+.base-filter-panel .base-filter-fields { flex:1 1 0; flex-wrap:wrap; height:auto; min-height:30px; }
+.base-filter-panel .base-filter-fields > * { min-height:28px; }
+.base-filter-panel .base-filter-fields > .base-filter-value { flex:1 1 100%; border-left:0 !important; border-top:1px solid var(--base-border); }
+.base-filter-panel .base-filter-advanced { min-height:28px; white-space:normal; }
+.base-filter-panel .base-filter-actions { flex-wrap:wrap; padding-left:0; }
 ` + maplibreCss
 
 export default css

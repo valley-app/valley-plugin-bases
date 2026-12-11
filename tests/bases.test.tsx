@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { parse } from 'yaml'
-import { PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
+import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { initRuntime } from '../src/runtime'
@@ -12,6 +12,7 @@ import { baseStore } from '../src/store'
 import { changeBase, createBase, EMPTY_BASE, newNoteDefaults, replaceInlineBase } from '../src/files'
 import { evaluateBase } from '../src/engine/document'
 import { CellValue, PropertyEditor } from '../src/cells'
+import { formatFilter } from '../src/menus'
 
 afterEach(() => vi.useRealTimers())
 
@@ -300,6 +301,140 @@ describe('Base source editor', () => {
     rendered.unmount()
     expect(provider.getSnapshot(context).items).toEqual({})
     await dispose()
+  })
+})
+
+describe('Base details in the footer, Info and the Filters tab', () => {
+  const PLANTS = [
+    'filters: price > 0',
+    'views:',
+    '  - type: table',
+    '    name: Cheap',
+    '    filters:',
+    '      and:',
+    '        - price < 20',
+    '        - or:',
+    '            - done == true',
+    '            - not:',
+    '                - price > 15',
+    '    groupBy:',
+    '      property: done',
+    '      direction: DESC',
+    '    sort:',
+    '      - property: price',
+    '        direction: ASC',
+    '    order: [file.name, price]',
+    '  - type: list',
+    '    name: Everything',
+    '    order: [file.name]',
+    '',
+  ].join('\n')
+  const NOTES = { 'Fern.md': { price: 12, done: false }, 'Oak.md': { price: 30, done: true }, 'Moss.md': { price: 18, done: false } }
+
+  function mount() {
+    const mock = createMockValleyApi({
+      manifest: { id: 'bases' },
+      files: { 'Plants.base': PLANTS, ...Object.fromEntries(Object.keys(NOTES).map(path => [path, `# ${path}\n`])) },
+      indexEntries: Object.entries(NOTES).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
+    })
+    vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+      vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
+      return () => {}
+    })
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null as never)
+    const dispose = register(mock.api)
+    const editor = render(<BaseEditor relPath="Plants.base" tab={{ id: 'tab-1' }} />)
+    const details = mock.api.interop.extensions.providers(WORKSPACE_DETAILS_V1)[0].extension
+    const segment = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)[0].extension
+    const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
+    const pick = (label: string) => {
+      const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect: () => void }>
+      const item = items.find(entry => entry.label === label)
+      if (!item) throw new Error(`No menu item ${label}`)
+      act(() => { item.onSelect() })
+    }
+    return { mock, dispose, editor, details, segment, surface, pick }
+  }
+
+  it('describes the open view, its results, filters, grouping and sort and switches views from the footer', async () => {
+    const { dispose, editor, details, surface } = mount()
+    expect(surface.getSnapshot('Plants.base').filePath).toBe('Plants.base')
+    expect(surface.getSnapshot('Other.base').filePath).toBeUndefined()
+    const context = { filePath: 'Plants.base', instanceId: 'tab-1', selectedItemIds: details.items.map(item => item.id) }
+    expect(details.items.map(item => item.id)).toEqual(['base-view', 'results', 'filters', 'group', 'sort', 'view'])
+    expect(details.defaultItems).toEqual(['base-view', 'results', 'view'])
+    await waitFor(() => expect(details.getSnapshot(context).items.results).toMatchObject({ value: 1, text: '1 result' }))
+    expect(surface.getSnapshot('Plants.base')).toMatchObject({ title: 'Plants.base', filePath: 'Plants.base', view: { viewName: 'Cheap' } })
+    const items = details.getSnapshot(context).items
+    expect(items['base-view']).toEqual({ value: '0', text: 'Cheap', options: [{ value: '0', label: 'Cheap' }, { value: '1', label: 'Everything' }] })
+    expect(items.filters).toMatchObject({ value: 4, text: '4 filters', visual: { kind: 'icon' } })
+    expect(items.group?.text).toMatch(/done ↓$/)
+    expect(items.sort?.text).toMatch(/price ↑$/)
+    expect(items.view?.value).toBe('preview')
+    const listener = vi.fn()
+    const off = details.subscribe(listener)
+    await act(async () => { await details.invoke!(context, 'base-view', '1') })
+    await waitFor(() => expect(details.getSnapshot(context).items.results).toMatchObject({ value: 3, text: '3 results' }))
+    expect(listener).toHaveBeenCalled()
+    const switched = details.getSnapshot(context).items
+    expect(switched['base-view']).toMatchObject({ value: '1', text: 'Everything' })
+    expect(switched.filters).toMatchObject({ value: 1, text: '1 filter' })
+    expect(switched.group).toEqual({ available: false })
+    expect(switched.sort).toEqual({ available: false })
+    expect(screen.getByRole('button', { name: 'Everything' })).toBeTruthy()
+    await act(async () => { await details.invoke!(context, 'base-view', '7') })
+    await act(async () => { await details.invoke!(context, 'base-view', 'Cheap') })
+    expect(details.getSnapshot(context).items['base-view']?.value).toBe('1')
+    expect(details.getSnapshot({ ...context, instanceId: 'elsewhere' }).items).toEqual({})
+    off()
+    editor.unmount()
+    await dispose()
+  })
+
+  it('shows every filter of the active view in the Filters tab, switches views there and edits the file', async () => {
+    const { mock, dispose, editor, segment, pick } = mount()
+    expect(segment).toMatchObject({ id: 'bases.filters', labelKey: 'bases.detail.filters', extensions: ['.base'], pluginSurfaces: ['main_workspace'] })
+    expect(segment.icon).toMatch(/^data:image\/svg\+xml,/)
+    await screen.findByText('1 result')
+    expect(segment.inspect!({ relPath: 'Plants.base', kind: 'base' })).toEqual([
+      expect.objectContaining({ id: 'view', value: '0', readOnly: true }),
+      expect.objectContaining({ id: 'results', value: 1 }),
+      expect.objectContaining({ id: 'all-views', value: 'price > 0' }),
+      expect.objectContaining({ id: 'this-view', value: 'price < 20 and (done == true or not (price > 15))' }),
+    ])
+    expect(() => segment.inspect!({ relPath: 'Other.base', kind: 'base' })).toThrow('The base is not open in a tab.')
+    const panel = render(<>{segment.render!({ relPath: 'Plants.base', kind: 'base', mountedView: { mountId: 'unknown', tabId: 'tab-1' } as never })}</>)
+    const root = panel.container.querySelector('.base-filter-panel') as HTMLElement
+    const all = within(root).getByRole('region', { name: 'All views' })
+    const view = within(root).getByRole('region', { name: 'This view' })
+    expect(within(all).getAllByRole('button', { name: 'Remove filter' })).toHaveLength(1)
+    expect(view.querySelectorAll('.base-filter-row')).toHaveLength(3)
+    expect(view.querySelector('.base-badge')).toHaveTextContent('3')
+    expect(view.querySelectorAll('.base-filter-group').length).toBeGreaterThan(1)
+    expect(within(root).getByRole('status')).toHaveTextContent('1 result')
+    fireEvent.click(within(root).getByRole('button', { name: 'Views' }))
+    pick('Everything')
+    await waitFor(() => expect(within(root).getByRole('status')).toHaveTextContent('3 results'))
+    expect(screen.getAllByRole('button', { name: 'Everything' }).length).toBeGreaterThan(0)
+    expect(within(root).getByRole('region', { name: 'This view' }).querySelector('.base-badge')).toHaveTextContent('0')
+    fireEvent.click(within(within(root).getByRole('region', { name: 'All views' })).getByRole('button', { name: 'Remove filter' }))
+    await waitFor(async () => expect(parse(await mock.api.realm.readFile('Plants.base')).filters).toBeUndefined())
+    expect(parse(await mock.api.realm.readFile('Plants.base')).views[0].filters).toBeTruthy()
+    editor.unmount()
+    await waitFor(() => expect(within(panel.container).getByRole('status')).toHaveTextContent('Open this base in a tab to see its filters.'))
+    panel.unmount()
+    await dispose()
+  }, 20_000)
+
+  it('writes filter trees as one readable line', () => {
+    expect(formatFilter(undefined)).toBe('')
+    expect(formatFilter('a > 1')).toBe('a > 1')
+    expect(formatFilter({ and: ['a', 'b'] })).toBe('a and b')
+    expect(formatFilter({ or: ['a', { and: ['b', 'c'] }] })).toBe('a or (b and c)')
+    expect(formatFilter({ not: ['a'] })).toBe('not (a)')
+    expect(formatFilter({ not: ['a', 'b'] })).toBe('not (a or b)')
+    expect(formatFilter({ not: [{ and: ['a', 'b'] }] })).toBe('not (a and b)')
+    expect(formatFilter({ and: [{ or: [] }, 'x'] })).toBe('x')
   })
 })
 
