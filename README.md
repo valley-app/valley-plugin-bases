@@ -181,7 +181,7 @@ List methods read the numbers in the list and skip everything else; an empty lis
 
 ### Dates
 
-A date either has a time (`2026-05-14T08:30`) or is a whole day (`2026-05-14`). Both sort, compare and group on one time line: a whole day counts as its midnight, sorts before a time at that midnight, and stays its own group. Times are local to the realm's computer unless a formula names a time zone; `today()` is the current day and `now()` the current instant, the same in every row of one evaluation.
+A date either has a time (`2026-05-14T08:30`) or is a whole day (`2026-05-14`). Both sort, compare and group on one time line: a whole day counts as its midnight, sorts before a time at that midnight, and stays its own group. A list's `earliest()` and `latest()` return the date as it is, so the earliest of two whole days is a whole day. Times are local to the realm's computer unless a formula names a time zone; `today()` is the current day and `now()` the current instant, the same in every row of one evaluation.
 
 **Reading dates.** `date(text)` reads, and a date property accepts, these shapes; anything else is an error that names the text and the shapes, never a silent blank or a rolled-over day:
 
