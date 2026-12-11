@@ -75,6 +75,8 @@ export interface BaseEvaluatedView {
   message?: string
   /** Every referenceable property, for pickers. */
   available: BaseColumn[]
+  /** The note properties set on at least one note the base's own filters keep (`note.<key>`). */
+  baseProperties?: string[]
   /** Only metadata: rows, columns and summaries were not evaluated (`EvaluateOptions.view` chose another view). */
   deferred?: boolean
 }

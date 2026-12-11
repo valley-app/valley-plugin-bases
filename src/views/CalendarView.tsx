@@ -4,7 +4,7 @@ import { Icon } from '../icons'
 import { Picker, openMenuAt } from '../menuKit'
 import { formatTime, type CellActions } from '../cells'
 import { cellText, displayPropertyId, normalizePropertyId, splitPropertyId } from '../engine/document'
-import type { BaseEvaluatedView, BaseRow } from '../engine/types'
+import type { BaseCell, BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import type { BaseController } from '../controller'
 import {
   addDays, addMinutes, calendarEvents, dayDifference, dayKey, DEFAULT_TIMED_MINUTES, eventsOnDay, formatMoment, hasTime, lastDay, layoutSpans, layoutTimed,
@@ -137,8 +137,29 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     mouse.stopPropagation()
     actions.openFile(event.row.id, mouse)
   }
-  const title = (event: CalendarEvent): string => cellText(event.row.cells['file.name']) || event.row.id
-  const tooltip = (event: CalendarEvent): string => [title(event), ...view.columns.filter((column) => column.key !== 'file.name').map((column) => {
+  // An event shows the view's `order` properties: the first text value as its title, the others after it (a checked checkbox as a box, unchecked and empty values left out).
+  const parts = (event: CalendarEvent): Array<{ column: BaseColumn; cell: BaseCell }> =>
+    view.columns.map((column) => ({ column, cell: event.row.cells[column.key] })).filter(({ cell }) => cell !== false && cell !== true ? cellText(cell) !== '' : cell)
+  const eventHeading = (event: CalendarEvent) => {
+    const shown = parts(event)
+    const first = shown.findIndex(({ cell }) => typeof cell !== 'boolean')
+    return { title: first >= 0 ? cellText(shown[first].cell) : cellText(event.row.cells['file.name']) || event.row.id, details: shown.filter((_, index) => index !== first) }
+  }
+  const title = (event: CalendarEvent): string => eventHeading(event).title
+  const content = (event: CalendarEvent) => {
+    const { title: label, details } = eventHeading(event)
+    return (
+      <>
+        <span className="base-calendar-event-title">{label}</span>
+        {details.map(({ column, cell }) => (
+          <span key={column.key} className="base-calendar-event-detail">
+            {typeof cell === 'boolean' ? <input className="base-checkbox" type="checkbox" checked disabled aria-label={column.label} /> : cellText(cell)}
+          </span>
+        ))}
+      </>
+    )
+  }
+  const tooltip = (event: CalendarEvent): string => [cellText(event.row.cells['file.name']) || event.row.id, ...view.columns.filter((column) => column.key !== 'file.name').map((column) => {
     const value = cellText(event.row.cells[column.key])
     return value ? `${column.label}: ${value}` : ''
   }).filter(Boolean)].join('\n')
@@ -196,7 +217,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
       >
         {!bar && <span className="base-calendar-event-dot" />}
         {!event.allDay && !segment.continuesBefore && <span className="base-calendar-event-time">{formatTime(event.start)}</span>}
-        <span className="base-calendar-event-title">{title(event)}</span>
+        {content(event)}
         {editableEnd && bar && !segment.continuesAfter && (
           <span className="base-calendar-resize is-horizontal" draggable aria-hidden="true" onClick={(mouse) => mouse.stopPropagation()} onDragStart={(dom) => beginDrag('resize', event, days[segment.to], dom)} onDragEnd={endDrag} />
         )}
@@ -334,7 +355,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
                     onContextMenu={(mouse) => contextMenu(event, mouse)}
                   >
                     <span className="base-calendar-event-time">{formatTime(event.start)}</span>
-                    <span className="base-calendar-event-title">{title(event)}</span>
+                    {content(event)}
                     {editableEnd && (
                       <span className="base-calendar-resize is-vertical" draggable aria-hidden="true" onClick={(mouse) => mouse.stopPropagation()} onDragStart={(dom) => beginDrag('resize', event, day, dom)} onDragEnd={endDrag} />
                     )}

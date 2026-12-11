@@ -255,6 +255,38 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
   })
 })
 
+describe.each(PLACES)('calendar event content (%s)', (place) => {
+  const LOG = ['views:', '  - type: calendar', '    name: Schedule', '    startDate: note.date', '    order: [mood, sleep, meditated]', ''].join('\n')
+  const DAYS = {
+    '2026-12-02.md': { date: '2026-12-02', mood: 'calm', sleep: 6, meditated: false },
+    '2026-12-03.md': { date: '2026-12-03', mood: 'focused', sleep: 7.5, meditated: true },
+    '2026-12-04.md': { date: '2026-12-04', sleep: 8, meditated: true },
+  } as unknown as Record<string, Record<string, string>>
+  const details = (node: HTMLElement): string[] => [...node.querySelectorAll('.base-calendar-event-detail')].map((detail) => detail.querySelector('input') ? `[${(detail.querySelector('input') as HTMLInputElement).checked ? 'x' : ' '}]` : detail.textContent ?? '')
+
+  it('shows the order properties: the first text value as title, a checked box for true and nothing for false or empty', async () => {
+    const { container } = mount(place, LOG, DAYS)
+    await screen.findByText('December 2026')
+    const calm = event(container, '2026-12-02.md')
+    expect(calm.querySelector('.base-calendar-event-title')?.textContent).toBe('calm')
+    expect(details(calm)).toEqual(['6'])
+    const focused = event(container, '2026-12-03.md')
+    expect(focused.querySelector('.base-calendar-event-title')?.textContent).toBe('focused')
+    expect(details(focused)).toEqual(['7.5', '[x]'])
+    expect((focused.querySelector('.base-calendar-event-detail input') as HTMLInputElement).getAttribute('aria-label')).toBe('meditated')
+    expect(event(container, '2026-12-04.md').querySelector('.base-calendar-event-title')?.textContent).toBe('8')
+    expect(details(event(container, '2026-12-04.md'))).toEqual(['[x]'])
+    expect(container.querySelector('.base-calendar-month')?.textContent).not.toContain('2026-12-0')
+  })
+
+  it('titles an event with its file name when file.name comes first in the order', async () => {
+    const { container } = mount(place, LOG.replace('order: [mood, sleep, meditated]', 'order: [file.name, mood]'), DAYS)
+    await screen.findByText('December 2026')
+    expect(event(container, '2026-12-02.md').querySelector('.base-calendar-event-title')?.textContent).toBe('2026-12-02')
+    expect(details(event(container, '2026-12-02.md'))).toEqual(['calm'])
+  })
+})
+
 describe('calendar view states', () => {
   it('starts weeks on Sunday when configured', async () => {
     const { container } = mount('standalone', CALENDAR.replace('weekStartDay: monday', 'weekStartDay: sunday'))

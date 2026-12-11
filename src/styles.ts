@@ -238,7 +238,10 @@ const css = `
 .base-calendar-event:focus-visible { box-shadow:0 0 0 2px var(--accent-color); }
 .base-calendar-event-dot { flex:0 0 6px; width:6px; height:6px; border-radius:3px; background:var(--accent-color); }
 .base-calendar-event-time { flex:0 0 auto; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
-.base-calendar-event-title { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.base-calendar-event-title { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:var(--font-medium, 500); }
+.base-calendar-event-detail { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--text-secondary); display:inline-flex; align-items:center; }
+.base-calendar-event-detail .base-checkbox { width:12px; height:12px; margin:0; }
+.base-calendar-event.is-block .base-calendar-event-detail { white-space:nowrap; }
 .base-calendar-resize { position:absolute; z-index:2; }
 .base-calendar-resize.is-horizontal { top:0; right:0; width:6px; height:100%; cursor:ew-resize; }
 .base-calendar-resize.is-vertical { left:0; right:0; bottom:0; height:6px; cursor:ns-resize; }
@@ -320,7 +323,7 @@ const css = `
 .base-menu-search.search-field { flex:0 0 auto; margin:0 0 4px; }
 .base-menu-empty { padding:12px 8px; color:var(--text-secondary); text-align:center; }
 .base-menu-section { display:flex; flex-direction:column; gap:1px; }
-.base-properties-list { max-height:60vh; overflow:auto; }
+.base-properties-list { max-height:min(600px, 75vh); overflow:auto; }
 .base-menu-section-title { padding:6px 8px 2px; color:var(--text-color); font-weight:var(--font-semi-bold, 600); }
 .base-menu-separator { height:1px; margin:4px 2px; background:var(--base-border); }
 .base-menu-row { display:flex; align-items:center; gap:2px; border-radius:var(--radius-sm); }

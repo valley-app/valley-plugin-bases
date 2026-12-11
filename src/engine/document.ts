@@ -619,6 +619,16 @@ export function* evaluationSteps(content: string, relPath: string, entries: read
 
   const baseErrors: BaseFilterError[] = []
   const baseRows = yield* matching(rows, config.filters, baseErrors)
+  let baseProperties: string[] | undefined
+  function* propertiesInBase(): Generator<void, string[], void> {
+    if (baseProperties) return baseProperties
+    const keys = new Set<string>()
+    for (let index = 0; index < baseRows.length; index++) {
+      if (index % STEP === STEP - 1) yield
+      for (const key of Object.keys(baseRows[index].source.frontmatter)) keys.add(`note.${key}`)
+    }
+    return (baseProperties = [...keys])
+  }
   function* summarize(list: Row[], id: string, summaryName: string): Generator<void, BaseCell, void> {
     const values: Value[] = []
     for (const row of list) {
@@ -782,6 +792,7 @@ export function* evaluationSteps(content: string, relPath: string, entries: read
       order: view.order ?? null,
       message: known ? undefined : uiText('auto.bcc787f575f5', { p0: view.type }),
       available: [...allProperties].map(columnOf),
+      baseProperties: yield* propertiesInBase(),
     })
   }
 

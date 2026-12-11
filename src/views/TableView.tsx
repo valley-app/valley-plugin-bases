@@ -98,6 +98,17 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   const rootRef = React.useRef<HTMLDivElement>(null)
   const [font, setFont] = React.useState('13px sans-serif')
   const [headerFont, setHeaderFont] = React.useState('13px sans-serif')
+  // Widths are measured with the interface font; a frame loads it after the first measurement, so measure again once its fonts are in.
+  const [fontsLoaded, setFontsLoaded] = React.useState(0)
+  React.useEffect(() => {
+    const fonts = rootRef.current?.ownerDocument.fonts as (FontFaceSet & EventTarget) | undefined
+    if (!fonts) return
+    let live = true
+    const loaded = (): void => { if (live) setFontsLoaded((count) => count + 1) }
+    fonts.addEventListener?.('loadingdone', loaded)
+    void fonts.ready?.then(loaded)
+    return () => { live = false; fonts.removeEventListener?.('loadingdone', loaded) }
+  }, [])
   const custom = React.useMemo(() => (view.options.columnSize && typeof view.options.columnSize === 'object' ? view.options.columnSize : {}) as Record<string, number>, [view.options.columnSize])
   const [dragWidths, setDragWidths] = React.useState<Record<string, number> | null>(null)
   const [editing, setEditing] = React.useState<{ row: string; column: string } | null>(null)
@@ -228,7 +239,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.ceil(Math.max(content, header)) + 1))
     })
     return out
-  }, [view, dragWidths, custom, font, headerFont])
+  }, [view, dragWidths, custom, font, headerFont, fontsLoaded])
   const last = view.columns.at(-1)
   const lastCustom = Boolean(last && typeof ((dragWidths ?? custom)[last.key] ?? custom[displayPropertyId(last.key)]) === 'number')
   // The last column absorbs the remaining width unless it was sized by hand.

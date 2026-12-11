@@ -625,7 +625,11 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
     const rank = (column: BaseColumn): number => (column.kind === 'file' ? 0 : column.kind === 'formula' ? 1 : 2)
     return rank(a) - rank(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   })]
-  const shown = ordered.filter((column) => column.label.toLowerCase().includes(query.toLowerCase()))
+  // Without a search, note properties the base's notes never set stay out of the list; a search finds every property of the realm.
+  const inBase = controller.baseProperties ? new Set(controller.baseProperties) : null
+  const shown = ordered.filter((column) => query
+    ? column.label.toLowerCase().includes(query.toLowerCase())
+    : visible.has(column.key) || column.kind !== 'note' || !inBase || inBase.has(column.key))
   const reorder = useReorder((from, to) => {
     const next = [...order]
     next.splice(to, 0, next.splice(from, 1)[0])

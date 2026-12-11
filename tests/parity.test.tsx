@@ -307,6 +307,47 @@ describe.each(PLACES)('Automatic column width (%s)', (place) => {
   })
 })
 
+describe.each(PLACES)('Column width after the interface font loads (%s)', (place) => {
+  const widths = (container: HTMLElement): number[] => [...(container.querySelector('.base-thead') as HTMLElement).style.gridTemplateColumns.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]))
+
+  it('measures the columns again once the frame has loaded its fonts, so a wider font does not cut the values', async () => {
+    let perCharacter = 6
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ font: '', measureText: (value: string) => ({ width: value.length * perCharacter }) })) as unknown as typeof HTMLCanvasElement.prototype.getContext)
+    const fonts = Object.assign(new EventTarget(), { ready: new Promise<void>(() => {}) })
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+    try {
+      const { container } = mount(place)
+      await waitFor(() => expect(container.querySelector('.base-row')).toBeTruthy())
+      const before = widths(container)
+      perCharacter = 8
+      act(() => { fonts.dispatchEvent(new Event('loadingdone')) })
+      await waitFor(() => expect(widths(container)[0]).toBeGreaterThan(before[0]))
+      expect(widths(container).every((width, index) => width >= before[index])).toBe(true)
+    } finally {
+      Reflect.deleteProperty(document, 'fonts')
+    }
+  })
+})
+
+describe.each(PLACES)('Properties menu lists the base\'s own properties (%s)', (place) => {
+  const SCOPED = ['filters:', '  and:', '    - habitat != null', 'views:', '  - type: table', '    name: Plants', '    order: [file.name, habitat]', ''].join('\n')
+  const notes = { 'Asphodel.md': { habitat: 'bog', abundance: 3 }, 'Heather.md': { habitat: 'heath', bloom: 'august' }, 'Invoice.md': { amount: 40, due: '2026-12-20' } }
+  const rows = (): string[] => [...document.querySelectorAll('.base-property-row')].map((row) => row.querySelector('.base-property-name, .base-menu-label')?.textContent ?? row.textContent ?? '')
+
+  it('leaves out note properties no note of the base sets, and finds them by search', async () => {
+    mount(place, SCOPED, notes)
+    await waitFor(() => expect(document.querySelectorAll('.base-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByRole('button', { name: 'Properties' }))
+    await waitFor(() => expect(document.querySelector('.base-properties-list')).toBeTruthy())
+    const listed = rows().join('|')
+    for (const name of ['habitat', 'abundance', 'bloom', 'tags']) expect(listed).toContain(name)
+    expect(listed).not.toContain('amount')
+    expect(listed).not.toContain('due')
+    fireEvent.change(screen.getByRole('textbox', { name: /Find or create/i }), { target: { value: 'amo' } })
+    await waitFor(() => expect(rows().join('|')).toContain('amount'))
+  })
+})
+
 describe('Every link occurrence in file.links', () => {
   const entry = (relPath: string, frontmatter: Record<string, unknown>, linkPaths: string[] = [], embedPaths: string[] = []) => ({
     relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1, ctimeMs: 1, size: 1, frontmatter, tags: [], links: linkPaths.map((path) => path.toLowerCase()), linkPaths, embedPaths,

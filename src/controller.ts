@@ -311,7 +311,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, saveFailed: Boolean(error), setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    rows, available: view?.available ?? [], missingView, openFile, newNote, noteMatches, editProperty, editProperties,
+    rows, available: view?.available ?? [], baseProperties: view?.baseProperties, missingView, openFile, newNote, noteMatches, editProperty, editProperties,
   }
   React.useLayoutEffect(() => {
     live.controller = controller
