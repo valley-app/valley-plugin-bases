@@ -1,6 +1,8 @@
 // Tokenizer and Pratt parser for the base formula language. No `eval`; the
 // evaluator in values.ts walks the resulting tree.
 
+import { nestedRepetitionProblem } from './regex'
+
 interface Token {
   t: 'num' | 'str' | 'regex' | 'id' | 'op'
   v: string
@@ -16,6 +18,12 @@ export type Node =
   | { k: 'call'; callee: Node; args: Node[] }
   | { k: 'unary'; op: string; arg: Node }
   | { k: 'bin'; op: string; l: Node; r: Node }
+  | { k: 'fail'; message: string }
+
+const MAX_NESTING = 1500
+
+/** A syntax error specific enough to show in the cell; other syntax errors leave the cell empty. */
+export class FormulaSyntaxError extends Error {}
 
 const TWO_CHAR_OPS = new Set(['==', '!=', '>=', '<=', '&&', '||'])
 const REGEX_PREFIX = new Set(['(', '[', ',', '==', '!=', '&&', '||', '!', '=', '+', '-', '*', '/', '%', '<', '>', '<=', '>='])
@@ -37,7 +45,7 @@ function tokenize(src: string): Token[] {
         if (src[i] === '/' && !bracket) break
         i++
       }
-      if (i >= n) throw new Error('Unclosed regular expression')
+      if (i >= n) throw new FormulaSyntaxError('Unclosed regular expression')
       const pattern = src.slice(begin, i++)
       const flagsStart = i
       while (i < n && /[a-z]/i.test(src[i])) i++
@@ -48,7 +56,13 @@ function tokenize(src: string): Token[] {
       let s = ''
       i++
       while (i < n && src[i] !== c) {
-        if (src[i] === '\\' && i + 1 < n) {
+        if (src[i] === '\\' && i + 1 < n && src[i + 1] === 'u') {
+          const escape = /^(?:\{([0-9a-fA-F]{1,6})\}|([0-9a-fA-F]{4}))/.exec(src.slice(i + 2, i + 10))
+          const code = escape ? parseInt(escape[1] ?? escape[2], 16) : -1
+          if (code < 0 || code > 0x10ffff) throw new FormulaSyntaxError('Invalid Unicode escape in a text: use \\uXXXX with four hexadecimal digits or \\u{X} with one to six')
+          s += String.fromCodePoint(code)
+          i += 2 + escape![0].length
+        } else if (src[i] === '\\' && i + 1 < n) {
           s += ({ n: '\n', r: '\r', t: '\t' } as Record<string, string>)[src[i + 1]] ?? src[i + 1]
           i += 2
         } else s += src[i++]
@@ -61,6 +75,7 @@ function tokenize(src: string): Token[] {
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] ?? '') && tokens.at(-1)?.t !== 'id' && tokens.at(-1)?.v !== ')' && tokens.at(-1)?.v !== ']')) {
       const num = /^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i))![0]
       i += num.length
+      if (i < n && /[\p{L}\p{N}_$]/u.test(src[i])) throw new FormulaSyntaxError(`Invalid number "${num}${/^[\p{L}\p{N}_$.]*/u.exec(src.slice(i))![0]}"`)
       tokens.push({ t: 'num', v: num })
       continue
     }
@@ -71,6 +86,9 @@ function tokenize(src: string): Token[] {
       continue
     }
     const two = src.slice(i, i + 2)
+    const three = src.slice(i, i + 3)
+    if (three === '===' || three === '!==') throw new FormulaSyntaxError(`Unsupported operator ${three}: use ${three.slice(0, 2)}`)
+    if (two === '**') throw new FormulaSyntaxError('Unsupported operator **: use pow(), as in 2.pow(10)')
     if (TWO_CHAR_OPS.has(two)) { tokens.push({ t: 'op', v: two }); i += 2; continue }
     tokens.push({ t: 'op', v: c })
     i++
@@ -87,6 +105,7 @@ const PRECEDENCE: Record<string, number> = {
 
 class Parser {
   private pos = 0
+  private depth = 0
   constructor(private readonly tokens: Token[]) {}
   private peek(): Token | undefined { return this.tokens[this.pos] }
   private next(): Token | undefined { return this.tokens[this.pos++] }
@@ -98,6 +117,11 @@ class Parser {
   }
 
   private parseExpr(minPrec: number): Node {
+    if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
+    try { return this.parseChain(minPrec) } finally { this.depth-- }
+  }
+
+  private parseChain(minPrec: number): Node {
     let left = this.parseUnary()
     for (;;) {
       const tok = this.peek()
@@ -114,7 +138,8 @@ class Parser {
     const tok = this.peek()
     if (tok && tok.t === 'op' && (tok.v === '-' || tok.v === '+' || tok.v === '!')) {
       this.next()
-      return { k: 'unary', op: tok.v, arg: this.parseUnary() }
+      if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
+      try { return { k: 'unary', op: tok.v, arg: this.parseUnary() } } finally { this.depth-- }
     }
     return this.parsePostfix(this.parsePrimary())
   }
@@ -126,7 +151,10 @@ class Parser {
     if (tok.t === 'str') return { k: 'lit', v: tok.v }
     if (tok.t === 'regex') {
       const [pattern, flags] = JSON.parse(tok.v) as [string, string]
-      return { k: 'lit', v: new RegExp(pattern, flags) }
+      let regexp: RegExp
+      try { regexp = new RegExp(pattern, flags) } catch (error) { return { k: 'fail', message: (error as Error).message } }
+      const problem = nestedRepetitionProblem(pattern, flags)
+      return problem ? { k: 'fail', message: problem } : { k: 'lit', v: regexp }
     }
     if (tok.t === 'id') {
       if (tok.v === 'true') return { k: 'lit', v: true }
@@ -206,7 +234,11 @@ const cache = new Map<string, Node>()
 export function parseExpression(src: string): Node {
   const cached = cache.get(src)
   if (cached) return cached
-  const node = new Parser(tokenize(src)).parse()
+  let node: Node
+  try { node = new Parser(tokenize(src)).parse() } catch (error) {
+    if (!(error instanceof FormulaSyntaxError)) throw error
+    node = { k: 'fail', message: error.message }
+  }
   if (cache.size >= 2048) cache.delete(cache.keys().next().value!)
   cache.set(src, node)
   return node

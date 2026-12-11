@@ -3,11 +3,18 @@ import DOMPurify from 'dompurify'
 import { assetUrlForRelPath } from '@valley/plugin-sdk/fileTypes'
 import { React, api, text } from './runtime'
 import { Icon } from './icons'
-import type { BaseCell } from './engine/types'
+import type { BaseCell, BaseColumn } from './engine/types'
+import { calendarDate } from './engine/library'
+import { listTotals } from './engine/values'
+import { numberDisplay } from './engine/document'
+import type { LinkSuggestion } from './indexOwner'
 
 export interface CellActions {
-  resolveLink: (reference: string) => string | null
+  /** The realm path a link names; `from`, the note it is written in, decides between notes of the same name. */
+  resolveLink: (reference: string, from?: string) => string | null
   openFile: (path: string, event?: { metaKey: boolean; ctrlKey: boolean }) => void
+  /** Realm files for the `[[` suggestions of a text editor. */
+  suggestLinks?: (query: string) => LinkSuggestion[]
 }
 
 const pad = (value: number): string => String(value).padStart(2, '0')
@@ -26,7 +33,7 @@ export function formatDate(date: Date, pattern: string): string {
       case 'mmm': return MONTHS[date.getMonth()].slice(0, 3)
       case 'mm': return pad(date.getMonth() + 1)
       case 'm': return String(date.getMonth() + 1)
-      case 'yyyy': return String(date.getFullYear())
+      case 'yyyy': return String(date.getFullYear()).padStart(4, '0')
       case 'yy': return String(date.getFullYear()).slice(-2)
     }
     return token
@@ -34,19 +41,18 @@ export function formatDate(date: Date, pattern: string): string {
 }
 
 export function formatTime(date: Date): string {
+  // Hours and minutes only, also for file times and stored seconds; the note keeps the full value.
   const twelve = api.getState().timeFormat === '12h'
-  const seconds = date.getSeconds() ? `:${pad(date.getSeconds())}` : ''
-  if (!twelve) return `${pad(date.getHours())}:${pad(date.getMinutes())}${seconds}`
+  if (!twelve) return `${pad(date.getHours())}:${pad(date.getMinutes())}`
   const hours = date.getHours() % 12 || 12
-  return `${hours}:${pad(date.getMinutes())}${seconds} ${date.getHours() < 12 ? 'AM' : 'PM'}`
+  return `${hours}:${pad(date.getMinutes())} ${date.getHours() < 12 ? 'AM' : 'PM'}`
 }
 
 /** Parse `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm[:ss]` as a local date. */
 export function parseLocalDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value)
   if (!match) return null
-  const date = new Date(+match[1], +match[2] - 1, +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
-  return Number.isNaN(date.getTime()) ? null : date
+  return calendarDate(+match[1], +match[2], +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
 }
 
 export function displayDate(value: string, time: boolean): string {
@@ -89,13 +95,18 @@ function ExternalLink({ href, label }: { href: string; label: string }) {
   )
 }
 
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\w:.+-])/
+
 function PlainValues({ value }: { value: string }) {
   const preferences = normalizeLinkPreferences(api.settings.core.get('linkActions'))
   const parts: React.ReactNode[] = []
   let copied = 0
+  let plain = 0
   for (const match of value.matchAll(/(^|[\s(])(?=[+\p{L}\d])/gu)) {
     const from = match.index! + match[0].length
-    if (from < copied) continue
+    if (from < copied || from < plain) continue
+    const stamp = ISO_TIMESTAMP.exec(value.slice(from))
+    if (stamp) { plain = from + stamp[0].length; continue }
     const link = recognizeLinkValue(value.slice(from), api.getState().dateFormat)
     if (!link || !preferences[link.target.category].recognize) continue
     parts.push(value.slice(copied, from), <span key={from} className="base-link is-external" role="link" tabIndex={0}
@@ -109,7 +120,16 @@ function PlainValues({ value }: { value: string }) {
 }
 
 /** Inline text with wikilinks and web links rendered as links. */
+/** The note whose values are shown inside: its folder decides between linked notes of the same name. */
+let linkSource: React.Context<string> | undefined
+const linkContext = (): React.Context<string> => linkSource ??= React.createContext('')
+export function LinkSource({ value, children }: { value: string; children: React.ReactNode }) {
+  const Context = linkContext()
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
 export function RichText({ value, actions }: { value: string; actions: CellActions }) {
+  const from = React.useContext(linkContext())
   const parts: React.ReactNode[] = []
   const pattern = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|(https?:\/\/[^\s)]+)/g
   let last = 0
@@ -117,13 +137,24 @@ export function RichText({ value, actions }: { value: string; actions: CellActio
     if (match.index! > last) parts.push(<PlainValues key={`text:${last}`} value={value.slice(last, match.index)} />)
     if (match[3]) parts.push(<ExternalLink key={match.index} href={match[3]} label={match[3]} />)
     else {
-      const target = actions.resolveLink(match[1].split('#')[0])
+      const target = actions.resolveLink(match[1].split('#')[0], from)
       parts.push(<InternalLink key={match.index} label={match[2] ?? match[1]} target={target} unresolved={!target} actions={actions} />)
     }
     last = match.index! + match[0].length
   }
   if (last < value.length) parts.push(<PlainValues key={`text:${last}`} value={value.slice(last)} />)
   return <>{parts}</>
+}
+
+const SCALAR_WIDGETS = new Set(['text', 'number', 'checkbox', 'date', 'datetime'])
+
+/** A list or object in a property whose type holds a single value. */
+export function mismatchesType(column: BaseColumn, raw: unknown): boolean {
+  return column.kind === 'note' && SCALAR_WIDGETS.has(column.widget ?? 'text') && raw !== null && typeof raw === 'object'
+}
+
+function TruncatedList({ shown, total }: { shown: number; total: number | undefined }) {
+  return total === undefined ? null : <span className="base-value-list-truncated">{text('listTruncated', { shown, total })}</span>
 }
 
 /** Read-only rendering of an evaluated value. */
@@ -161,6 +192,7 @@ export function CellValue({ cell, actions }: { cell: BaseCell | undefined; actio
           {cell.items.map((item, index) => (
             <span key={index} className="base-value-list-item"><CellValue cell={item} actions={actions} /></span>
           ))}
+          <TruncatedList shown={cell.items.length} total={cell.total} />
         </span>
       )
     case 'date': return <span className="base-value-date">{displayDate(cell.value, cell.time)}</span>
@@ -184,9 +216,11 @@ export interface PropertyEditorProps {
   onEditingChange: (editing: boolean) => void
   /** Receives the open editor's own finish path so the grid can close it without a native blur. */
   closeRef?: { current: (() => void) | null }
+  /** Text typed on the selected cell that started this edit; it replaces the value in the editor. */
+  seed?: string
 }
 
-const jsonText = (value: unknown): string => (typeof value === 'string' ? value : value === null || value === undefined ? '' : JSON.stringify(value))
+const jsonText = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : value === null || value === undefined ? '' : JSON.stringify(value))
 
 function useFinish(editing: boolean, closeRef: PropertyEditorProps['closeRef'], finish: () => void) {
   const done = React.useRef(false)
@@ -202,18 +236,82 @@ function useFinish(editing: boolean, closeRef: PropertyEditorProps['closeRef'], 
   return { claim: (): boolean => { if (done.current) return false; done.current = true; return true }, rearm: (): void => { done.current = false } }
 }
 
+/** `[[` note suggestions for a cell input: the list follows the caret, arrows move, Enter or Tab inserts `[[name]]`, Escape closes the list only. */
+function useLinkSuggestions(actions: CellActions, draft: string, setDraft: (value: string) => void, input: React.RefObject<HTMLInputElement>) {
+  const [caret, setCaret] = React.useState<number | null>(null)
+  const [selected, setSelected] = React.useState(0)
+  const [dismissed, setDismissed] = React.useState<string | null>(null)
+  const list = React.useRef<HTMLUListElement>(null)
+  const picked = React.useRef<string | null>(null)
+  const listId = React.useId()
+  const before = caret === null ? '' : draft.slice(0, caret)
+  const start = before.lastIndexOf('[[')
+  const query = start >= 0 && !/\]\]|\|/.test(before.slice(start + 2)) ? before.slice(start + 2) : null
+  const items = query !== null && dismissed !== `${start}:${draft}` && actions.suggestLinks ? actions.suggestLinks(query) : []
+  const active = Math.min(selected, Math.max(0, items.length - 1))
+  React.useLayoutEffect(() => {
+    const element = list.current, field = input.current
+    if (!element || !field) return
+    const rect = field.getBoundingClientRect()
+    element.style.left = `${Math.round(rect.left)}px`
+    element.style.top = `${Math.round(rect.bottom + 2)}px`
+    element.style.minWidth = `${Math.max(220, Math.round(rect.width))}px`
+    if (typeof element.showPopover === 'function' && !element.matches(':popover-open')) element.showPopover()
+  })
+  const pick = (item: LinkSuggestion): void => {
+    const after = draft.slice(caret ?? draft.length)
+    const head = `${draft.slice(0, start)}[[${item.link}]]`
+    picked.current = head + (after.startsWith(']]') ? after.slice(2) : after)
+    setDraft(picked.current)
+    setCaret(head.length)
+    setSelected(0)
+    requestAnimationFrame(() => input.current?.setSelectionRange(head.length, head.length))
+  }
+  const track = (event: React.SyntheticEvent<HTMLInputElement>): void => {
+    // A selection event of the key that picked a suggestion still sees the old text: keep the caret after the inserted link.
+    if (picked.current !== null && event.currentTarget.value !== picked.current) return
+    picked.current = null
+    const next = event.currentTarget.selectionStart
+    if (next !== caret) { setCaret(next); setSelected(0) }
+  }
+  /** True when the key was used by the open list. */
+  const keyDown = (event: React.KeyboardEvent<HTMLInputElement>): boolean => {
+    if (!items.length) return false
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setSelected((active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length)
+    else if (event.key === 'Enter' || event.key === 'Tab') pick(items[active])
+    else if (event.key === 'Escape') setDismissed(`${start}:${draft}`)
+    else return false
+    event.preventDefault()
+    return true
+  }
+  const popup = items.length ? (
+    <ul ref={list} id={listId} {...{ popover: 'manual' }} className="base-link-suggestions" role="listbox" aria-label={text('linkSuggestions')}>
+      {items.map((item, index) => (
+        <li key={item.path} role="option" aria-selected={index === active} className={`base-link-suggestion${index === active ? ' is-active' : ''}`}
+          onMouseDown={(event) => { event.preventDefault(); pick(item) }} onMouseEnter={() => setSelected(index)}>
+          <span className="base-link-suggestion-name">{item.name}</span>
+          {item.folder && <span className="base-link-suggestion-folder">{item.folder}</span>}
+        </li>
+      ))}
+    </ul>
+  ) : null
+  return { popup, track, keyDown, listId: items.length ? listId : undefined }
+}
+
 function useCommit(onSave: (value: unknown) => Promise<void>) {
   const [error, setError] = React.useState('')
   const commit = (value: unknown): void => { void onSave(value).then(() => setError(''), (reason) => setError(String(reason instanceof Error ? reason.message : reason))) }
   return { error, commit }
 }
 
-function TextEditor({ value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, numeric }: PropertyEditorProps & { numeric?: boolean }) {
+function TextEditor({ value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, numeric, seed }: PropertyEditorProps & { numeric?: boolean }) {
   const { error, commit } = useCommit(onSave)
   const [draft, setDraft] = React.useState('')
   const [invalid, setInvalid] = React.useState(false)
   const cancelled = React.useRef(false)
-  React.useEffect(() => { if (editing) { setDraft(jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
+  const field = React.useRef<HTMLInputElement>(null)
+  const links = useLinkSuggestions(numeric ? { ...actions, suggestLinks: undefined } : actions, draft, setDraft, field)
+  React.useEffect(() => { if (editing) { setDraft(seed ?? jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
   const isInvalidNumber = (current: string): boolean => current.trim() !== '' && !Number.isFinite(Number(current.trim()))
   const finish = (current: string): void => {
     if (!guard.claim()) return
@@ -234,18 +332,23 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
     return (
       <>
         <input
+          ref={field}
           className={numeric ? 'base-cell-input is-number' : 'base-cell-input'}
           autoFocus
           type="text"
           inputMode={numeric ? 'decimal' : undefined}
           aria-label={label}
           aria-invalid={invalid || undefined}
+          aria-controls={links.listId}
+          aria-expanded={links.listId ? true : undefined}
           value={draft}
-          onChange={(event) => { setDraft(event.target.value); setInvalid(false) }}
+          onChange={(event) => { setDraft(event.target.value); setInvalid(false); links.track(event) }}
+          onSelect={links.track}
           onFocus={guard.rearm}
           onBlur={(event) => finish(event.currentTarget.value)}
           onKeyDown={(event) => {
             event.stopPropagation()
+            if (links.keyDown(event)) return
             if (event.key === 'Enter') {
               event.preventDefault()
               if (numeric && isInvalidNumber(event.currentTarget.value)) { setInvalid(true); return }
@@ -255,9 +358,10 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
           }}
         />
         {invalid && <span className="base-visually-hidden" role="alert">{text('invalidNumber')}</span>}
+        {links.popup}
       </>
     )
-  const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? String(value) : JSON.stringify(value)
+  const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? numberDisplay(value) : JSON.stringify(value)
   return (
     <span className={numeric ? 'base-cell-text is-number' : 'base-cell-text'} title={error || undefined} data-invalid={error ? 'true' : undefined}>
       {numeric ? shown : <RichText value={shown} actions={actions} />}
@@ -283,6 +387,16 @@ function CheckboxEditor({ value, label, readonly, onSave }: PropertyEditorProps)
   )
 }
 
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** The value a pick writes: a day only, or a day and time that keeps the existing time when only a day came back. */
+export function pickedDateValue(next: string, time: boolean, raw: string): string {
+  if (next === '') return ''
+  if (!time) return next.slice(0, 10)
+  if (DAY_ONLY.test(next)) return `${next}T${/[T ](\d{2}:\d{2})/.exec(raw)?.[1] ?? '00:00'}`
+  return next.slice(0, 16)
+}
+
 function DateEditor({ widget, value, label, readonly, onSave, editing, onEditingChange, closeRef }: PropertyEditorProps) {
   const { error, commit } = useCommit(onSave)
   const time = widget === 'datetime'
@@ -290,37 +404,55 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   const inputValue = time ? raw.replace(' ', 'T').slice(0, 16) : raw.slice(0, 10)
   const anchor = React.useRef<HTMLSpanElement>(null)
   const picker = React.useRef<AbortController | null>(null)
-  const finish = (next: string | null): void => {
-    if (!guard.claim()) return
-    onEditingChange(false)
-    if (next !== null && next !== inputValue) commit(next || null)
-  }
-  // Closing the edit from the table closes the open picker, which then resolves its last pick.
-  const guard = useFinish(editing && !readonly, closeRef, () => { if (picker.current) picker.current.abort(); else finish(null) })
-  const latest = React.useRef(finish)
-  latest.current = finish
+  const latest = React.useRef({ raw, inputValue, editing, commit, onEditingChange })
+  latest.current = { raw, inputValue, editing, commit, onEditingChange }
+  const open = editing && !readonly
+  // The picker belongs to the edit, not to a render: focus moving into the host panel, a re-render or a draft that is
+  // briefly prepared for another operation keeps it up. Only the end of the edit (or of the cell) closes it.
+  React.useLayoutEffect(() => {
+    if (!closeRef || !open) return
+    const close = (): void => { if (picker.current) picker.current.abort(); else latest.current.onEditingChange(false) }
+    closeRef.current = close
+    return () => { if (closeRef.current === close) closeRef.current = null }
+  }, [closeRef, open])
   React.useEffect(() => {
-    if (!editing || readonly || !anchor.current) return
+    if (!open || picker.current || !anchor.current) return
     const controller = new AbortController()
     picker.current = controller
-    void api.ui.pickDateTime({ mode: time ? 'datetime' : 'date', value: inputValue, ariaLabel: label, signal: controller.signal }, { anchor: anchor.current, align: 'start', gap: 4 })
-      .then((next) => { if (picker.current === controller) picker.current = null; latest.current(next) })
-    return () => { if (picker.current === controller) { picker.current = null; controller.abort() } }
+    const start = latest.current.inputValue
+    void api.ui.pickDateTime({ mode: time ? 'datetime' : 'date', value: start, ariaLabel: label, signal: controller.signal }, { anchor: anchor.current, align: 'start', gap: 4 })
+      .catch(() => null)
+      .then((next) => {
+        if (picker.current !== controller) return
+        picker.current = null
+        const current = latest.current
+        if (current.editing) current.onEditingChange(false)
+        if (next === null) return
+        const picked = pickedDateValue(next, time, current.raw)
+        if (picked !== start) current.commit(picked || null)
+      })
     // The picker opens once per edit; the value it starts from is the one shown when editing began.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing, readonly])
+  }, [open])
+  React.useEffect(() => { if (!editing) picker.current?.abort() }, [editing])
+  React.useEffect(() => () => picker.current?.abort(), [])
   return (
     <span ref={anchor} className="base-cell-text" title={error || undefined}>
-      {raw ? <><Icon name={time ? 'clock' : 'calendar'} size={13} className="base-date-icon" />{displayDate(raw, time)}</> : null}
+      {raw ? <><Icon name="calendar" size={13} className="base-date-icon" />{displayDate(raw, time)}</> : null}
     </span>
   )
 }
 
-function ListEditor({ widget, value, label, readonly, actions, onSave, editing, onEditingChange, closeRef }: PropertyEditorProps) {
+function ListEditor({ widget, value, label, readonly: locked, actions, onSave, editing, onEditingChange, closeRef, seed }: PropertyEditorProps) {
   const { error, commit } = useCommit(onSave)
+  const total = Array.isArray(value) ? listTotals.get(value) : undefined
+  const readonly = locked || total !== undefined
   const items = (Array.isArray(value) ? value : value === null || value === undefined || value === '' ? [] : [value]).filter((item) => item !== null && item !== undefined)
   const [draft, setDraft] = React.useState('')
+  const field = React.useRef<HTMLInputElement>(null)
   const tags = widget === 'tags'
+  const links = useLinkSuggestions(tags ? { ...actions, suggestLinks: undefined } : actions, draft, setDraft, field)
+  React.useEffect(() => { if (editing) setDraft(seed ?? '') }, [editing])
   const save = (next: unknown[]): void => commit(next.length ? next : null)
   const add = (): void => {
     const entry = draft.trim().replace(tags ? /^#/ : /^$/, '')
@@ -345,23 +477,30 @@ function ListEditor({ widget, value, label, readonly, actions, onSave, editing, 
           )}
         </span>
       ))}
+      <TruncatedList shown={items.length} total={total} />
       {editing && !readonly && (
         <input
+          ref={field}
           className="base-pill-input"
           autoFocus
           aria-label={label}
+          aria-controls={links.listId}
+          aria-expanded={links.listId ? true : undefined}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setDraft(event.target.value); links.track(event) }}
+          onSelect={links.track}
           onFocus={guard.rearm}
           onBlur={() => { if (guard.claim()) { add(); onEditingChange(false) } }}
           onKeyDown={(event) => {
             event.stopPropagation()
+            if (links.keyDown(event)) return
             if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); add() }
             if (event.key === 'Backspace' && !draft && items.length) save(items.slice(0, -1))
             if (event.key === 'Escape') { event.preventDefault(); setDraft(''); onEditingChange(false) }
           }}
         />
       )}
+      {editing && !readonly && links.popup}
     </span>
   )
 }
@@ -373,7 +512,7 @@ export function PropertyEditor(props: PropertyEditorProps) {
     case 'number': return <TextEditor {...props} numeric />
     case 'date': case 'datetime': return <DateEditor {...props} />
     case 'multitext': case 'tags': case 'aliases': return <ListEditor {...props} />
-    case 'unknown': return <span className="base-cell-text">{jsonText(props.value)}</span>
+    case 'unknown': return <span className="base-cell-text">{jsonText(props.value)}<TruncatedList shown={Array.isArray(props.value) ? props.value.length : 0} total={Array.isArray(props.value) ? listTotals.get(props.value) : undefined} /></span>
   }
   return <TextEditor {...props} />
 }

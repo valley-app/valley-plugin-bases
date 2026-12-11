@@ -44,7 +44,7 @@ describe('parsed Base configuration', () => {
   })
 
   it('opens an empty document with a default table view', () => {
-    expect(evaluateBase('null', 'Test.base', []).views.map((view) => [view.type, view.name])).toEqual([['table', 'Table']])
+    expect(evaluateBase('null', 'Test.base', []).views.map((view) => [view.type, view.name])).toEqual([['table', 'View']])
   })
 
   it('preserves supported scalar negation and grouped filter shapes', () => {

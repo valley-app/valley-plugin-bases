@@ -1,6 +1,6 @@
 # Bases
 
-Database views of realm files and their properties, with filters, formulas, tables, cards, and lists.
+Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.
 
 This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
 
@@ -17,6 +17,191 @@ Valley ships this core plugin as a verified release artifact in its application 
 - `vendor/`: pinned SDK, testkit, and build-tool archives for independent development.
 
 The package’s `manifest.name` and `manifest.description` catalog entries translate its identity, including while disabled. Missing translations fall back to this package’s English catalog. A plugin never falls back to Valley’s catalog or another plugin’s catalog.
+
+## Views
+
+Each entry under `views:` in a `.base` file (or a ```` ```base ```` block in a note) is one named view. A base without views (an empty file or an empty ```` ```base ```` block included) shows one table named `View` of every visible file; the first change to it writes that view as `- type: table` with `name: View`. **Add view** in the view picker appends `- type: table` with `name: View` (`View 2`, `View 3`, … when taken), switches to it and opens its configuration; **Duplicate view** copies a view as `<name> 2` (then 3, …) and switches to the copy. Files whose name starts with a dot, and every file inside a folder whose name starts with a dot (such as `.archive`), are hidden: no base lists them, with or without filters. `type` selects the layout; the keys below are read and written by the view's options menu. Unknown keys are kept as written.
+
+| `type` | Layout | View keys |
+| --- | --- | --- |
+| `table` | Rows and columns | `columnSize`, `rowHeight`, `summaries` |
+| `cards` | Card grid | `cardSize`, `image`, `imageFit`, `imageAspectRatio` |
+| `list` | Bulleted or numbered list | `markers`, `separator`, `indentProperties` |
+| `map` | Markers from coordinates | `coordinates`, `markerIcon`, `markerColor`, `center`, `defaultZoom`, `minZoom`, `maxZoom`, `mapHeight` |
+| `kanban` | One column per `groupBy` value | `groupOrder`, `columnWidth`, `image`, `imageFit`, `imageAspectRatio` |
+| `calendar` | Month, week or day calendar | `startDate`, `endDate`, `weekStartDay` (`monday` … `sunday`) |
+
+Without a `columnSize` entry a table column is as wide as its longest value or its header (icon, name and, on a sorted column, the sort arrow), up to 300 pixels; a header that fits in 300 pixels is never cut off at the automatic width. The widths are measured again once the interface font has loaded, so values measured with a fallback font are not cut off. A view with any other `type` shows a notice naming the type instead of a layout; its filters still apply and the toolbar still shows its result count.
+
+### Map
+
+Without `center` and `defaultZoom` the map frames every marker of the view. It frames them again when the rows change (the realm index finishes loading, a filter changes) until you move the map yourself, and a map laid out without room (a collapsed embed, a hidden tab) frames its markers once it gets room. A changed `center` or `defaultZoom` always applies.
+
+### Kanban
+
+Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
+
+### Calendar
+
+Each note appears on the day of its `startDate` property (`note.start`, a formula, or `file.ctime`/`file.mtime`). With `endDate` a note spans every day up to and including a date-only end; a date and time end closes a timed event. A timed note without an end lasts one hour. The toolbar steps through months, weeks or days, returns to today and switches between month, week and day; the chosen mode is kept while the realm stays open. An event shows the view's `order` properties: the first text value is its title (the file name only when `file.name` comes first), the others follow it one per line; a title wraps to two lines before it is shortened, a checked checkbox shows as a box, and unchecked or empty values are left out. Month view always shows six weeks, so the start of the next month is visible; its rows grow with the events they show (the view scrolls when they do not fit), it stacks spans across days and folds everything below a week's third lane (multi-day bars count as lanes) into **+n more**, which has its own row under the events and lists every event of that day. Week and day views show an all-day row above an hourly grid with overlapping events side by side and a line for the current time.
+
+Dragging an event to another day (or to a time in week and day view, snapped to 15 minutes) writes the new start and moves the end by the same amount, keeping each value's date-only or date-time form, in one undoable edit. Dragging an event's trailing edge changes only `endDate`. Clicking an event opens its note, with Cmd or Ctrl in a new tab; clicking an empty day creates a note dated that day, and an empty time slot a note with that start and a one-hour end. Dates computed by a formula are shown but not dragged. `weekStartDay` sets the first column of month and week view to any weekday (**Week starts on** in the view options). Right-clicking an event opens the same file actions as a table cell (see below), with **Change date…** after the open actions when the start is a note property: it opens Valley's date picker (date and time for a timed event) at the event, writes the picked start and moves the end by the same amount, like a drag. Without `startDate` the view asks for a date property.
+
+Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels. When the base has no view of the embed's name, the embed says so, naming the missing view, and shows the first view until you pick another.
+
+### Toolbar
+
+The toolbar shows the view picker and the result count on the left, and **Sort**, **Group**, **Filter**, **Properties**, **Search** and **New** on the right. **Properties** lists the view's columns, the file properties, the formulas and the note properties set on at least one note the base's own filters keep; searching it finds every property in the realm, and a name that matches none adds a new column. **Group** chooses the property the rows are grouped by and its direction (`groupBy`), or removes the grouping; **Sort** holds only the sort rules. Sort, Group and Filter are highlighted while the view has sort rules, a grouping or filters. When a filter expression of the view or the base cannot be evaluated (a syntax error, an unknown function, a wrong argument), Filter turns red and its tooltip names the expression and the error; rows on which a filter fails do not match. An empty section shows one draft rule, *file links to …*, ready for a value; **Add filter** replaces it with a blank rule or adds one more. Both stay in the menu only: the base is written once the row has a property, a condition and a value (or a condition without one, such as *is empty*). Until then, and when a value is cleared or a new property has no value yet, the saved filters and the result count stay as they are; removing the last rule brings the draft back.
+
+**New** creates `Untitled.md` (then `Untitled 1.md` and so on) in the base's folder, with the view's note properties and the values its filters require, and shows it in a popover over the base, which stays where it is. When the note does not match the filters of the base or the active view, the popover says it will not appear there; the notice follows renames and the index's view of the saved note. The popover's title field renames the note on Enter or when it loses focus; a name that is taken, contains a slash or colon, or starts with a dot is refused with a message under the field. Below it the note's body opens in Valley's Markdown editor: edits are saved shortly after typing stops, behind the unchanged frontmatter, and only while the file still matches the last save, so a change made elsewhere is never overwritten; the popover says so and stops saving. Text typed after that is kept: until you choose **Overwrite** (write it over the file as it is now, then save normally again) or **Discard my changes** (load the file's current body into the editor), Escape, a click outside and **Open in tab** leave the popover open, as they do while a title cannot be applied. Otherwise they save pending edits first; **Open in tab** then opens the note in the current tab. Kanban's column **New** and a click on an empty Calendar day or time slot open the same popover. View actions without a pointer open the new note in the tab as before.
+
+A table, cards or list view without rows says so (or that the search hides every row) and offers **New note**, which opens the same popover. Read-only bases show the message without the action; board, calendar and map views keep their own empty layout.
+
+### Commands
+
+Besides **Bases: Create new base**, the command palette has four commands that act on the active base: the base you are working in, else the base open in the active tab, else the base you last clicked or focused (a standalone base, an embed or a `base` code block). Without one they say that no base is active.
+
+- **Bases: Copy table to clipboard** copies the visible rows as a Markdown table, the same as Results → **Copy as Markdown**.
+- Results → **Copy to clipboard** copies tab-separated text that pastes into a spreadsheet as columns: a header row of display names, then the stored values (`true`/`false`, dates and times as `2026-12-01T09:30:00`, tags as `#x, #y`, links as `[[Note]]`); a cell holding a tab, line break or quote is quoted. **Copy as Markdown** copies the shown values as a Markdown table.
+- Results → **Export CSV…** writes the same stored values as comma-separated text to `<base name>.csv` in the download folder set in Valley's settings, and the base shows where the file was saved, with **Copy path**.
+- **Bases: Change view** opens the view picker at the toolbar. When the base shows its source and has no toolbar, it switches to the next view instead.
+- **Bases: Add view** adds a table view (named like the view picker's **Add view**) and switches to it.
+- **Bases: Add item** runs **New** and opens the note's popover at the toolbar's **New** button.
+
+- **Bases: Insert new base** puts a `base` code block with one table view named **View** at the cursor of the active note, replacing the selection, on lines of its own. It refuses when no Markdown note is being edited or the note is read-only, and needs a Valley version whose plugins can insert into notes.
+
+Add view and Add item refuse a read-only base.
+
+### Table columns
+
+Right-clicking a column header offers **Edit property…** (or **Edit formula…** on a formula column), **Property type** (on note properties), **Hide column**, **Summarize…**, **Group by this property** (not on per-file properties such as the name) and **Sort A → Z** / **Z → A**. **Edit property…** opens the property's options at the header: its display name, saved in the base as `properties.<id>.displayName`. **Edit formula…** opens the same options with the formula's name and expression, saved under `formulas`. **Property type** gives a note property one of the types Text, List, Number, Checkbox, Date or Date and time, or **Automatic** to follow its values again (see below).
+
+Right-clicking a cell opens the actions of a file. On the name cell, or on a link to another note, they act on that file; on any other cell they act on the row's note and start with **Copy value**, which copies the value as the cell shows it. The file actions are **Open**, **Open in new tab**, **Open to the right** (a new pane beside the base; Valley before SDK 8.16 opens the file in place instead), **Rename…** (a new name in the same folder, keeping the extension; links to the file are repaired), **Copy path**, **Open in default app**, **Reveal in Files**, the system's reveal action (**Reveal in Finder** on macOS) and **Delete file**, which asks first, moves the file to the trash and can be undone. Rename and delete are offered for text files only and stop without changing anything when the file changed on disk or is being edited.
+
+### Keyboard
+
+Clicking a cell selects it and marks it with a ring in the accent colour; clicking an editable note property also starts editing it. The arrow keys move the selection between cells and rows, and Tab or Shift+Tab move to the next or previous cell, continuing on the next or previous row. Rows outside the rendered window are mounted and scrolled into view as the selection reaches them. Enter (or F2) starts editing the selected cell, and typing a character starts editing with that character in place of the value (on a date cell it opens the date picker). Enter saves and Escape cancels; either way the selection returns to the cell. Tab while editing saves and moves to the next cell. Enter or Space toggles a checkbox cell, and the arrow keys move on from a checkbox that has focus after a click. Typing `[[` in a text or list cell suggests realm files by name, title and path (exact names first, each with its folder); the arrow keys move through the list, Enter, Tab or a click inserts `[[name]]` (the path when two files share the name), and Escape closes the list without ending the edit. When two notes share a name, a link opens the one in the linking note's folder, otherwise the one with the shortest path; `[[folder/Name]]` names the folder. Cmd+C (Ctrl+C on Windows and Linux) copies the selected cell's value as it is shown.
+
+### Values in cells
+
+A property's type (its header icon, filter operators and the editor for empty cells) is the one chosen under **Property type**. Chosen types apply to the property in every base of the realm and are stored in Bases' own data folder as `property-types.json` (`{ "version": 1, "types": { "<property>": "number" } }`); notes are not changed, and Valley's Properties editor in notes does not read these types yet. Without a chosen type it follows its values: it is the type of its first value; a property that holds numbers in some notes and text in others is typed as text. A formula column is typed by what it evaluates to in the base's rows (numbers, dates, true/false, lists or text; mixed results count as text), so its filter rows offer that type's operators. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.
+
+Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text. Dates are shown with four-digit years, and years below 100 stay as written: `0001-01-01` is the first of January of year 1, never 1901.
+
+On cards and kanban cards an empty value (a missing property, empty text or an empty list) shows as a muted dash, so every card keeps the same rows.
+
+Date and date and time cells show a calendar icon in front of the value. Clicking a date or date and time cell opens Valley's date picker at the cell. Picking a day, **Today**, **Now** or a time writes `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` into the note; a new day keeps the cell's time of day. **Clear** empties the property, and Escape or a click outside leaves it unchanged. The picker stays up while focus is in it and closes when the edit moves to another cell.
+
+### Large bases
+
+Table, list and cards views with more than 200 rows, and tables with more than 6,000 cells (for example 200 rows of 150 columns), mount only the rows near the visible area, plus a margin above and below; spacers keep the full scroll height, so scrolling and the scrollbar behave as if every row were there. The window follows whatever scrolls the view: its own scroller in a `.base` tab or embed, and also the note around an embed or a ```` ```base ```` block. Summaries, search, sorting and grouping still use every row. The focused cell and a cell being edited stay mounted when they scroll out of view, and arrow keys or a focus request bring a row that is not mounted into view. Cards are windowed by whole rows of cards, with the column count taken from the view width.
+
+A row's cells are worked out when the row is first shown or searched. In a realm with more than 5 000 index entries a base is evaluated in short slices between tasks, so the window keeps answering: the base shows its loading state until the first result is ready, follows index changes in the background, and while a change to the base source or its view is worked out it keeps showing the previous result, read-only. Automatic column widths in a table are measured from its first 1 000 rows.
+
+### Formula editor
+
+`file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. This needs a Valley version whose index sends link occurrences; on older versions a target linked again in the body is listed once. `file.backlinks` counts each linking note once.
+
+Frontmatter values the index cannot carry as they are arrive with an optional `frontmatterCodec` on the index entry: `numbers` lists the key paths (`['yinf']`, `['list', 2]`) of non-finite numbers sent as their text, and Bases turns those values back into `Infinity`, `-Infinity` and `NaN`, shown as `∞`, `-∞` and `NaN` (`yinf + 1` is `∞`); `truncated` lists the paths of lists the host shortened with their original `length`, so the cell shows the kept items followed by *… list truncated at N of M*, `list.length` is M, and such a list cannot be edited in the cell. Without the marker values are used as sent.
+
+A formula property is edited in its property options. While typing, the editor suggests matching properties (`price`, `file.name`, `formula.total`) and functions with their parameters; after a dot it suggests methods, and after `note.`, `file.` or `formula.` the properties of that kind. Arrow keys move through the suggestions, Enter or Tab inserts one (functions with their parentheses), Escape closes the list. Inside a call the editor shows the function's signature with the current parameter highlighted and a short description. Under the field a line reads *Valid formula* while the formula can be read and calls only known functions; otherwise it names the problem. An existing formula is saved when the field loses focus. **Add formula** in the Properties menu opens the same page for a new formula (named `Untitled`, `Untitled 2`, …) and writes nothing while it is open: when the page is left or the menu closes, the formula is added to the base with its name and display name and shown as a column, and a page closed with an empty formula adds nothing.
+
+## Formula functions
+
+Methods are called on a value (`price.round(2)`, `tags.unique()`), globals on their own (`today()`, `range(0, 5)`). Rules that hold for every function below: a method on an empty value returns empty, and so does any call whose required argument is empty; a wrong argument type or count is an error such as `Type error in "pow", parameter "exponent". Expected Number, given String.`; an invalid value is an error `Invalid argument in "<name>": expected …, given ….` shown in the cell. Math functions never yield NaN or ∞ silently: results that are not real or too large are errors. The arithmetic operators keep infinities and show them with their sign (`1 / 0` is `∞`, `-1 / 0` is `-∞`, `0 / 0` is `NaN`). Lists and padded texts a function builds are capped at 100 000 items and 10 000 characters; `repeat` truncates a fractional count toward zero (`"ab".repeat(2.7)` is `abab`) and builds the full text up to 1 000 000 characters; a longer result or a negative, NaN or infinite count is an error. The formula editor shows every function with its signature and a one-line description in the interface language.
+
+Limits: chains of any length (`1 + 1 + …` with tens of thousands of terms) evaluate without running out of stack; brackets, calls and signs nest up to 1500 deep (a thousand nested `if`s evaluate); deeper nesting is the error `Expression is nested too deeply`, never a crash. `formula.x` for a formula the base does not define shows `Cannot find formula "x"`. A formula that refers to itself, directly or through other formulas, shows `Circular reference in formula "name"`, and every formula that uses a failing formula shows the same error. An invalid regular expression is an error in the cell and in the formula editor. A pattern that repeats a group that already repeats (`(a+)+`, `(x*)*`) can take exponential time on a near match in a backtracking matcher, so `matches`, `replace` and `split` run such a pattern on a linear-time matcher with the same results (`/(a+)+$/.matches("aaaaaaaaaaaaaaaaaaaaaaaaaaaa!")` is `false` in well under a millisecond); only such a pattern that also needs a back-reference, a lookaround, the `y` or `v` flag or a very large count is an error. Some syntax errors are named in the cell too: an unclosed regular expression or invalid flags (`/a/z`), an invalid `\u` escape, a number such as `0x10`, the unsupported operators `**` (use `pow()`), `===` and `!==` (use `==` and `!=`), and nesting beyond the limit. Any other formula that cannot be read leaves its cell empty and is marked in the formula editor.
+
+Texts are written in double or single quotes. Inside them `\n`, `\r` and `\t` are a line break, carriage return and tab, `\uXXXX` (four hexadecimal digits) and `\u{X}` (one to six) are Unicode characters (`"\u00fc"` is `ü`), and a backslash before any other character keeps that character.
+
+Besides the functions below, the language keeps `if`, `date`, `duration`, `now`, `today`, `number`, `list`, `link`, `file`, `image`, `icon`, `html`, `escapeHTML`, `min`, `max`, `random`; `contains*`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `replace`, `split`, `slice`, `repeat`, `reverse` on text; `map`, `filter`, `reduce`, `join`, `unique`, `earliest`, `latest`, `sum`, `mean`, `median`, `stddev` on lists; `format`, `date`, `time`, `relative` on dates; `abs`, `ceil`, `floor`, `toFixed` on numbers; and the file, link, object, tag and regular-expression methods.
+
+### Math
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `n.pow(exponent)` | `n` to the power | `0` to a negative power, a negative base with a fractional exponent and overflow are errors |
+| `n.sqrt()`, `n.cbrt()` | square and cube root | `sqrt` of a negative number is an error |
+| `n.exp()`, `n.ln()`, `n.log10()`, `n.log(base)` | exponential and logarithms | input ≤ 0, base ≤ 0 or 1, overflow are errors |
+| `n.sin()` `cos` `tan` `asin` `acos` `atan`, `atan2(y, x)` | trigonometry in radians | `asin`/`acos` outside −1…1 are errors |
+| `pi()`, `e()` | the constants | |
+| `n.clamp(min, max)` | `n` limited to `min…max` | `min` > `max` is an error |
+| `n.sign()` | −1, 0 or 1 | −0 becomes 0 |
+| `n.mod(divisor)` | remainder with the sign of the divisor (`(-7).mod(3)` = 2) | divisor 0 is an error; `%` keeps the dividend's sign |
+| `n.gcd(m)`, `n.lcm(m)`, `gcd(a, …)`, `lcm(a, …)` | greatest common divisor, least common multiple | non-integers, values beyond ±2⁵³ and an inexact result are errors |
+| `n.round(digits?)` | half-up rounding at a decimal position, decimal-safe (`2.675` → 2.68); negative digits round to tens, hundreds, … | non-integer digits are an error; halves round up (`-2.5` → −2) |
+| `n.precision(digits)`, `n.toPrecision(digits)` | a number rounded to 1–100 significant digits | other digit counts are errors |
+
+Any of these on ∞ or NaN (for example `(1 / 0).sqrt()`) is an error.
+
+### Statistics
+
+List methods read the numbers in the list and skip everything else; an empty list, or one without numbers, gives empty. New statistics round away binary noise at 15 significant digits (`[0.1, 0.2].quantile(0.5)` = 0.15).
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `l.sum()`, `l.product()`, `l.min()`, `l.max()` | sum, product, smallest, largest | `product` overflow is an error |
+| `l.mean()` | the sum divided by the number of items (empty items count) | unchanged |
+| `l.median()`, `l.mode()` | middle number; most frequent non-empty value of any type | `mode` ties go to the value seen first |
+| `l.range()` | largest − smallest number; for dates only, the span as a duration | |
+| `l.variance()`, `l.stddev()` | population variance and standard deviation | |
+| `l.sampleVariance()`, `l.sampleStddev()` | sample (n − 1) variance and standard deviation | fewer than two numbers give empty |
+| `l.percentile(p)`, `l.quantile(q)` | linear interpolation between closest ranks, `p` 0–100, `q` 0–1 | values outside the range are errors |
+| `l.countDistinct()` | number of different non-empty values | |
+| `l.countWhere(condition)` | number of items where the condition (with `value`, `index`) is true | an item whose condition fails counts as false, as in `filter` |
+| `l.cumsum()` | running totals, one per item | non-numbers carry the total |
+
+**Average** counts only the column's numbers (texts, checkboxes and empty cells are left out), and **Stddev**, **Variance** and the list methods `stddev`, `sampleStddev`, `variance` and `mean` scale huge values so a finite result never shows as ∞. Table summaries add **Variance**, **25th / 75th / 90th percentile** (`P25`, `P75`, `P90`) for number columns and **Count distinct** (`CountDistinct`) and **Mode** for every column, next to the existing Average, Min, Max, Sum, Range, Median, Stddev, Earliest, Latest, Checked, Unchecked, Empty, Filled and Unique.
+
+### Lists
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `l.sort(direction?)` | sorted list; `"asc"` (default) or `"desc"` | another direction is an error |
+| `l.sortBy(expression, direction?)` | list sorted by a key computed with `value` and `index`, stable | empty keys stay last in both directions |
+| `l.flat(depth?)` | nested lists inlined, all levels or `depth` levels | depth must be a whole number ≥ 0; more than 100 000 items is an error |
+| `l.zip(other)` | pairs `[a, b]`, as long as the shorter list | |
+| `l.chunk(size)` | lists of `size` items, the last may be shorter | size must be a whole number ≥ 1 |
+| `range(start, end, step?)` | numbers from `start` up to `end` (excluded); step 1 or −1 by default | step 0, ∞ and more than 100 000 items are errors |
+| `l.first()`, `l.last()` | first or last item | empty for an empty list |
+| `l.count()` | number of items, empty ones included | |
+| `l.indexOf(value)` | position of the first equal item (`==`), or −1 | |
+| `l.compact()` | list without empty values, empty texts, empty lists and empty objects | keeps `0` and `false` |
+
+### Text
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `s.padStart(length, fill?)`, `s.padEnd(length, fill?)` | text filled with spaces or `fill` to `length` characters | length 0–10 000; counts user-perceived characters, never splits one |
+| `s.truncate(length, suffix?)` | text cut to `length` characters, ending in `…` or `suffix` | a suffix longer than `length` is dropped; never splits a character |
+| `s.upper()` | the text in uppercase (`"Grüße".upper()` → `GRÜSSE`) | |
+| `s.titleCase()` | every word capitalised, also after hyphens; spacing kept | `title()` is unchanged |
+| `s.slugify()` | lowercase slug, Latin diacritics removed, `ß` → `ss`, other scripts kept (`"Grüße Welt"` → `grusse-welt`) | text without letters or digits gives `""` |
+| `s.words()` | the words as a list, by Unicode word segmentation | |
+
+### Dates
+
+Date arithmetic stays with durations: `date + "1d"`, `date - "2w"`, and `date - date` for a duration. Month and year steps keep the day of the month where it exists and otherwise land on the month's last day: `date("2026-01-31") + "1M"` is 28 February 2026, `date("2028-02-29") + "1y"` is 28 February 2029; days, hours and smaller units are added after that. `date()` reads `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm[:ss]` and the compact `YYYYMMDD[HHmm]`; a text in one of these shapes that names no real date (`date("2026-13-01")`) is an error, other text gives empty. A result beyond the representable range (about ±275 000 years) is the error `Invalid date: the result is out of range.`, and no cell ever shows an invalid date as digits.
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `d.businessDaysUntil(other)` | Monday–Friday days from the earlier date (included) to the later one (excluded); negative when `other` is earlier | |
+| `d.addBusinessDays(n)` | date moved by `n` weekdays; a weekend start counts from the next (or previous) weekday | `n` must be a whole number up to ±1 000 000 |
+| `d.weekOfYear()`, `d.isoWeekYear()` | ISO 8601 week and its year (weeks start on Monday) | |
+| `d.age()` | whole years from `d` until today | negative for a future date |
+| `d.diff(other, unit?)` | whole `years`, `months`, `weeks`, `days` (default), `hours`, `minutes` or `seconds` of `d − other`, truncated towards zero | months and years follow the calendar (Jan 31 → Feb 28 is one month); another unit is an error |
+| `d.startOf(unit)`, `d.endOf(unit)` | first or last moment of the `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute` or `second` | a date without time stays date-only for day and longer units |
+
+### Number formatting
+
+These return text and format in English unless a locale such as `"de-CH"` is given.
+
+| Signature | Returns | Edge behaviour |
+| --- | --- | --- |
+| `n.currency(code, locale?)` | amount in a currency (`(1234.5).currency("CHF")` → `CHF 1,234.50`) | a code that is not three letters or an invalid locale is an error |
+| `n.percent(digits?)` | percentage (`0.256` → `25.6%`), up to two decimals or exactly `digits` | digits 0–20 |
+| `n.unit(unit, locale?)` | number with a unit such as `kilometer`, `celsius`, `kilometer-per-hour` | an unknown unit is an error |
+| `n.format(locale?)` | number with digit grouping | an invalid locale is an error |
 
 ## Development and releases
 

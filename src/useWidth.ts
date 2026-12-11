@@ -11,8 +11,9 @@ export function useWidth(): [React.RefObject<HTMLDivElement>, number] {
     update()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null
     observer?.observe(element)
-    window.addEventListener('resize', update)
-    return () => { observer?.disconnect(); window.removeEventListener('resize', update) }
+    const view = element.ownerDocument.defaultView ?? window
+    view.addEventListener('resize', update)
+    return () => { observer?.disconnect(); view.removeEventListener('resize', update) }
   }, [])
   return [ref, width]
 }

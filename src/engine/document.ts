@@ -10,6 +10,7 @@ import {
   evaluateValue,
   FileValue,
   fromJS,
+  listTotals,
   HtmlValue,
   IconValue,
   ImageValue,
@@ -30,7 +31,7 @@ import {
   summaryScope,
   TagsValue,
   TagValue,
-  testExpression,
+  checkExpression,
   UrlValue,
   Value,
   type BaseFileSource,
@@ -130,6 +131,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // ---- Serialisation ------------------------------------------------------------
 
+/** A number as cells show it: infinities as ∞ and -∞. */
+export function numberDisplay(value: number): string {
+  return Number.isNaN(value) ? 'NaN' : value === Infinity ? '∞' : value === -Infinity ? '-∞' : String(value)
+}
+
 export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof NullValue) return null
   if (value instanceof ErrorValue) return { __baseValue: 'error', message: value.message }
@@ -147,11 +153,11 @@ export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof IconValue) return { __baseValue: 'icon', value: value.data }
   if (value instanceof TagValue) return { __baseValue: 'tag', value: value.data }
   if (value instanceof StringValue) return value.data
-  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : '∞' }
+  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: numberDisplay(value.data) }
   if (value instanceof BooleanValue) return value.data
   if (value instanceof TagsValue) return { __baseValue: 'list', kind: 'tags', items: value.values().map((item) => serializeValue(item, realm)) }
-  if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)) }
-  if (value instanceof DateValue) return { __baseValue: 'date', value: value.toString(), time: value.time }
+  if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)), ...(value.total === undefined ? {} : { total: value.total }) }
+  if (value instanceof DateValue) return value.isValid() ? { __baseValue: 'date', value: value.toString(), time: value.time } : { __baseValue: 'error', message: 'Invalid date' }
   if (value instanceof DurationValue) return { __baseValue: 'duration', text: value.toString(), ms: value.getMilliseconds() }
   if (value instanceof RelativeDateValue) return { __baseValue: 'relative', text: value.toString() }
   if (value instanceof FileValue) return { __baseValue: 'file', path: value.file.path, name: shortName(value.file.path) }
@@ -198,13 +204,65 @@ function frontmatterLinks(frontmatter: Record<string, unknown>): Array<{ link: s
   return out
 }
 
+const fileSources = new WeakMap<IndexEntry, BaseFileSource>()
+
 export function fileSource(entry: IndexEntry): BaseFileSource {
-  const frontmatter = entry.frontmatter ?? {}
+  let source = fileSources.get(entry)
+  if (!source) fileSources.set(entry, source = readFileSource(entry))
+  return source
+}
+
+type CodecPath = Array<string | number>
+/** Marks a host may add to an index entry for frontmatter values its transport cannot carry as they are. */
+interface FrontmatterCodec {
+  numbers?: Array<{ path: CodecPath; value: 'Infinity' | '-Infinity' | 'NaN' }>
+  truncated?: Array<{ path: CodecPath; length: number }>
+}
+const NON_FINITE: Record<string, number> = { Infinity, '-Infinity': -Infinity, NaN }
+
+/** The frontmatter with the codec marks applied: non-finite numbers sent as text are numbers again, shortened lists keep their full length. */
+function decodeFrontmatter(frontmatter: Record<string, unknown>, codec: FrontmatterCodec | undefined): Record<string, unknown> {
+  if (!isRecord(codec)) return frontmatter
+  const numbers = Array.isArray(codec.numbers) ? codec.numbers : []
+  const truncated = Array.isArray(codec.truncated) ? codec.truncated : []
+  if (!numbers.length && !truncated.length) return frontmatter
+  const decoded = structuredClone(frontmatter)
+  const at = (path: unknown): { parent: Record<string | number, unknown>; key: string | number } | null => {
+    if (!Array.isArray(path) || !path.length) return null
+    let parent: unknown = decoded
+    for (const key of path.slice(0, -1)) {
+      if (!parent || typeof parent !== 'object' || (typeof key !== 'string' && typeof key !== 'number')) return null
+      parent = (parent as Record<string | number, unknown>)[key]
+    }
+    const key = path[path.length - 1]
+    return parent && typeof parent === 'object' && (typeof key === 'string' || typeof key === 'number') ? { parent: parent as Record<string | number, unknown>, key } : null
+  }
+  for (const mark of numbers) {
+    const place = mark && Object.hasOwn(NON_FINITE, mark.value) ? at(mark.path) : null
+    if (place && place.parent[place.key] === mark.value) place.parent[place.key] = NON_FINITE[mark.value]
+  }
+  for (const mark of truncated) {
+    const place = mark && Number.isSafeInteger(mark.length) ? at(mark.path) : null
+    const list = place?.parent[place.key]
+    if (Array.isArray(list) && list.length < mark.length) listTotals.set(list, mark.length)
+  }
+  return decoded
+}
+
+function readFileSource(entry: IndexEntry): BaseFileSource {
+  const frontmatter = decodeFrontmatter(entry.frontmatter ?? {}, (entry as IndexEntry & { frontmatterCodec?: FrontmatterCodec }).frontmatterCodec)
   const fmLinks = frontmatterLinks(frontmatter)
-  const fmTargets = new Set(fmLinks.map((ref) => ref.link.split('#')[0]))
-  const embeds = entry.embedPaths ?? []
-  const embedSet = new Set(embeds)
-  const body = (entry.linkPaths ?? []).filter((target) => !embedSet.has(target) && !fmTargets.has(target))
+  // Hosts that send link occurrences give every link in document order with repeats; older ones only the distinct paths.
+  const occurrences = entry as IndexEntry & { linkOccurrences?: string[]; embedOccurrences?: string[] }
+  const embeds = occurrences.embedOccurrences ?? entry.embedPaths ?? []
+  // The index lists frontmatter links and embeds among its link paths; take each out once so repeated body links stay.
+  const counted = new Map<string, number>()
+  for (const target of [...fmLinks.map((ref) => ref.link.split('#')[0]), ...embeds]) counted.set(target, (counted.get(target) ?? 0) + 1)
+  const body = (occurrences.linkOccurrences ?? entry.linkPaths ?? []).filter((target) => {
+    const left = counted.get(target) ?? 0
+    if (left) counted.set(target, left - 1)
+    return !left
+  })
   const raw = frontmatter.tags
   const fmTags = new Set((Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : []).map((tag) => String(tag).replace(/^#/, '').toLowerCase()))
   return {
@@ -231,25 +289,30 @@ export function createRealm(sources: BaseFileSource[]): BaseRealm {
       else byName.set(key, [source])
     }
   }
-  // Shortest path ending in `/<suffix>` or `/<suffix>.md`, for links that name a folder.
-  const bySuffix = new Map<string, BaseFileSource>()
-  for (const source of byPath.values()) {
-    const path = source.path.toLowerCase()
-    const md = path.endsWith('.md')
-    for (let slash = path.indexOf('/'); slash !== -1 && slash < path.lastIndexOf('/'); slash = path.indexOf('/', slash + 1)) {
-      const suffix = path.slice(slash + 1)
-      for (const key of md ? [suffix, suffix.slice(0, -3)] : [suffix]) {
-        const known = bySuffix.get(key)
-        if (!known || source.path.length < known.path.length) bySuffix.set(key, source)
+  // Shortest path ending in `/<suffix>` or `/<suffix>.md`, for links that name a folder; built at the first such link.
+  let suffixes: Map<string, BaseFileSource> | null = null
+  const suffixIndex = (): Map<string, BaseFileSource> => {
+    if (suffixes) return suffixes
+    const bySuffix = suffixes = new Map<string, BaseFileSource>()
+    for (const source of byPath.values()) {
+      const path = source.path.toLowerCase()
+      const md = path.endsWith('.md')
+      for (let slash = path.indexOf('/'); slash !== -1 && slash < path.lastIndexOf('/'); slash = path.indexOf('/', slash + 1)) {
+        const suffix = path.slice(slash + 1)
+        for (const key of md ? [suffix, suffix.slice(0, -3)] : [suffix]) {
+          const known = bySuffix.get(key)
+          if (!known || source.path.length < known.path.length) bySuffix.set(key, source)
+        }
       }
     }
+    return bySuffix
   }
   const resolved = new Map<string, BaseFileSource | null>()
   const lookup = (lower: string, folder: string): BaseFileSource | null => {
     const exact = byPath.get(lower) ?? byPath.get(`${lower}.md`)
     if (exact) return exact
     if (lower.includes('/')) {
-      const suffix = bySuffix.get(lower)
+      const suffix = suffixIndex().get(lower)
       if (suffix) return suffix
     }
     const candidates = byName.get(basename(lower)) ?? []
@@ -344,18 +407,27 @@ function parseView(raw: Record<string, unknown>, index: number, issues: string[]
   return view
 }
 
-export function evalFilter(node: unknown, scope: Scope): boolean {
+/** The name of the table a base without views shows, and writes when that view is first changed. */
+export const DEFAULT_VIEW_NAME = 'View'
+
+export interface BaseFilterError { expression: string; message: string }
+
+export function evalFilter(node: unknown, scope: Scope, errors?: BaseFilterError[]): boolean {
   if (node === undefined || node === null) return true
-  if (typeof node === 'string') return testExpression(node, scope)
-  if (Array.isArray(node)) return node.every((child) => evalFilter(child, scope))
+  if (typeof node === 'string') {
+    const result = checkExpression(node, scope)
+    if (result.error !== undefined && errors && !errors.length) errors.push({ expression: node, message: result.error })
+    return result.matches
+  }
+  if (Array.isArray(node)) return node.every((child) => evalFilter(child, scope, errors))
   if (isRecord(node)) {
     const keys = Object.keys(node)
     if (keys.length !== 1) return false
     const children = node[keys[0]]
     if (!Array.isArray(children)) return false
-    if (keys[0] === 'and') return children.every((child) => evalFilter(child, scope))
-    if (keys[0] === 'or') return children.some((child) => evalFilter(child, scope))
-    if (keys[0] === 'not') return !children.some((child) => evalFilter(child, scope))
+    if (keys[0] === 'and') return children.every((child) => evalFilter(child, scope, errors))
+    if (keys[0] === 'or') return children.some((child) => evalFilter(child, scope, errors))
+    if (keys[0] === 'not') return !children.some((child) => evalFilter(child, scope, errors))
   }
   return false
 }
@@ -364,6 +436,8 @@ export interface EvaluateOptions {
   /** Explicitly assigned property types. */
   propertyTypes?: Record<string, string>
   today?: Date
+  /** Evaluate rows, groups and summaries for this view index only; the others are returned `deferred` without rows. */
+  view?: number
 }
 
 interface Row {
@@ -372,7 +446,91 @@ interface Row {
   values: Map<string, Value>
 }
 
+/** Rows an evaluation step works through before it offers to pause. */
+const STEP = 512
+
+/** Files and folders whose name starts with a dot are hidden and not part of any base. */
+const HIDDEN_PATH = /(?:^|\/)\./
+const pathOrder = new Intl.Collator().compare
+
+/** What a base derives from the index alone, kept for as long as the same entries array is evaluated again. */
+interface Corpus {
+  sources: BaseFileSource[]
+  realm: BaseRealm
+  /** Widget inferred from the first value of each lowercased note property. */
+  inferred: Map<string, string>
+  noteKeys: string[]
+}
+const corpora = new WeakMap<readonly IndexEntry[], Corpus>()
+function* corpusOf(entries: readonly IndexEntry[]): Generator<void, Corpus, void> {
+  const known = corpora.get(entries)
+  if (known) return known
+  const sources: BaseFileSource[] = []
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]
+    if (!entry.excluded && !HIDDEN_PATH.test(entry.relPath)) sources.push(fileSource(entry))
+    if (index % STEP === STEP - 1) yield
+  }
+  sources.sort((a, b) => pathOrder(a.path, b.path))
+  yield
+  const inferred = new Map<string, string>()
+  const withText = new Set<string>()
+  const noteKeys = new Set<string>()
+  for (let index = 0; index < sources.length; index++) {
+    if (index % STEP === STEP - 1) yield
+    for (const [key, value] of Object.entries(sources[index].frontmatter)) {
+      noteKeys.add(key)
+      const lower = key.toLowerCase()
+      if (typeof value === 'string' && value !== '') withText.add(lower)
+      if (value !== null && value !== undefined && !inferred.get(lower)) inferred.set(lower, valueWidget(value))
+    }
+  }
+  for (const [key, widget] of inferred) if (widget === 'number' && withText.has(key)) inferred.set(key, 'text')
+  const corpus = { sources, realm: createRealm(sources), inferred, noteKeys: [...noteKeys] }
+  corpora.set(entries, corpus)
+  return corpus
+}
+
+const frontmatterKeys = new WeakMap<BaseFileSource, Map<string, string>>()
+/** The first frontmatter key of a file that matches `lower` without regard to case. */
+function frontmatterKey(source: BaseFileSource, lower: string): string | undefined {
+  let keys = frontmatterKeys.get(source)
+  if (!keys) {
+    keys = new Map()
+    for (const key of Object.keys(source.frontmatter)) { const folded = key.toLowerCase(); if (!keys.has(folded)) keys.set(folded, key) }
+    frontmatterKeys.set(source, keys)
+  }
+  return keys.get(lower)
+}
+
+/** A text key two group values share only when every comparison treats them alike; other values have none. */
+function exactGroupKey(value: Value): string | null {
+  switch (value.constructor) {
+    case StringValue: return (value as StringValue).data
+    case NumberValue: { const data = (value as NumberValue).data; return Object.is(data, -0) ? '-0' : String(data) }
+    case BooleanValue: return String((value as BooleanValue).data)
+    case NullValue: return ''
+    case DateValue: return `${(value as DateValue).date.getTime()}:${(value as DateValue).time}`
+  }
+  return null
+}
+
+const FORMULA_TYPE_ROWS = 1000
+const FORMULA_TYPE_SAMPLES = 50
+
 export function evaluateBase(content: string, relPath: string, entries: readonly IndexEntry[], thisPath?: string, options: EvaluateOptions = {}): BaseEvaluation {
+  const steps = evaluationSteps(content, relPath, entries, thisPath, options)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
+}
+
+/**
+ * `evaluateBase` in steps: the generator pauses every few hundred rows so a caller can spread a large base over several
+ * tasks and keep its frame answering. Running it to the end gives exactly what `evaluateBase` returns.
+ */
+export function* evaluationSteps(content: string, relPath: string, entries: readonly IndexEntry[], thisPath?: string, options: EvaluateOptions = {}): Generator<void, BaseEvaluation, void> {
   const name = basename(relPath).replace(/\.[^.]+$/, '')
   const issues: string[] = []
   let parsed: unknown
@@ -388,8 +546,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const config = parsed
 
   const today = options.today ?? new Date()
-  const sources = entries.filter((entry) => !entry.excluded).map(fileSource).sort((a, b) => a.path.localeCompare(b.path))
-  const realm = createRealm(sources)
+  const { sources, realm, inferred, noteKeys } = yield* corpusOf(entries)
   const properties = isRecord(config.properties)
     ? Object.fromEntries(Object.entries(config.properties).map(([key, value]) => [normalizePropertyId(key), value]))
     : {}
@@ -398,14 +555,15 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const propertyTypes = options.propertyTypes ?? {}
 
   const thisTarget = thisPath ?? relPath
-  const thisSource = sources.find((source) => source.path === thisTarget) ?? { path: thisTarget, ctime: 0, mtime: 0, size: 0, frontmatter: {}, links: [], embeds: [], inlineTags: [] }
+  const thisEntry = HIDDEN_PATH.test(thisTarget) ? entries.find((entry) => entry.relPath === thisTarget) : undefined
+  const thisSource = (thisEntry ? fileSource(thisEntry) : sources.find((source) => source.path === thisTarget)) ?? { path: thisTarget, ctime: 0, mtime: 0, size: 0, frontmatter: {}, links: [], embeds: [], inlineTags: [] }
   const makeScope = (source: BaseFileSource, thisScope: Scope | null): Scope => {
     const cache = new Map<string, Value>()
     const evaluating = new Set<string>()
     let scope: Scope | null = null
     const formula = (key: string): Value => {
       const match = Object.hasOwn(formulaDefs, key) ? key : Object.keys(formulaDefs).find((candidate) => candidate.toLowerCase() === key.toLowerCase())
-      if (!match) return NULL
+      if (!match) return new ErrorValue(`Cannot find formula "${key}"`)
       const cached = cache.get(match)
       if (cached) return cached
       if (evaluating.has(match)) return new ErrorValue(`Circular reference in formula "${match}"`)
@@ -419,7 +577,20 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     return scope
   }
   const thisScope = makeScope(thisSource, null)
-  const rows: Row[] = sources.map((source) => ({ source, scope: makeScope(source, thisScope), values: new Map() }))
+  const rows: Row[] = []
+  for (const source of sources) {
+    rows.push({ source, scope: makeScope(source, thisScope), values: new Map() })
+    if (rows.length % STEP === 0) yield
+  }
+  /** `rows` filtered by `filter`, pausing between steps. */
+  function* matching(rows: Row[], filter: unknown, errors: BaseFilterError[]): Generator<void, Row[], void> {
+    const out: Row[] = []
+    for (let index = 0; index < rows.length; index++) {
+      if (evalFilter(filter, rows[index].scope, errors)) out.push(rows[index])
+      if (index % STEP === STEP - 1) yield
+    }
+    return out
+  }
   const valueOf = (row: Row, id: string): Value => {
     const cached = row.values.get(id)
     if (cached) return cached
@@ -439,15 +610,7 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
   const assigned = new Map<string, string>()
   for (const [key, widget] of Object.entries(propertyTypes)) assigned.set(key.toLowerCase(), widget === 'list' ? 'multitext' : widget)
   for (const [key, widget] of Object.entries(RESERVED_WIDGETS)) assigned.set(key, widget)
-  const firstSeen = new Map<string, string>()
-  for (const source of sources) {
-    for (const [key, value] of Object.entries(source.frontmatter)) {
-      const lower = key.toLowerCase()
-      if (value !== null && value !== undefined && !firstSeen.get(lower)) firstSeen.set(lower, valueWidget(value))
-    }
-  }
-  const widgetOf = (key: string): string => assigned.get(key.toLowerCase()) ?? firstSeen.get(key.toLowerCase()) ?? 'text'
-  const noteKeys = [...new Set(sources.flatMap((source) => Object.keys(source.frontmatter)))]
+  const widgetOf = (key: string): string => assigned.get(key.toLowerCase()) ?? inferred.get(key.toLowerCase()) ?? 'text'
   const allProperties = new Set<string>([
     ...noteKeys.map((key) => `note.${key}`),
     ...FILE_PROPERTIES,
@@ -460,13 +623,32 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     if (Object.hasOwn(FILE_LABELS, id)) return FILE_LABELS[id]
     return splitPropertyId(id).name
   }
+  const valueTypes = new Map<string, BaseColumn['valueType']>()
+  const valueTypeOf = (id: string): BaseColumn['valueType'] => {
+    if (valueTypes.has(id)) return valueTypes.get(id)
+    const seen = new Set<BaseColumn['valueType'] | 'other'>()
+    let samples = 0
+    for (const row of baseRows.slice(0, FORMULA_TYPE_ROWS)) {
+      const value = valueOf(row, id)
+      if (value instanceof NullValue || value instanceof ErrorValue) continue
+      seen.add(value instanceof NumberValue ? 'number' : value instanceof DateValue ? 'date' : value instanceof BooleanValue ? 'checkbox' : value instanceof ListValue ? 'list' : value instanceof StringValue ? 'text' : 'other')
+      if (++samples >= FORMULA_TYPE_SAMPLES) break
+    }
+    const type = seen.has('other') || !seen.size ? undefined : seen.size === 1 ? [...seen][0] as BaseColumn['valueType'] : 'text'
+    valueTypes.set(id, type)
+    return type
+  }
   const columnOf = (id: string): BaseColumn => {
     const { type, name: key } = splitPropertyId(id)
     if (type === 'note') {
       const widget = widgetOf(key)
       return { key: id, label: labelOf(id), kind: 'note', widget, icon: WIDGET_ICONS[widget] ?? 'text' }
     }
-    return { key: id, label: labelOf(id), kind: type, icon: type === 'formula' ? 'square-function' : 'info' }
+    if (type === 'formula') {
+      const valueType = valueTypeOf(id)
+      return { key: id, label: labelOf(id), kind: type, icon: 'square-function', ...(valueType ? { valueType } : {}) }
+    }
+    return { key: id, label: labelOf(id), kind: type, icon: 'info' }
   }
 
   const rawViews = Array.isArray(config.views) ? config.views : []
@@ -476,21 +658,51 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     const view = parseView(raw, index, issues)
     if (view) views.push(view)
   })
-  if (!views.length && !rawViews.length) views.push({ type: 'table', name: 'Table', options: {} })
+  if (!views.length && !rawViews.length) views.push({ type: 'table', name: DEFAULT_VIEW_NAME, options: {} })
 
-  const baseRows = rows.filter((row) => evalFilter(config.filters, row.scope))
-  const summarize = (list: Row[], id: string, summaryName: string): BaseCell => {
-    const values = list.map((row) => valueOf(row, id))
+  const baseErrors: BaseFilterError[] = []
+  const baseRows = yield* matching(rows, config.filters, baseErrors)
+  let baseProperties: string[] | undefined
+  function* propertiesInBase(): Generator<void, string[], void> {
+    if (baseProperties) return baseProperties
+    const keys = new Set<string>()
+    for (let index = 0; index < baseRows.length; index++) {
+      if (index % STEP === STEP - 1) yield
+      for (const key of Object.keys(baseRows[index].source.frontmatter)) keys.add(`note.${key}`)
+    }
+    return (baseProperties = [...keys])
+  }
+  function* summarize(list: Row[], id: string, summaryName: string): Generator<void, BaseCell, void> {
+    const values: Value[] = []
+    for (const row of list) {
+      values.push(valueOf(row, id))
+      if (values.length % STEP === 0) yield
+    }
     const sample = values.find((value) => !(value instanceof NullValue))
     const formula = Object.hasOwn(summaryDefs, summaryName) ? summaryDefs[summaryName] : summaryFormulasFor(sample)[summaryName]
     if (!formula) return null
     return serializeValue(evaluateValue(formula, summaryScope(values, realm, today)), realm)
   }
-  const summariesFor = (list: Row[], view: ParsedView): Record<string, BaseSummary> | undefined =>
-    view.summaries ? Object.fromEntries(Object.entries(view.summaries).map(([id, summaryName]) => [id, { name: summaryName, value: summarize(list, id, summaryName) }])) : undefined
+  function* summariesFor(list: Row[], view: ParsedView): Generator<void, Record<string, BaseSummary> | undefined, void> {
+    if (!view.summaries) return undefined
+    const out: Record<string, BaseSummary> = {}
+    for (const [id, summaryName] of Object.entries(view.summaries)) out[id] = { name: summaryName, value: yield* summarize(list, id, summaryName) }
+    return out
+  }
 
-  const evaluated = views.map((view): BaseEvaluatedView => {
-    let matched = view.filters === undefined ? baseRows.slice() : baseRows.filter((row) => evalFilter(view.filters, row.scope))
+  const focus = options.view === undefined ? -1 : Math.min(Math.max(0, options.view), views.length - 1)
+  const evaluated: BaseEvaluatedView[] = []
+  for (const [viewIndex, view] of views.entries()) {
+    const known = ['table', 'cards', 'list', 'map', 'kanban', 'calendar'].includes(view.type)
+    if (focus >= 0 && viewIndex !== focus) {
+      evaluated.push({
+        type: known ? (view.type as BaseEvaluatedView['type']) : 'unsupported', name: view.name, columns: [], rows: [], options: view.options, sort: view.sort ?? [],
+        groupBy: view.groupBy, limit: view.limit, filters: view.filters, order: view.order ?? null, available: [], deferred: true,
+      })
+      continue
+    }
+    const viewErrors: BaseFilterError[] = []
+    let matched = view.filters === undefined ? baseRows.slice() : yield* matching(baseRows, view.filters, viewErrors)
     let rules = (view.sort ?? []).filter((rule) => allProperties.has(rule.property))
     if (!rules.length) rules = [{ property: 'file.name', direction: 'ASC' }]
     const compareRows = (a: Row, b: Row, index = 0): number => {
@@ -502,27 +714,60 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
       if (result === 0) return compareRows(a, b, index + 1)
       return rule.direction === 'ASC' ? result : -result
     }
-    matched = matched.slice().sort((a, b) => compareRows(a, b))
+    // The first rule's values are read once per row up front; later rules only break its ties.
+    const first = rules[0]
+    const keyed: Array<{ row: Row; key: Value }> = []
+    for (const row of matched) {
+      keyed.push({ row, key: valueOf(row, first.property) })
+      if (keyed.length % STEP === 0) yield
+    }
+    keyed.sort((a, b) => {
+      const result = compareForSort(a.key, b.key)
+      if (result === 'nullA') return 1
+      if (result === 'nullB') return -1
+      if (result === 0) return compareRows(a.row, b.row, 1)
+      return first.direction === 'ASC' ? result : -result
+    })
+    yield
+    matched = keyed.map((item) => item.row)
     if (view.limit && matched.length > view.limit) matched = matched.slice(0, view.limit)
 
     const order = (view.order ?? ['file.name']).filter((id) => splitPropertyId(id).type !== 'file' || FILE_PROPERTIES.includes(id))
     const keys = new Set([...order, 'file.name', 'file.path', 'file.ext'])
     if (view.groupBy) keys.add(view.groupBy.property)
-    for (const option of ['image', 'coordinates', 'markerIcon', 'markerColor']) if (typeof view.options[option] === 'string' && view.options[option]) keys.add(normalizePropertyId(view.options[option] as string))
+    for (const option of ['image', 'coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate']) if (typeof view.options[option] === 'string' && view.options[option]) keys.add(normalizePropertyId(view.options[option] as string))
+    const notes = [...keys].flatMap((key) => {
+      const { type, name: property } = splitPropertyId(key)
+      return type === 'note' ? [{ key, property, lower: property.toLowerCase(), widget: widgetOf(property), assigned: assigned.get(property.toLowerCase()) }] : []
+    })
+    // Cells, raw values and widgets are worked out when a row is first shown, searched or exported, not for every row up front.
     const toRow = (row: Row): BaseRow => {
-      const cells: Record<string, BaseCell> = {}
-      const raw: Record<string, unknown> = {}
-      const widgets: Record<string, string> = {}
-      for (const key of keys) {
-        cells[key] = serializeValue(valueOf(row, key), realm)
-        const { type, name: property } = splitPropertyId(key)
-        if (type !== 'note') continue
-        const rawKey = Object.keys(row.source.frontmatter).find((candidate) => candidate.toLowerCase() === property.toLowerCase())
-        const value = rawKey === undefined ? undefined : row.source.frontmatter[rawKey]
-        raw[key] = value
-        widgets[key] = cellWidget(property, value, widgetOf(property), assigned.get(property.toLowerCase()))
+      let cells: Record<string, BaseCell> | undefined
+      let meta: { raw: Record<string, unknown>; widgets: Record<string, string> } | undefined
+      const describe = (): { raw: Record<string, unknown>; widgets: Record<string, string> } => {
+        const raw: Record<string, unknown> = {}
+        const widgets: Record<string, string> = {}
+        for (const note of notes) {
+          const rawKey = frontmatterKey(row.source, note.lower)
+          const value = rawKey === undefined ? undefined : row.source.frontmatter[rawKey]
+          raw[note.key] = value
+          widgets[note.key] = cellWidget(note.property, value, note.widget, note.assigned)
+        }
+        return { raw, widgets }
       }
-      return { id: row.source.path, cells, raw, widgets, hasFrontmatter: /\.md$/i.test(row.source.path) }
+      return {
+        id: row.source.path,
+        get cells() {
+          if (!cells) {
+            cells = {}
+            for (const key of keys) cells[key] = serializeValue(valueOf(row, key), realm)
+          }
+          return cells
+        },
+        get raw() { return (meta ??= describe()).raw },
+        get widgets() { return (meta ??= describe()).widgets },
+        hasFrontmatter: /\.md$/i.test(row.source.path),
+      }
     }
 
     let groups: BaseGroup[] | undefined
@@ -530,44 +775,69 @@ export function evaluateBase(content: string, relPath: string, entries: readonly
     if (view.groupBy) {
       const property = view.groupBy.property
       const buckets: Array<{ key: Value; rows: Row[] }> = []
-      for (const row of matched) {
+      // A value equal in type and data to one already placed goes to the same bucket; only other values scan the buckets.
+      const placed = new Map<unknown, Map<string, { key: Value; rows: Row[] }>>()
+      for (const [index, row] of matched.entries()) {
+        if (index % STEP === STEP - 1) yield
         const key = valueOf(row, property)
-        const bucket = buckets.find((candidate) => looseEquals(candidate.key, key))
+        const exact = exactGroupKey(key)
+        let byData = exact === null ? undefined : placed.get(key.constructor)
+        let bucket = exact === null ? undefined : byData?.get(exact)
+        if (!bucket || !looseEquals(bucket.key, key)) bucket = buckets.find((candidate) => looseEquals(candidate.key, key))
         if (bucket) bucket.rows.push(row)
-        else buckets.push({ key, rows: [row] })
+        else buckets.push(bucket = { key, rows: [row] })
+        if (exact !== null) {
+          if (!byData) placed.set(key.constructor, byData = new Map())
+          if (!byData.has(exact)) byData.set(exact, bucket)
+        }
       }
       const direction = view.groupBy.direction === 'ASC' ? 1 : -1
       buckets.sort((a, b) => compareGroupKeys(a.key, b.key, direction))
       const empty = buckets.findIndex((bucket) => strictEquals(bucket.key, NULL))
       if (empty >= 0 && empty < buckets.length - 1) buckets.push(...buckets.splice(empty, 1))
+      if (view.type === 'kanban' && Array.isArray(view.options.groupOrder)) {
+        const wanted = [...new Set(view.options.groupOrder.map((value) => (value === null || value === undefined ? '' : String(value))))]
+        const label = (key: Value): string => cellText(serializeValue(key, realm))
+        const listed = wanted.map((name) => buckets.find((bucket) => label(bucket.key) === name) ?? (name ? { key: new StringValue(name) as Value, rows: [] } : null)).filter((bucket): bucket is { key: Value; rows: Row[] } => bucket !== null)
+        buckets.splice(0, buckets.length, ...listed, ...buckets.filter((bucket) => !listed.includes(bucket)))
+      }
       ordered = buckets.flatMap((bucket) => bucket.rows)
-      groups = buckets.map((bucket) => ({
-        key: serializeValue(bucket.key, realm),
-        property,
-        count: bucket.rows.length,
-        rowIds: bucket.rows.map((row) => row.source.path),
-        summaries: summariesFor(bucket.rows, view),
-      }))
+      groups = []
+      for (const bucket of buckets) {
+        groups.push({
+          key: serializeValue(bucket.key, realm),
+          property,
+          count: bucket.rows.length,
+          rowIds: bucket.rows.map((row) => row.source.path),
+          summaries: yield* summariesFor(bucket.rows, view),
+        })
+      }
+    }
+    const shown: BaseRow[] = []
+    for (const row of ordered) {
+      shown.push(toRow(row))
+      if (shown.length % STEP === 0) yield
     }
 
-    const known = ['table', 'cards', 'list', 'map'].includes(view.type)
-    return {
+    evaluated.push({
       type: known ? (view.type as BaseEvaluatedView['type']) : 'unsupported',
       name: view.name,
       columns: order.map(columnOf),
-      rows: ordered.map(toRow),
+      rows: shown,
       groups,
-      summaries: summariesFor(matched, view),
+      summaries: yield* summariesFor(matched, view),
       options: view.options,
       sort: view.sort ?? [],
       groupBy: view.groupBy,
       limit: view.limit,
       filters: view.filters,
+      filterError: viewErrors[0] ?? baseErrors[0],
       order: view.order ?? null,
       message: known ? undefined : uiText('auto.bcc787f575f5', { p0: view.type }),
       available: [...allProperties].map(columnOf),
-    }
-  })
+      baseProperties: yield* propertiesInBase(),
+    })
+  }
 
   return { name, views: evaluated, issues }
 }
@@ -589,7 +859,7 @@ export function rawCellText(widget: string, raw: unknown): string | string[] {
     case 'checkbox': return raw === true ? '[x]' : '[ ]'
     case 'multitext': case 'aliases': return (Array.isArray(raw) ? raw : [raw]).filter((item) => item != null).map(String)
     case 'tags': return (Array.isArray(raw) ? raw : [raw]).filter((item) => item != null).map((tag) => String(tag).replace(/^#/, ''))
-    case 'text': case 'number': case 'date': case 'datetime': return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : JSON.stringify(raw)
+    case 'text': case 'number': case 'date': case 'datetime': return typeof raw === 'string' ? raw : typeof raw === 'number' ? numberDisplay(raw) : JSON.stringify(raw)
   }
   return JSON.stringify(raw)
 }

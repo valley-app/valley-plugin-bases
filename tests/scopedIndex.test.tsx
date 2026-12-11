@@ -70,7 +70,8 @@ it('keeps queries behind complete scoped pages while file-context creation answe
   expect(projected).toMatchObject({ size: 0, frontmatter: { price: 0 }, linkPaths: ['Tree.md'], embedPaths: ['Tree.png'], tags: ['trees'], ctimeMs: 100, mtimeMs: 1000 })
   expect(projected.aliases).toEqual(['unused'])
   expect(mock.api.index.observe).toHaveBeenCalledOnce()
-  expect(mock.api.index.observe).toHaveBeenCalledWith({ fields: ['aliases', 'ctimeMs', 'embedPaths', 'excluded', 'frontmatter', 'linkPaths', 'links', 'mtimeMs', 'size', 'tags', 'title'] }, expect.any(Function))
+  // Deliberately changed with the link occurrence row: a host that can insert into notes also sends ordered link occurrences.
+  expect(mock.api.index.observe).toHaveBeenCalledWith({ fields: ['aliases', 'ctimeMs', 'embedOccurrences', 'embedPaths', 'excluded', 'frontmatter', 'linkOccurrences', 'linkPaths', 'links', 'mtimeMs', 'size', 'tags', 'title'] }, expect.any(Function))
 })
 
 it('keeps committed property edits visible before their scoped index update arrives', async () => {
@@ -113,4 +114,14 @@ it('tells the user when the file-context New base cannot create a base', async (
   const context = mock.api.interop.extensions.providers(FILE_TREE_CONTEXT_ITEM_V1)[0].extension
   await act(async () => { await context.run('Grove') })
   expect(mock.api.ui.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Could not create the base', actions: [{ label: 'Close', value: 'close' }] }))
+})
+
+it('shows an index failure without offering to retry a save that never failed', async () => {
+  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Big.base': 'views:\n  - type: table\n    name: Big\n' } })
+  vi.spyOn(mock.api.index, 'observe').mockRejectedValue(new Error('Scoped index retention limit exceeded'))
+  cleanups.push(register(mock.api))
+  const mounted = render(<BaseEditor relPath="Big.base" />)
+  cleanups.push(mounted.unmount)
+  expect(await screen.findByText('Scoped index retention limit exceeded')).toBeTruthy()
+  expect(mounted.container.querySelector('.base-error button')).toBeNull()
 })

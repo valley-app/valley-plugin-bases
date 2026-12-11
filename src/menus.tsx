@@ -3,19 +3,21 @@ import { Icon } from './icons'
 import { IconButton, MenuButton, Picker, SearchField, useReorder, type PickerOption } from './menuKit'
 import type { BaseController } from './controller'
 import type { BaseEditableView } from './configuration'
-import { cellText, displayPropertyId, normalizePropertyId } from './engine/document'
+import { DEFAULT_VIEW_NAME, displayPropertyId, normalizePropertyId } from './engine/document'
 import type { BaseColumn } from './engine/types'
 import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from './viewActions'
-import { baseResultTable, controllerActions } from './controllerActions'
+import { baseResultTable, controllerActions, csvTable, markdownTable, tabSeparatedTable } from './controllerActions'
 import { uiText } from './localization'
+import { FormulaInput } from './FormulaInput'
+import { WEEK_DAYS, weekStartIndex } from './calendarLayout'
 
-const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map' }
+const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map', kanban: 'square-kanban', calendar: 'calendar' }
 export const viewIcon = (type: string | undefined): string => VIEW_ICONS[type ?? 'table'] ?? 'file-question'
-const VIEW_TYPES = ['table', 'cards', 'list', 'map']
+const VIEW_TYPES = ['table', 'cards', 'list', 'map', 'kanban', 'calendar']
 
-function uniqueName(names: string[], base: string): string {
+export function uniqueName(names: string[], base: string): string {
   if (!names.includes(base)) return base
-  for (let n = 1; ; n++) if (!names.includes(`${base} ${n}`)) return `${base} ${n}`
+  for (let n = 2; ; n++) if (!names.includes(`${base} ${n}`)) return `${base} ${n}`
 }
 
 // ---- Views -------------------------------------------------------------------------
@@ -58,10 +60,11 @@ export function ViewsMenu({ controller, close }: { controller: BaseController; c
         label={text('addView')}
         disabled={controller.readonly}
         onClick={() => {
-          const name = uniqueName(views.map((view) => view.name ?? ''), text('table'))
-          controller.viewsPatch([...views, { type: 'table', name, order: ['file.name'] }])
-          controller.setActive(views.length)
-          setEditing(views.length)
+          const existing: BaseEditableView[] = views.length ? views : [{ type: 'table', name: DEFAULT_VIEW_NAME }]
+          const name = uniqueName(existing.map((view) => view.name ?? ''), DEFAULT_VIEW_NAME)
+          controller.viewsPatch([...existing, { type: 'table', name }])
+          controller.setActive(existing.length)
+          setEditing(existing.length)
         }}
       />
     </div>
@@ -123,9 +126,30 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
             onChange={(rowHeight) => update({ rowHeight: rowHeight || undefined })} />
         </div>
       )}
-      {type === 'cards' && (
+      {type === 'kanban' && (
+        <Slider label={text('columnWidth')} min={180} max={480} step={10} disabled={readonly} value={Number(raw.columnWidth) || 280} onChange={(columnWidth) => update({ columnWidth })} />
+      )}
+      {type === 'calendar' && (
         <>
-          <Slider label={text('cardSize')} min={50} max={800} step={10} disabled={readonly} value={Number(view.cardSize) || 200} onChange={(cardSize) => update({ cardSize })} />
+          {(['startDate', 'endDate'] as const).map((key) => (
+            <div key={key} className="base-option">
+              <span className="base-option-label">{text(key === 'startDate' ? 'calendarStartDate' : 'calendarEndDate')}</span>
+              <Picker label={text(key === 'startDate' ? 'calendarStartDate' : 'calendarEndDate')} value={typeof raw[key] === 'string' && raw[key] ? displayPropertyId(normalizePropertyId(raw[key] as string)) : ''} disabled={readonly} placeholder={text('property')}
+                options={properties.filter((option) => !option.value.startsWith('file.') || option.value === 'file.ctime' || option.value === 'file.mtime')}
+                onChange={(value) => update({ [key]: value ? normalizePropertyId(value) : undefined })} />
+            </div>
+          ))}
+          <div className="base-option">
+            <span className="base-option-label">{text('calendarWeekStart')}</span>
+            <Picker label={text('calendarWeekStart')} value={WEEK_DAYS[weekStartIndex(raw.weekStartDay)]} disabled={readonly}
+              options={[...WEEK_DAYS.slice(1), WEEK_DAYS[0]].map((day) => ({ value: day, label: text(`calendar${day[0].toUpperCase()}${day.slice(1)}`) }))}
+              onChange={(weekStartDay) => update({ weekStartDay })} />
+          </div>
+        </>
+      )}
+      {(type === 'cards' || type === 'kanban') && (
+        <>
+          {type === 'cards' && <Slider label={text('cardSize')} min={50} max={800} step={10} disabled={readonly} value={Number(view.cardSize) || 200} onChange={(cardSize) => update({ cardSize })} />}
           <div className="base-option">
             <span className="base-option-label">{text('imageProperty')}</span>
             <Picker label={text('imageProperty')} value={view.image ? displayPropertyId(normalizePropertyId(view.image)) : ''} disabled={readonly} options={properties} placeholder={text('property')} onChange={(image) => update({ image: image || undefined })} />
@@ -184,7 +208,10 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
         back()
       }} />
       <MenuButton icon="files" label={text('duplicateView')} disabled={readonly} onClick={() => {
-        const copy = { ...view, name: uniqueName(views.map((item) => item.name ?? ''), view.name ?? text('table')) }
+        const names = views.map((item) => item.name ?? '')
+        const original = view.name || DEFAULT_VIEW_NAME
+        const stem = / \d+$/.test(original) ? original.replace(/ \d+$/, '') : null
+        const copy = { ...view, name: uniqueName(names, stem && names.includes(stem) ? stem : original) }
         controller.viewsPatch([...views, copy])
         controller.setActive(views.length)
         back()
@@ -219,15 +246,10 @@ export function ResultsMenu({ controller, close }: { controller: BaseController;
       </label>
       <div className="base-menu-separator" />
       <MenuButton icon="rotate-ccw" label={text('showAll')} disabled={controller.readonly || !view.limit} onClick={() => { setLimit(''); controller.patch({ limit: undefined }) }} />
-      <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => {
-        const rows = table()
-        const markdown = [`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map((row) => `| ${row.map((cell) => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')
-        void api.ui.writeClipboardText(markdown)
-        close()
-      }} />
+      <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => { void api.ui.writeClipboardText(tabSeparatedTable(controller)); close() }} />
+      <MenuButton icon="file-text" label={text('copyAsMarkdown')} onClick={() => { void api.ui.writeClipboardText(markdownTable(table())); close() }} />
       <MenuButton icon="file-down" label={text('exportCsv')} onClick={() => {
-        const csv = table().map((row) => row.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(',')).join('\n')
-        void api.files.downloadFile(`${controller.doc.name}.csv`, csv)
+        void api.files.downloadFile(`${controller.doc.name}.csv`, csvTable(controller)).then((path) => controller.setNotice(path ? { message: text('exportedTo', { path }), path } : { message: text('exportFailed') }))
         close()
       }} />
     </div>
@@ -242,6 +264,8 @@ function directionLabels(column: BaseColumn | undefined): [string, string] {
   if (widget === 'number' || widget === 'checkbox' || column?.key === 'file.size') return [text('sort01'), text('sort10')]
   return [text('sortAZ'), text('sortZA')]
 }
+
+const GROUP_EXCLUDED = ['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename']
 
 export function SortMenu({ controller }: { controller: BaseController }) {
   controller = useLiveBaseController(controller)
@@ -260,20 +284,8 @@ export function SortMenu({ controller }: { controller: BaseController }) {
     const [asc, desc] = directionLabels(property ? columnOf(property) : undefined)
     return <Picker label={text('direction')} value={value} disabled={readonly} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]} onChange={(next) => onChange(next as 'ASC' | 'DESC')} />
   }
-  const group = view.groupBy
-  const groupOptions = options.filter((option) => !['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename'].includes(option.value))
   return (
     <div className="base-menu base-sort-menu">
-      <div className="base-menu-section-title">{text('groupBy')}</div>
-      <div className="base-sort-row">
-        <span className="base-picker-group">
-          <Picker label={text('groupBy')} icon={group ? columnOf(group.property)?.icon : undefined} value={group?.property ?? ''} placeholder={text('property')} disabled={readonly}
-            options={groupOptions} onChange={(property) => controller.setGroupBy({ property, direction: group?.direction ?? 'ASC' })} />
-          {direction(group?.property, group?.direction ?? 'ASC', (next) => group && controller.setGroupBy({ property: group.property, direction: next }))}
-        </span>
-        <IconButton icon="trash-2" label={text('remove')} disabled={readonly || !group} onClick={() => controller.setGroupBy(null)} />
-      </div>
-      <div className="base-menu-separator" />
       <div className="base-menu-section-title">{text('sortBy')}</div>
       {sort.map((rule, index) => (
         <div key={index} className="base-sort-row" {...reorder(index, !readonly)}>
@@ -297,6 +309,31 @@ export function SortMenu({ controller }: { controller: BaseController }) {
         </div>
       )}
       <MenuButton icon="plus" label={text('addSort')} disabled={readonly} onClick={() => setPending(true)} />
+    </div>
+  )
+}
+
+export function GroupMenu({ controller }: { controller: BaseController }) {
+  controller = useLiveBaseController(controller)
+  const group = controller.view!.groupBy
+  const readonly = controller.readonly
+  const columnOf = (key: string) => controller.available.find((column) => column.key === key)
+  const options = controller.available
+    .filter((column) => !GROUP_EXCLUDED.includes(column.key) && column.widget !== 'aliases')
+    .map((column) => ({ value: column.key, label: column.label }))
+  const [asc, desc] = directionLabels(group ? columnOf(group.property) : undefined)
+  return (
+    <div className="base-menu base-group-menu">
+      <div className="base-menu-section-title">{text('groupBy')}</div>
+      <div className="base-sort-row">
+        <span className="base-picker-group">
+          <Picker label={text('groupBy')} icon={group ? columnOf(group.property)?.icon : undefined} value={group?.property ?? ''} placeholder={text('property')} disabled={readonly}
+            options={options} onChange={(property) => controller.setGroupBy({ property, direction: group?.direction ?? 'ASC' })} />
+          <Picker label={text('direction')} value={group?.direction ?? 'ASC'} disabled={readonly || !group} options={[{ value: 'ASC', label: asc }, { value: 'DESC', label: desc }]}
+            onChange={(next) => group && controller.setGroupBy({ property: group.property, direction: next as 'ASC' | 'DESC' })} />
+        </span>
+        <IconButton icon="trash-2" label={text('removeGroup')} disabled={readonly || !group} onClick={() => controller.setGroupBy(null)} />
+      </div>
     </div>
   )
 }
@@ -330,7 +367,7 @@ function kindOf(key: string, column: BaseColumn | undefined): 'file' | 'text' | 
   if (key === 'file.ctime' || key === 'file.mtime') return 'date'
   if (key === 'file.tags' || key === 'file.links' || key === 'file.backlinks' || key === 'file.embeds') return 'list'
   if (key.startsWith('file.')) return 'text'
-  if (key.startsWith('formula.')) return 'unknown'
+  if (key.startsWith('formula.')) return column?.valueType ?? 'unknown'
   switch (column?.widget) {
     case 'number': return 'number'
     case 'date': case 'datetime': return 'date'
@@ -364,7 +401,7 @@ function operatorsFor(kind: ReturnType<typeof kindOf>): Operator[] {
 }
 
 const IDENT = /^[A-Za-z_$][\w$]*$/
-function propertyExpression(key: string): string {
+export function propertyExpression(key: string): string {
   const { type, name } = key.startsWith('file.') ? { type: 'file', name: key.slice(5) } : key.startsWith('formula.') ? { type: 'formula', name: key.slice(8) } : { type: 'note', name: key.replace(/^note\./, '') }
   if (type === 'file') return key === 'file.file' ? 'file' : `file.${name}`
   if (type === 'formula') return IDENT.test(name) ? `formula.${name}` : `formula[${JSON.stringify(name)}]`
@@ -418,12 +455,12 @@ function buildSimple(filter: SimpleFilter, kind: string): string {
   return `${expression} ${filter.operator} ${literal(filter.value, kind)}`
 }
 
-function FilterRow({ value, label, controller, onChange, onRemove, actionPath }: { value: string; label: string; controller: BaseController; onChange: (value: string) => void; onRemove: () => void; actionPath: string }) {
+function FilterRow({ value, label, controller, onChange, onRemove, actionPath, initial }: { value: string; label: string; controller: BaseController; onChange: (value: string) => void; onRemove: () => void; actionPath: string; initial?: SimpleFilter }) {
   const { DateField } = api.ui.settings
   const parsed = parseSimple(value)
   const [advanced, setAdvanced] = React.useState(!parsed && value !== '')
   const [draft, setDraft] = React.useState(value)
-  const [filter, setFilter] = React.useState<SimpleFilter>(parsed ?? { property: '', operator: '==', value: '' })
+  const [filter, setFilter] = React.useState<SimpleFilter>(parsed ?? initial ?? { property: '', operator: '==', value: '' })
   React.useEffect(() => { setDraft(value); const next = parseSimple(value); if (next) setFilter(next) }, [value])
   const readonly = controller.readonly
   const properties = [{ key: 'file.file', label: text('fileProperty'), icon: 'file' } as BaseColumn, ...controller.available]
@@ -433,7 +470,10 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath }:
   const operator = operators.find((item) => item.value === filter.operator) ?? operators[0]
   const commit = (next: SimpleFilter): void => {
     setFilter(next)
-    if (next.property) onChange(buildSimple(next, kindOf(next.property, properties.find((item) => item.key === next.property))))
+    if (!next.property) return
+    const nextKind = kindOf(next.property, properties.find((item) => item.key === next.property))
+    const nextOperator = operatorsFor(nextKind).find((item) => item.value === next.operator)
+    if (nextOperator?.noValue || next.value.trim()) onChange(buildSimple(next, nextKind))
   }
   useBaseViewActions(controller, {
     [`filter:${actionPath}:property`]: { effect: 'write', schema: { enum: [...new Set(properties.map(item => item.key))] }, state: filter, run: property => {
@@ -488,13 +528,28 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath }:
   )
 }
 
+const DRAFT_RULE = -1
+
 function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath }: { value: unknown; controller: BaseController; onChange: (value: FilterNode | undefined) => void; onRemove?: () => void; nested?: boolean; actionPath: string }) {
-  const { kind, items } = asGroup(value)
+  const group = asGroup(value)
+  const items = group.items
+  const [draftKind, setDraftKind] = React.useState<Conjunction | null>(null)
+  const [pending, setPending] = React.useState<number[]>([])
+  const nextPending = React.useRef(0)
+  const kind = items.length || nested ? group.kind : draftKind ?? group.kind
   const readonly = controller.readonly
-  const publish = (nextKind: Conjunction, nextItems: FilterNode[]): void => onChange(nextItems.length || nested ? ({ [nextKind]: nextItems } as FilterNode) : undefined)
+  const publish = (nextKind: Conjunction, nextItems: FilterNode[]): void => {
+    if (!nextItems.length && !nested) { setDraftKind(nextKind); if (items.length) onChange(undefined); return }
+    onChange({ [nextKind]: nextItems } as FilterNode)
+  }
+  // An empty top-level section shows one draft rule (file links to …) that is written only once it is complete; Add filter replaces it with a blank rule.
+  const draft = !nested && !items.length && !pending.length
+  const rows = draft ? [DRAFT_RULE] : pending
+  const addRule = (): void => setPending((current) => [...(draft ? [] : current), nextPending.current++])
+  const dropPending = (id: number): void => setPending((current) => current.filter((item) => item !== id))
   useBaseViewActions(controller, {
     [`filter:${actionPath}:kind`]: { effect: 'write', schema: { enum: ['and', 'or', 'not'] }, state: value, run: next => publish(next, items) },
-    [`filter:${actionPath}:rule-add`]: { effect: 'write', schema: noValue, run: () => publish(kind, [...items, 'file.name == ""']) },
+    [`filter:${actionPath}:rule-add`]: { effect: 'write', schema: noValue, run: () => addRule() },
     [`filter:${actionPath}:group-add`]: { effect: 'write', schema: noValue, run: () => publish(kind, [...items, { and: [] }]) },
     ...(onRemove ? { [`filter:${actionPath}:remove`]: { effect: 'write' as const, schema: noValue, run: () => onRemove() } } : {}),
   })
@@ -516,8 +571,14 @@ function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath
           onChange={(next) => publish(kind, next === undefined ? items.filter((_, i) => i !== index) : items.map((existing, i) => (i === index ? next : existing)))}
           onRemove={() => publish(kind, items.filter((_, i) => i !== index))} />
       ))}
+      {rows.map((id, index) => (
+        <FilterRow key={`pending-${id}`} actionPath={`${actionPath}.${items.length + index}`} value="" label={items.length + index === 0 ? text('where') : joiner} controller={controller}
+          initial={id === DRAFT_RULE ? { property: 'file.file', operator: 'haslink', value: '' } : undefined}
+          onChange={(next) => { if (!next.trim()) return; dropPending(id); publish(kind, [...items, next]) }}
+          onRemove={() => dropPending(id)} />
+      ))}
       <div className="base-filter-actions">
-        <MenuButton icon="plus" label={text('addFilter')} disabled={readonly} onClick={() => publish(kind, [...items, 'file.name == ""'])} />
+        <MenuButton icon="plus" label={text('addFilter')} disabled={readonly} onClick={addRule} />
         <MenuButton icon="plus" label={text('addFilterGroup')} disabled={readonly} onClick={() => publish(kind, [...items, { and: [] }])} />
       </div>
     </div>
@@ -557,13 +618,18 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
   const readonly = controller.readonly
   const [query, setQuery] = React.useState('')
   const [editing, setEditing] = React.useState<string | null>(null)
+  const [draft, setDraft] = React.useState(false)
   const order = view.columns.map((column) => column.key)
   const visible = new Set(order)
   const ordered = [...view.columns, ...controller.available.filter((column) => !visible.has(column.key) && column.key !== 'file.file').sort((a, b) => {
     const rank = (column: BaseColumn): number => (column.kind === 'file' ? 0 : column.kind === 'formula' ? 1 : 2)
     return rank(a) - rank(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   })]
-  const shown = ordered.filter((column) => column.label.toLowerCase().includes(query.toLowerCase()))
+  // Without a search, note properties the base's notes never set stay out of the list; a search finds every property of the realm.
+  const inBase = controller.baseProperties ? new Set(controller.baseProperties) : null
+  const shown = ordered.filter((column) => query
+    ? column.label.toLowerCase().includes(query.toLowerCase())
+    : visible.has(column.key) || column.kind !== 'note' || !inBase || inBase.has(column.key))
   const reorder = useReorder((from, to) => {
     const next = [...order]
     next.splice(to, 0, next.splice(from, 1)[0])
@@ -575,7 +641,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
     'property-options-open': { effect: 'write', schema: { enum: ordered.map(column => column.key) }, state: editing, run: value => setEditing(value) },
     'property-create-from-query': { effect: 'write', schema: stringValue, run: value => { if (!value.trim()) throw Object.assign(new Error('A property name is required.'), { outcome: 'not-applied' }); controller.setOrder([...order, normalizePropertyId(value.trim())]); setQuery('') } },
   })
-  if (editing) return <PropertyOptions controller={controller} property={editing} back={() => setEditing(null)} />
+  if (editing) return <PropertyOptions controller={controller} property={editing} draft={draft} back={() => { setDraft(false); setEditing(null) }} />
   const exact = controller.available.some((column) => column.label.toLowerCase() === query.trim().toLowerCase() || displayPropertyId(column.key) === query.trim())
   return (
     <div className="base-menu base-properties-menu">
@@ -601,9 +667,8 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
       </div>
       <div className="base-menu-separator" />
       <MenuButton icon="square-function" label={text('addFormula')} disabled={readonly} onClick={() => {
-        const formulas = controller.raw.formulas ?? {}
-        const name = uniqueName(Object.keys(formulas), text('untitled'))
-        controller.patchAll({ order: [...order.map(displayPropertyId), `formula.${name}`] }, { formulas: { ...formulas, [name]: '' } })
+        const name = uniqueName(Object.keys(controller.raw.formulas ?? {}), text('untitled'))
+        setDraft(true)
         setEditing(`formula.${name}`)
       }} />
       <MenuButton icon="eye-off" label={text('hideAll')} disabled={readonly || !order.length} onClick={() => controller.setOrder([])} />
@@ -611,7 +676,7 @@ export function PropertiesMenu({ controller }: { controller: BaseController }) {
   )
 }
 
-function PropertyOptions({ controller, property, back }: { controller: BaseController; property: string; back: () => void }) {
+export function PropertyOptions({ controller, property, back, standalone, draft = false }: { controller: BaseController; property: string; back: () => void; standalone?: boolean; draft?: boolean }) {
   const column = controller.available.find((item) => item.key === property)
   const readonly = controller.readonly
   const isFormula = property.startsWith('formula.')
@@ -620,12 +685,28 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
   const [displayName, setDisplayName] = React.useState(configured?.displayName ?? '')
   const [formula, setFormula] = React.useState(String((controller.raw.formulas ?? {})[formulaName] ?? ''))
   const [name, setName] = React.useState(formulaName)
-  useBaseViewActions(controller, { 'property-options-back': { effect: 'write', schema: noValue, state: [property, name, displayName, formula], run: () => back() } })
+  const pending = React.useRef(draft)
+  const latest = React.useRef({ name, displayName, formula, controller })
+  latest.current = { name, displayName, formula, controller }
+  const saveDraft = (): void => {
+    const current = latest.current
+    if (!pending.current || !current.formula.trim()) return
+    pending.current = false
+    const formulas = current.controller.raw.formulas ?? {}
+    const key = uniqueName(Object.keys(formulas), current.name.trim() || formulaName)
+    const properties = { ...(current.controller.raw.properties ?? {}) } as Record<string, unknown>
+    if (current.displayName.trim()) properties[`formula.${key}`] = { displayName: current.displayName.trim() }
+    const order = current.controller.view?.columns.map((item) => displayPropertyId(item.key)) ?? []
+    current.controller.patchAll({ order: [...order, `formula.${key}`] }, { formulas: { ...formulas, [key]: current.formula }, ...(current.displayName.trim() ? { properties } : {}) })
+  }
+  React.useEffect(() => () => saveDraft(), [])
+  const leave = (): void => { saveDraft(); back() }
+  useBaseViewActions(controller, { 'property-options-back': { effect: 'write', schema: noValue, state: [property, name, displayName, formula], run: () => leave() } })
   return (
     <div className="base-menu base-property-options">
       <div className="base-menu-header">
-        <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={back} />
-        <span className="base-menu-title">{text('editPropertyTitle', { name: column?.label ?? displayPropertyId(property) })}</span>
+        {!standalone && <IconButton icon="chevron-right" className="is-back" label={text('properties')} onClick={leave} />}
+        <span className="base-menu-title">{text('editPropertyTitle', { name: draft ? name.trim() || formulaName : column?.label ?? displayPropertyId(property) })}</span>
       </div>
       {isFormula && (
         <label className="base-option">
@@ -633,7 +714,7 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
           <input className="base-option-input" value={name} disabled={readonly} onChange={(event) => setName(event.target.value)}
             onBlur={() => {
               const next = name.trim()
-              if (!next || next === formulaName) return
+              if (draft || !next || next === formulaName) return
               const formulas = { ...(controller.raw.formulas ?? {}) }
               const entries = Object.entries(formulas).map(([key, value]) => (key === formulaName ? [next, value] : [key, value]))
               controller.patch({ formulas: Object.fromEntries(entries) }, true)
@@ -644,19 +725,21 @@ function PropertyOptions({ controller, property, back }: { controller: BaseContr
       <label className="base-option">
         <span className="base-option-label">{text('displayName')}</span>
         <input className="base-option-input" value={displayName} disabled={readonly} placeholder={column?.label} onChange={(event) => setDisplayName(event.target.value)}
-          onBlur={() => controller.setDisplayName(property, displayName)} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
+          onBlur={() => { if (!draft) controller.setDisplayName(property, displayName) }} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
       </label>
       {isFormula && (
-        <label className="base-option is-stacked">
+        <div className="base-option is-stacked">
           <span className="base-option-label">{text('formula')}</span>
-          <textarea className="base-formula-input" value={formula} disabled={readonly} spellCheck={false} rows={4} onChange={(event) => setFormula(event.target.value)}
-            onBlur={() => controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true)} />
-        </label>
+          <FormulaInput value={formula} disabled={readonly} label={text('formula')} onChange={setFormula}
+            properties={controller.available.filter((item) => item.key !== property).map((item) => ({ expression: propertyExpression(item.key), label: item.label, kind: item.kind === 'file' ? 'file' : item.kind === 'formula' ? 'formula' : 'note' }))}
+            onCommit={() => { if (!draft) controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true) }} />
+        </div>
       )}
       {isFormula && (
         <>
           <div className="base-menu-separator" />
           <MenuButton icon="trash-2" danger label={text('deleteFormula')} disabled={readonly} onClick={() => {
+            if (draft) { pending.current = false; back(); return }
             const formulas = { ...(controller.raw.formulas ?? {}) }
             delete formulas[formulaName]
             const order = controller.view?.columns.some((item) => item.key === property) ? { order: controller.view.columns.map((item) => displayPropertyId(item.key)).filter((key) => key !== property) } : null

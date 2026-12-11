@@ -2,6 +2,7 @@ import { isMap, parse, parseDocument, stringify } from 'yaml'
 import type { BaseSession } from './runtime'
 import { newNoteDefaults } from './files'
 import { uiText } from './localization'
+import type { CreatedNote } from './NotePopover'
 
 export function createPropertyMutations(session: BaseSession, publish: (path: string, frontmatter: Record<string, unknown>) => void) {
   const api = session.api
@@ -24,16 +25,18 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
     active = false
     await Promise.allSettled([...pending])
   }
-  return {
+  const owner = {
     dispose,
-    newNote(filters: unknown[], relPath: string, columns: string[] = [], beforeEffect?: (path: string) => Promise<void>, expectedPath?: string): Promise<void> {
+    newNote(filters: unknown[], relPath: string, columns: string[] = [], beforeEffect?: (path: string) => Promise<void>, expectedPath?: string, values: Record<string, unknown> = {}, show?: (note: CreatedNote) => boolean): Promise<void> {
       const accepted = structuredClone(filters)
+      const assigned = structuredClone(values)
       return accept(async () => {
         assertActive()
         const defaults = newNoteDefaults(accepted, relPath)
         const properties: Record<string, unknown> = {}
         for (const column of columns) if (!column.includes('.') && !Object.hasOwn(properties, column)) properties[column] = null
         Object.assign(properties, defaults.properties)
+        for (const [key, value] of Object.entries(assigned)) properties[key.replace(/^note\./, '')] = value
         const output = Object.keys(properties).length ? `---\n${stringify(properties, { nullStr: '' })}---\n` : ''
         for (let n = 0; n < 1000; n++) {
           assertActive()
@@ -43,6 +46,7 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
           assertActive()
           const created = await api.realm.writeFileGuarded(path, output, null)
           if (created.ok) {
+            if (show?.({ path, content: output, baseline: created.baseline })) return
             try {
               assertActive()
               await api.workspace.openFile(path, undefined, { newTab: false })
@@ -60,7 +64,11 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
       })
     },
     editProperty(path: string, key: string, value: unknown, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> {
-      const accepted = structuredClone(value)
+      return owner.editProperties(path, { [key]: value }, guard)
+    },
+    editProperties(path: string, values: Record<string, unknown>, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> {
+      const accepted = structuredClone(values)
+      const key = Object.keys(accepted).join(', ')
       return accept(async () => {
         assertActive()
         const file = await api.realm.readTextDocument(path)
@@ -69,7 +77,7 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
         const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(file.content)
         const metadata = parseDocument(match?.[1] ?? '{}')
         if (metadata.errors.length || !isMap(metadata.contents)) throw new Error('Invalid properties YAML')
-        metadata.set(key.replace(/^note\./, ''), accepted)
+        for (const [name, value] of Object.entries(accepted)) metadata.set(name.replace(/^note\./, ''), value)
         const next = `---\n${metadata.toString({ flowCollectionPadding: false, lineWidth: 0 })}---\n${file.content.slice(match?.[0].length ?? 0)}`
         await guard?.beforeEffect()
         assertActive()
@@ -96,4 +104,5 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
       })
     }
   }
+  return owner
 }

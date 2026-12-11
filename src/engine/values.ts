@@ -5,8 +5,12 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
+import { linearRegex, linearReplace, linearSplit, linearTest } from './regex'
+import {
+  BaseEvalError, DIFF_UNITS, deviation, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+} from './library'
 
-export class BaseEvalError extends Error {}
+export { BaseEvalError }
 
 // ---- Value classes ----------------------------------------------------------
 
@@ -62,9 +66,14 @@ export class BooleanValue extends Primitive<boolean> {
 
 type Lazy = (key: string | number, raw: unknown) => Value
 
+/** Full lengths of frontmatter lists the host shortened before sending them. */
+export const listTotals = new WeakMap<unknown[], number>()
+
 export class ListValue extends ObjectLike {
   static typeName = 'List'
   lazy: Lazy = (_key, raw) => fromJS(raw)
+  /** The list's full length when only its first items were sent. */
+  total?: number
   constructor(readonly data: unknown[]) { super() }
   length(): number { return this.data.length }
   get(index: number): Value {
@@ -108,7 +117,7 @@ export class ListValue extends ObjectLike {
   looseEquals(other: Value): boolean {
     return other instanceof ListValue ? this.compare(other, looseEquals) : this.data.length === 1 && looseEquals(this.get(0), other)
   }
-  access(name: string): Value | null { return name.toLowerCase() === 'length' ? new NumberValue(this.data.length) : null }
+  access(name: string): Value | null { return name.toLowerCase() === 'length' ? new NumberValue(this.total ?? this.data.length) : null }
   derive(items: unknown[]): ListValue {
     const list = new ListValue(items)
     list.lazy = this.lazy
@@ -128,7 +137,9 @@ export class ListValue extends ObjectLike {
   }
   mean(): Value {
     const sum = this.sum()
-    return sum instanceof NumberValue ? new NumberValue(sum.data / this.length()) : NULL
+    if (!(sum instanceof NumberValue)) return NULL
+    const count = this.length()
+    return new NumberValue(Number.isFinite(sum.data) ? sum.data / count : this.numbers().reduce((total, value) => total + value / count, 0))
   }
   median(): Value {
     const numbers = this.numbers().sort((a, b) => a - b)
@@ -137,22 +148,24 @@ export class ListValue extends ObjectLike {
     return new NumberValue(n % 2 === 0 ? (numbers[n / 2] + numbers[n / 2 - 1]) / 2 : numbers[(n - 1) / 2])
   }
   stddev(): Value {
-    const numbers = this.numbers()
-    if (!numbers.length) return NULL
-    const mean = (values: number[]): number => values.reduce((a, b) => a + b, 0) / values.length
-    const m = mean(numbers)
-    return new NumberValue(Math.sqrt(mean(numbers.map((value) => (value - m) ** 2))))
+    const result = deviation(this.numbers(), false)
+    return result === null ? NULL : new NumberValue(result)
   }
-  flatten(): ListValue {
+  /** Inline nested lists up to `depth` levels, without recursion; shared sublists cannot grow it past the item cap. */
+  flatten(depth = Infinity): ListValue {
     const out: unknown[] = []
-    const walk = (items: unknown[]): void => {
-      for (const item of items) {
-        if (item instanceof ListValue) walk(item.data)
-        else if (Array.isArray(item)) walk(item)
-        else out.push(item)
-      }
+    const stack: Array<{ items: unknown[]; index: number; depth: number }> = [{ items: this.data, index: 0, depth: 0 }]
+    const limit = Math.max(MAX_ITEMS, this.data.length)
+    let visited = 0
+    while (stack.length) {
+      const top = stack[stack.length - 1]
+      if (top.index >= top.items.length) { stack.pop(); continue }
+      if (++visited > 10 * limit || out.length >= limit) throw new BaseEvalError(`Invalid argument in "flat": the flattened list has more than ${limit} items.`)
+      const item = top.items[top.index++]
+      const inner = item instanceof ListValue ? item.data : Array.isArray(item) ? item : null
+      if (inner && top.depth < depth) stack.push({ items: inner, index: 0, depth: top.depth + 1 })
+      else out.push(item)
     }
-    walk(this.data)
     return this.derive(out)
   }
   unique(): ListValue {
@@ -166,13 +179,13 @@ export class ListValue extends ObjectLike {
     }
     return new ListValue([...buckets.values()].flat())
   }
-  sort(): ListValue {
+  sort(direction = 1): ListValue {
     const items = this.data.slice()
     const primitive = (value: unknown): unknown => (value instanceof Primitive ? value.data : value instanceof Value ? value.toString() : value)
     items.sort((a, b) => {
       const l = primitive(a)
       const r = primitive(b)
-      return typeof l === 'number' && typeof r === 'number' ? l - r : collate(String(l), String(r))
+      return (typeof l === 'number' && typeof r === 'number' ? l - r : collate(String(l), String(r))) * direction
     })
     return this.derive(items)
   }
@@ -241,11 +254,17 @@ export class DateValue extends ObjectLike {
   static typeName = 'Date'
   constructor(readonly date: Date, readonly time = true) { super() }
   static parse(text: string): DateValue | null {
-    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)) return new DateValue(new Date(text), true)
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new DateValue(new Date(`${text}T00:00:00`), false)
-    return null
+    const time = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(text)
+    if (!time && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
+    if (!isCalendarDay(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))) return null
+    const date = time ? new Date(text) : calendarDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))
+    return date && !Number.isNaN(date.getTime()) ? new DateValue(date, time) : null
   }
-  toString(): string { return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date) }
+  isValid(): boolean { return !Number.isNaN(this.date.getTime()) }
+  toString(): string {
+    if (!this.isValid()) return 'Invalid date'
+    return this.time ? `${printDate(this.date)}T${printTime(this.date)}` : printDate(this.date)
+  }
   dateOnly(): DateValue { return this.time ? new DateValue(new Date(`${printDate(this.date)}T00:00:00`), false) : this }
   isTruthy(): boolean { return true }
   equals(other: Value): boolean { return other instanceof DateValue && this.time === other.time && this.date.getTime() === other.date.getTime() }
@@ -322,8 +341,8 @@ export class DurationValue extends ObjectLike {
     const sign = subtract ? -1 : 1
     const out = new Date(value.date)
     let time = value.time
-    if (this.years) out.setFullYear(out.getFullYear() + sign * this.years)
-    if (this.months) out.setMonth(out.getMonth() + sign * this.months)
+    const months = Math.trunc(this.years) * 12 + Math.trunc(this.months)
+    if (months) out.setTime(addMonths(out, sign * months).getTime())
     if (this.days) out.setDate(out.getDate() + sign * this.days)
     if (this.hours) { out.setHours(out.getHours() + sign * this.hours); time = true }
     if (this.minutes) { out.setMinutes(out.getMinutes() + sign * this.minutes); time = true }
@@ -526,7 +545,11 @@ export function fromJS(raw: unknown): Value {
   if (typeof raw === 'string') return new StringValue(raw)
   if (typeof raw === 'number') return new NumberValue(raw)
   if (typeof raw === 'boolean') return new BooleanValue(raw)
-  if (Array.isArray(raw)) return new ListValue(raw.slice())
+  if (Array.isArray(raw)) {
+    const list = new ListValue(raw.slice())
+    list.total = listTotals.get(raw)
+    return list
+  }
   if (raw instanceof Date) return new DateValue(new Date(raw))
   if (raw instanceof RegExp) return new RegExpValue(raw)
   if (typeof raw === 'object') return new ObjectValue({ ...(raw as Record<string, unknown>) })
@@ -555,9 +578,10 @@ export function insensitiveKey(record: Record<string, unknown>, key: string): st
 /** View sort comparator for one property (nulls always last). */
 export function compareForSort(a: Value, b: Value): number | 'nullA' | 'nullB' {
   if (a instanceof NullValue && b instanceof NullValue) return 0
-  if (a instanceof BooleanValue || b instanceof BooleanValue) return (a.isTruthy() ? 1 : -1) - (b.isTruthy() ? 1 : -1)
+  // A missing value sorts last in both directions, also against checkboxes.
   if (a instanceof NullValue) return 'nullA'
   if (b instanceof NullValue) return 'nullB'
+  if (a instanceof BooleanValue || b instanceof BooleanValue) return (a.isTruthy() ? 1 : -1) - (b.isTruthy() ? 1 : -1)
   if (a instanceof NumberValue && b instanceof NumberValue) return a.data - b.data
   if (a instanceof DateValue && b instanceof DateValue) return a.date.getTime() - b.date.getTime()
   if (a instanceof DurationValue && b instanceof DurationValue) return a.getMilliseconds() - b.getMilliseconds()
@@ -582,7 +606,7 @@ export function compareGroupKeys(a: Value, b: Value, direction: number): number 
 
 type TypeRef = abstract new (...args: never[]) => Value
 interface Param { name: string; types: TypeRef[]; optional?: boolean; variadic?: boolean }
-interface Fn { params: Param[]; apply: (ctx: Scope, ...args: Array<Value | null>) => Value }
+interface Fn { params: Param[]; apply: (ctx: Scope, ...args: Array<Value | null>) => Value; display?: string }
 
 const p = (name: string, ...types: TypeRef[]): Param => ({ name, types })
 const opt = (name: string, ...types: TypeRef[]): Param => ({ name, types, optional: true })
@@ -609,11 +633,11 @@ const B = BooleanValue as unknown as TypeRef
 const methods = new Map<TypeRef, Record<string, Fn>>()
 const define = (type: TypeRef, name: string, params: Param[], apply: Fn['apply']): void => {
   const table = methods.get(type) ?? {}
-  table[name.toLowerCase()] = { params, apply }
+  table[name.toLowerCase()] = { params, apply, display: name }
   methods.set(type, table)
 }
 const globals: Record<string, Fn> = {}
-const defineGlobal = (name: string, params: Param[], apply: Fn['apply']): void => { globals[name.toLowerCase()] = { params, apply } }
+const defineGlobal = (name: string, params: Param[], apply: Fn['apply']): void => { globals[name.toLowerCase()] = { params, apply, display: name } }
 
 define(Any, 'toString', [p('self', Any)], (_c, v) => str(v!.toString()))
 define(Any, 'isTruthy', [p('self', Any)], (_c, v) => bool(v!.isTruthy()))
@@ -640,15 +664,23 @@ define(S, 'isEmpty', [p('self', S)], (_c, s) => bool((s as StringValue).data.len
 define(S, 'replace', [p('value', S), p('pattern', S, R), p('replacement', S)], (_c, s, pattern, replacement) => {
   const value = s as StringValue
   const to = (replacement as StringValue).data
-  if (pattern instanceof RegExpValue) { pattern.regexp.lastIndex = 0; return str(value.data.replace(pattern.regexp, to)) }
+  if (pattern instanceof RegExpValue) {
+    const linear = linearRegex(pattern.regexp)
+    if (linear) return str(linearReplace(linear, value.data, to))
+    pattern.regexp.lastIndex = 0
+    return str(value.data.replace(pattern.regexp, to))
+  }
   const from = (pattern as StringValue).data
   return from === '' ? value : str(value.data.split(from).join(to))
 })
 define(S, 'reverse', [p('self', S)], (_c, s) => str((s as StringValue).data.split('').reverse().join('')))
 define(S, 'lower', [p('self', S)], (_c, s) => str((s as StringValue).data.toLowerCase()))
+define(S, 'upper', [p('self', S)], (_c, s) => str((s as StringValue).data.toUpperCase()))
 define(S, 'split', [p('self', S), p('separator', S, R), opt('n', N)], (_c, s, sep, n) => {
   const value = (s as StringValue).data
   const separator = sep instanceof RegExpValue ? sep.regexp : (sep as StringValue).data
+  const linear = separator instanceof RegExp ? linearRegex(separator) : null
+  if (linear) return new ListValue(linearSplit(linear, value, n ? (n as NumberValue).data : undefined))
   return new ListValue(n ? value.split(separator, (n as NumberValue).data) : value.split(separator))
 })
 define(S, 'contains', [p('self', S), p('value', S)], (_c, s, q) => bool((q as StringValue).data !== '' && (s as StringValue).data.toLowerCase().includes((q as StringValue).data.toLowerCase())))
@@ -661,18 +693,149 @@ define(S, 'containsAll', [p('self', S), many('values', S)], (_c, s, ...values) =
   return bool(values.every((value) => text.includes((value as StringValue).data.toLowerCase())))
 })
 define(S, 'slice', [p('self', S), p('start', N), opt('end', N)], (_c, s, start, end) => str((s as StringValue).data.slice((start as NumberValue).data, end ? (end as NumberValue).data : undefined)))
-define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => str((s as StringValue).data.repeat(Math.max(0, Math.min(10_000, (count as NumberValue).data)))))
-
-define(N, 'round', [p('self', N), opt('digits', N)], (_c, n, digits) => {
-  const value = (n as NumberValue).data
-  if (digits && (digits as NumberValue).data > 0) { const f = 10 ** (digits as NumberValue).data; return num(Math.round(value * f) / f) }
-  return num(Math.round(value))
+const textLength = (name: string, value: Value | null): number => {
+  const length = (value as NumberValue).data
+  if (!Number.isInteger(length) || length < 0 || length > MAX_TEXT) throw invalidArgument(name, `a whole number from 0 to ${MAX_TEXT}`, length)
+  return length
+}
+define(S, 'padStart', [p('self', S), p('length', N), opt('fill', S)], (_c, s, length, fill) => str(padText((s as StringValue).data, textLength('padStart', length), fill ? (fill as StringValue).data : ' ', false)))
+define(S, 'padEnd', [p('self', S), p('length', N), opt('fill', S)], (_c, s, length, fill) => str(padText((s as StringValue).data, textLength('padEnd', length), fill ? (fill as StringValue).data : ' ', true)))
+define(S, 'truncate', [p('self', S), p('length', N), opt('suffix', S)], (_c, s, length, suffix) => {
+  const value = s as StringValue
+  const text = truncate(value.data, textLength('truncate', length), suffix ? (suffix as StringValue).data : '…')
+  return text === value.data ? value : str(text)
 })
+define(S, 'titleCase', [p('self', S)], (_c, s) => str(titleCase((s as StringValue).data)))
+define(S, 'slugify', [p('self', S)], (_c, s) => str(slugify((s as StringValue).data)))
+define(S, 'words', [p('self', S)], (_c, s) => new ListValue(words((s as StringValue).data)))
+define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => {
+  const text = (s as StringValue).data
+  const given = (count as NumberValue).data
+  if (!Number.isFinite(given) || given < 0) throw invalidArgument('repeat', 'a whole number ≥ 0', given)
+  const times = Math.trunc(given)
+  if (text.length * times > MAX_REPEAT) throw new BaseEvalError(`Invalid argument in "repeat": the result has ${text.length * times} characters, more than the limit of ${MAX_REPEAT}.`)
+  return str(text.repeat(times))
+})
+
+const integerArgument = (name: string, value: number, expected = 'an integer'): number => {
+  if (!Number.isInteger(value)) throw invalidArgument(name, expected, value)
+  return value
+}
+const finiteArgument = (name: string, ...values: number[]): void => {
+  for (const value of values) if (!Number.isFinite(value)) throw invalidArgument(name, 'a finite number', value)
+}
+const mathResult = (name: string, value: number): NumberValue => {
+  if (Number.isNaN(value)) throw new BaseEvalError(`Invalid argument in "${name}": the result is not a real number.`)
+  if (!Number.isFinite(value)) throw new BaseEvalError(`Invalid argument in "${name}": the result is too large to represent.`)
+  return num(value === 0 ? 0 : value)
+}
+const defineMath = (name: string, apply: (x: number) => number, domain?: [(x: number) => boolean, string]): void =>
+  define(N, name, [p('self', N)], (_c, n) => {
+    const x = (n as NumberValue).data
+    finiteArgument(name, x)
+    if (domain && !domain[0](x)) throw invalidArgument(name, domain[1], x)
+    return mathResult(name, apply(x))
+  })
+const positive: [(x: number) => boolean, string] = [(x) => x > 0, 'a number > 0']
+const unitInterval: [(x: number) => boolean, string] = [(x) => x >= -1 && x <= 1, 'a number from -1 to 1']
+defineMath('sqrt', Math.sqrt, [(x) => x >= 0, 'a number ≥ 0'])
+defineMath('cbrt', Math.cbrt)
+defineMath('exp', Math.exp)
+defineMath('ln', Math.log, positive)
+defineMath('log10', Math.log10, positive)
+defineMath('sin', Math.sin)
+defineMath('cos', Math.cos)
+defineMath('tan', Math.tan)
+defineMath('asin', Math.asin, unitInterval)
+defineMath('acos', Math.acos, unitInterval)
+defineMath('atan', Math.atan)
+defineMath('sign', Math.sign)
+define(N, 'pow', [p('self', N), p('exponent', N)], (_c, n, e) => {
+  const base = (n as NumberValue).data
+  const exponent = (e as NumberValue).data
+  finiteArgument('pow', base, exponent)
+  if (base === 0 && exponent < 0) throw new BaseEvalError('Invalid argument in "pow": 0 cannot be raised to a negative power.')
+  if (base < 0 && !Number.isInteger(exponent)) throw invalidArgument('pow', 'an integer exponent for a negative base', exponent)
+  return mathResult('pow', base ** exponent)
+})
+define(N, 'log', [p('self', N), p('base', N)], (_c, n, b) => {
+  const value = (n as NumberValue).data
+  const base = (b as NumberValue).data
+  finiteArgument('log', value, base)
+  if (value <= 0) throw invalidArgument('log', 'a number > 0', value)
+  if (base <= 0 || base === 1) throw invalidArgument('log', 'a base > 0 other than 1', base)
+  return mathResult('log', Math.log(value) / Math.log(base))
+})
+define(N, 'clamp', [p('self', N), p('min', N), p('max', N)], (_c, n, lo, hi) => {
+  const [value, min, max] = [(n as NumberValue).data, (lo as NumberValue).data, (hi as NumberValue).data]
+  if (Number.isNaN(min) || Number.isNaN(max) || min > max) throw new BaseEvalError(`Invalid argument in "clamp": min (${showArgument(min)}) must not be greater than max (${showArgument(max)}).`)
+  return Number.isNaN(value) ? (n as NumberValue) : num(Math.min(max, Math.max(min, value)))
+})
+define(N, 'mod', [p('self', N), p('divisor', N)], (_c, n, d) => {
+  const value = (n as NumberValue).data
+  const divisor = (d as NumberValue).data
+  finiteArgument('mod', value, divisor)
+  if (divisor === 0) throw invalidArgument('mod', 'a divisor other than 0', divisor)
+  return mathResult('mod', ((value % divisor) + divisor) % divisor)
+})
+const safeIntegers = (name: string, values: number[]): number[] => values.map((value) => {
+  if (!Number.isSafeInteger(value)) throw invalidArgument(name, `integers within ±${Number.MAX_SAFE_INTEGER}`, value)
+  return value
+})
+const foldIntegers = (name: string, values: number[], step: (a: number, b: number) => number): NumberValue => num(safeIntegers(name, values).reduce((a, b) => {
+  const result = step(a, b)
+  if (!Number.isSafeInteger(result)) throw new BaseEvalError(`Invalid argument in "${name}": the result is too large to represent exactly.`)
+  return result
+}))
+define(N, 'gcd', [p('self', N), p('n', N)], (_c, a, b) => foldIntegers('gcd', [(a as NumberValue).data, (b as NumberValue).data], gcd))
+define(N, 'lcm', [p('self', N), p('n', N)], (_c, a, b) => foldIntegers('lcm', [(a as NumberValue).data, (b as NumberValue).data], lcm))
+define(N, 'round', [p('self', N), opt('digits', N)], (_c, n, digits) => {
+  const places = digits ? integerArgument('round', (digits as NumberValue).data, 'an integer number of digits') : 0
+  return num(roundTo((n as NumberValue).data, places))
+})
+const definePrecision = (name: string): void => define(N, name, [p('self', N), p('digits', N)], (_c, n, digits) => {
+  const count = (digits as NumberValue).data
+  if (!Number.isInteger(count) || count < 1 || count > 100) throw invalidArgument(name, 'an integer from 1 to 100', count)
+  return num(roundSignificant((n as NumberValue).data, count))
+})
+definePrecision('precision')
+definePrecision('toPrecision')
 define(N, 'ceil', [p('self', N)], (_c, n) => num(Math.ceil((n as NumberValue).data)))
 define(N, 'floor', [p('self', N)], (_c, n) => num(Math.floor((n as NumberValue).data)))
 define(N, 'abs', [p('self', N)], (_c, n) => num(Math.abs((n as NumberValue).data)))
 define(N, 'toFixed', [p('self', N), p('precision', N)], (_c, n, precision) => str((n as NumberValue).data.toFixed(Math.max(0, Math.min(100, (precision as NumberValue).data)))))
 define(N, 'isEmpty', [p('self', N)], () => bool(false))
+const numberFormats = new Map<string, Intl.NumberFormat>()
+const formatNumber = (name: string, value: number, locale: Value | null, options: Intl.NumberFormatOptions, invalid: () => BaseEvalError): StringValue => {
+  const tag = locale ? (locale as StringValue).data : 'en'
+  try { Intl.getCanonicalLocales(tag) } catch { throw invalidArgument(name, 'a locale such as "en" or "de-CH"', tag) }
+  const key = `${tag}\u0000${JSON.stringify(options)}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    try { format = new Intl.NumberFormat(tag, options) } catch { throw invalid() }
+    if (numberFormats.size >= 256) numberFormats.clear()
+    numberFormats.set(key, format)
+  }
+  return str(format.format(value))
+}
+define(N, 'currency', [p('self', N), p('code', S), opt('locale', S)], (_c, n, code, locale) => {
+  const currency = (code as StringValue).data
+  const invalid = (): BaseEvalError => invalidArgument('currency', 'a three-letter currency code such as "CHF"', currency)
+  if (!/^[a-z]{3}$/i.test(currency)) throw invalid()
+  return formatNumber('currency', (n as NumberValue).data, locale, { style: 'currency', currency: currency.toUpperCase() }, invalid)
+})
+define(N, 'percent', [p('self', N), opt('digits', N)], (_c, n, digits) => {
+  const places = digits ? (digits as NumberValue).data : null
+  if (places !== null && !(Number.isInteger(places) && places >= 0 && places <= 20)) throw invalidArgument('percent', 'a whole number of digits from 0 to 20', places)
+  const options: Intl.NumberFormatOptions = { style: 'percent', minimumFractionDigits: places ?? 0, maximumFractionDigits: places ?? 2 }
+  return formatNumber('percent', (n as NumberValue).data, null, options, () => invalidArgument('percent', 'a whole number of digits from 0 to 20', places))
+})
+define(N, 'unit', [p('self', N), p('unit', S), opt('locale', S)], (_c, n, u, locale) => {
+  const unit = (u as StringValue).data
+  return formatNumber('unit', (n as NumberValue).data, locale, { style: 'unit', unit }, () => invalidArgument('unit', 'a unit such as "kilometer", "celsius" or "kilometer-per-hour"', unit))
+})
+define(N, 'format', [p('self', N), opt('locale', S)], (_c, n, locale) =>
+  formatNumber('format', (n as NumberValue).data, locale, { maximumFractionDigits: 20 }, () => invalidArgument('format', 'a locale such as "en" or "de-CH"', locale?.toString())))
 
 define(L, 'isEmpty', [p('self', L)], (_c, l) => bool((l as ListValue).length() === 0))
 define(L, 'earliest', [p('self', L)], (_c, l) => {
@@ -685,29 +848,119 @@ define(L, 'latest', [p('self', L)], (_c, l) => {
 })
 define(L, 'median', [p('self', L)], (_c, l) => (l as ListValue).median())
 define(L, 'mean', [p('self', L)], (_c, l) => (l as ListValue).mean())
-define(L, 'max', [p('self', L)], (_c, l) => {
-  const numbers = (l as ListValue).numbers()
-  return numbers.length ? num(Math.max(...numbers)) : NULL
-})
-define(L, 'min', [p('self', L)], (_c, l) => {
-  const numbers = (l as ListValue).numbers()
-  return numbers.length ? num(Math.min(...numbers)) : NULL
-})
+const extreme = (numbers: number[], pick: (a: number, b: number) => number): Value => (numbers.length ? num(numbers.reduce((a, b) => pick(a, b))) : NULL)
+define(L, 'max', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.max))
+define(L, 'min', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.min))
 define(L, 'sum', [p('self', L)], (_c, l) => (l as ListValue).sum())
 define(L, 'stddev', [p('self', L)], (_c, l) => (l as ListValue).stddev())
+const nullable = (value: number | null): Value => (value === null ? NULL : num(value))
+define(L, 'variance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), false)))
+define(L, 'sampleVariance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), true)))
+define(L, 'sampleStddev', [p('self', L)], (_c, l) => {
+  const numbers = (l as ListValue).numbers()
+  const result = variance(numbers, true)
+  return result === null ? NULL : num(clean(Number.isFinite(result) ? Math.sqrt(result) : deviation(numbers, true)!))
+})
+define(L, 'product', [p('self', L)], (_c, l) => {
+  const numbers = (l as ListValue).numbers()
+  return numbers.length ? mathResult('product', clean(numbers.reduce((a, b) => a * b, 1))) : NULL
+})
+define(L, 'cumsum', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  let total = 0
+  return new ListValue(list.data.map((_item, index) => {
+    const item = list.get(index)
+    if (item instanceof NumberValue) total = clean(total + item.data)
+    return num(total)
+  }))
+})
+define(L, 'range', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  const numbers = list.numbers()
+  if (numbers.length) return num(clean(numbers.reduce((a, b) => Math.max(a, b)) - numbers.reduce((a, b) => Math.min(a, b))))
+  const dates = list.dates().map((date) => date.getTime())
+  return dates.length ? DurationValue.fromMilliseconds(dates.reduce((a, b) => Math.max(a, b)) - dates.reduce((a, b) => Math.min(a, b))) : NULL
+})
+const defineQuantile = (name: string, scale: number): void => define(L, name, [p('self', L), p(scale === 100 ? 'percentile' : 'quantile', N)], (_c, l, q) => {
+  const wanted = (q as NumberValue).data
+  if (!(wanted >= 0 && wanted <= scale)) throw invalidArgument(name, `a number from 0 to ${scale}`, wanted)
+  const numbers = (l as ListValue).numbers().sort((a, b) => a - b)
+  return numbers.length ? num(quantile(numbers, wanted / scale)) : NULL
+})
+defineQuantile('percentile', 100)
+defineQuantile('quantile', 1)
+define(L, 'mode', [p('self', L)], (_c, l) => {
+  const list = l as ListValue
+  const buckets = new Map<string, Array<{ value: Value; count: number }>>()
+  const order: Array<{ value: Value; count: number }> = []
+  for (let i = 0; i < list.length(); i++) {
+    const value = list.get(i)
+    if (value instanceof NullValue) continue
+    const key = `${value.typeName}:${value.toString()}`
+    const bucket = buckets.get(key) ?? []
+    let entry = bucket.find((candidate) => strictEquals(candidate.value, value))
+    if (!entry) { entry = { value, count: 0 }; bucket.push(entry); order.push(entry); buckets.set(key, bucket) }
+    entry.count++
+  }
+  return order.reduce<{ value: Value; count: number } | null>((best, entry) => (!best || entry.count > best.count ? entry : best), null)?.value ?? NULL
+})
+define(L, 'countDistinct', [p('self', L)], (_c, l) => num((l as ListValue).unique().values().filter((value) => !(value instanceof NullValue)).length))
 define(L, 'join', [p('self', L), p('separator', S)], (_c, l, sep) => (l as ListValue).join((sep as StringValue).data))
 define(L, 'reverse', [p('self', L)], (_c, l) => (l as ListValue).derive((l as ListValue).data.slice().reverse()))
-define(L, 'flat', [p('self', L)], (_c, l) => (l as ListValue).flatten())
+define(L, 'flat', [p('self', L), opt('depth', N)], (_c, l, depth) => {
+  if (!depth) return (l as ListValue).flatten()
+  const levels = (depth as NumberValue).data
+  if (!(levels === Infinity || (Number.isInteger(levels) && levels >= 0))) throw invalidArgument('flat', 'a whole number of levels ≥ 0', levels)
+  return (l as ListValue).flatten(levels)
+})
 define(L, 'unique', [p('self', L)], (_c, l) => (l as ListValue).unique())
 const listArgs = (values: Array<Value | null>): Value[] => (values.length === 1 && values[0] instanceof ListValue ? values[0].values() : (values as Value[]))
 define(L, 'contains', [p('self', L), p('value', Any)], (_c, l, value) => bool((l as ListValue).includes(value!)))
 define(L, 'containsAny', [p('self', L), many('values', Any)], (_c, l, ...values) => bool(listArgs(values).some((value) => (l as ListValue).includes(value))))
 define(L, 'containsAll', [p('self', L), many('values', Any)], (_c, l, ...values) => bool(listArgs(values).every((value) => (l as ListValue).includes(value))))
 define(L, 'slice', [p('self', L), p('start', N), opt('end', N)], (_c, l, start, end) => (l as ListValue).derive((l as ListValue).data.slice((start as NumberValue).data, end ? (end as NumberValue).data : undefined)))
-define(L, 'sort', [p('self', L)], (_c, l) => (l as ListValue).sort())
+const sortDirection = (name: string, direction: Value | null): number => {
+  if (!direction) return 1
+  const text = (direction as StringValue).data.trim().toLowerCase()
+  if (text === 'asc' || text === 'ascending') return 1
+  if (text === 'desc' || text === 'descending') return -1
+  throw invalidArgument(name, '"asc" or "desc"', (direction as StringValue).data)
+}
+define(L, 'sort', [p('self', L), opt('direction', S)], (_c, l, direction) => (l as ListValue).sort(sortDirection('sort', direction)))
+define(L, 'sortBy', [p('self', L), p('value', Any), opt('direction', S)], (_c, l) => l!)
+const listSize = (name: string, value: Value | null, expected = 'a whole number ≥ 1'): number => {
+  const size = (value as NumberValue).data
+  if (!Number.isInteger(size) || size < 1) throw invalidArgument(name, expected, size)
+  return size
+}
+define(L, 'first', [p('self', L)], (_c, l) => ((l as ListValue).length() ? (l as ListValue).get(0) : NULL))
+define(L, 'last', [p('self', L)], (_c, l) => ((l as ListValue).length() ? (l as ListValue).get((l as ListValue).length() - 1) : NULL))
+define(L, 'count', [p('self', L)], (_c, l) => num((l as ListValue).length()))
+define(L, 'indexOf', [p('self', L), p('value', Any)], (_c, l, value) => {
+  const list = l as ListValue
+  for (let i = 0; i < list.length(); i++) if (looseEquals(value, list.get(i))) return num(i)
+  return num(-1)
+})
+const isBlank = (value: Value): boolean =>
+  value instanceof NullValue || (value instanceof StringValue && value.data === '') || (value instanceof ListValue && value.length() === 0) || (value instanceof ObjectValue && value.isEmpty())
+define(L, 'compact', [p('self', L)], (_c, l) => new ListValue((l as ListValue).values().filter((value) => !isBlank(value))))
+define(L, 'zip', [p('self', L), p('other', L)], (_c, a, b) => {
+  const [left, right] = [a as ListValue, b as ListValue]
+  const out: ListValue[] = []
+  for (let i = 0; i < Math.min(left.length(), right.length()); i++) out.push(new ListValue([left.get(i), right.get(i)]))
+  return new ListValue(out)
+})
+define(L, 'chunk', [p('self', L), p('size', N)], (_c, l, size) => {
+  const list = l as ListValue
+  const step = listSize('chunk', size)
+  const out: ListValue[] = []
+  for (let i = 0; i < list.length(); i += step) out.push(list.derive(list.data.slice(i, i + step)))
+  return new ListValue(out)
+})
 define(L, 'map', [p('self', L), p('value', Any)], (_c, l) => l!)
 define(L, 'filter', [p('self', L), p('value', B)], (_c, l) => l!)
 define(L, 'reduce', [p('self', L), p('value', Any), p('acc', Any)], (_c, l) => l!)
+define(L, 'countWhere', [p('self', L), p('value', B)], (_c, l) => l!)
 
 define(O, 'isEmpty', [p('self', O)], (_c, o) => bool((o as ObjectValue).isEmpty()))
 define(O, 'keys', [p('self', O)], (_c, o) => new ListValue((o as ObjectValue).keys()))
@@ -722,6 +975,8 @@ define(O, 'filter', [p('self', O), p('value', B)], (_c, o) => o!)
 
 define(R, 'matches', [p('self', R), p('value', S)], (_c, r, value) => {
   const regexp = (r as RegExpValue).regexp
+  const linear = linearRegex(regexp)
+  if (linear) return bool(linearTest(linear, (value as StringValue).data))
   regexp.lastIndex = 0
   return bool(regexp.test((value as StringValue).data))
 })
@@ -732,6 +987,37 @@ define(D, 'date', [p('self', D)], (_c, d) => (d as DateValue).dateOnly())
 define(D, 'time', [p('self', D)], (_c, d) => str(printTime((d as DateValue).date)))
 define(D, 'relative', [p('self', D)], (_c, d) => new RelativeDateValue((d as DateValue).date, (d as DateValue).time))
 define(D, 'isEmpty', [p('self', D)], () => bool(false))
+const validDate = (name: string, date: Date, time: boolean): DateValue => {
+  if (Number.isNaN(date.getTime())) throw new BaseEvalError(`Invalid argument in "${name}": the resulting date is out of range.`)
+  return new DateValue(date, time)
+}
+define(D, 'businessDaysUntil', [p('self', D), p('date', D)], (_c, a, b) => num(businessDaysBetween((a as DateValue).date, (b as DateValue).date)))
+define(D, 'addBusinessDays', [p('self', D), p('days', N)], (_c, d, n) => {
+  const date = d as DateValue
+  const days = integerArgument('addBusinessDays', (n as NumberValue).data)
+  if (Math.abs(days) > 1_000_000) throw invalidArgument('addBusinessDays', 'a whole number from -1000000 to 1000000', days)
+  return validDate('addBusinessDays', addBusinessDays(date.date, days), date.time)
+})
+define(D, 'weekOfYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).week))
+define(D, 'isoWeekYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).year))
+define(D, 'age', [p('self', D)], (c, d) => num(dateDiff(c.today, (d as DateValue).date, 'years')))
+define(D, 'diff', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) => {
+  const text = u ? (u as StringValue).data : 'days'
+  const unit = unitName(DIFF_UNITS, text)
+  if (!unit) throw invalidArgument('diff', `one of ${DIFF_UNITS.join(', ')}`, text)
+  return num(dateDiff((a as DateValue).date, (b as DateValue).date, unit))
+})
+const definePeriod = (name: 'startOf' | 'endOf', move: typeof startOf): void => define(D, name, [p('self', D), p('unit', S)], (_c, d, u) => {
+  const date = d as DateValue
+  const text = (u as StringValue).data
+  const unit = unitName(PERIOD_UNITS, text)
+  if (!unit) throw invalidArgument(name, `one of ${PERIOD_UNITS.join(', ')}`, text)
+  const timeUnit = unit === 'hour' || unit === 'minute' || unit === 'second'
+  if (!date.time && !timeUnit) return new DateValue(startOf(move(date.date, unit), 'day'), false)
+  return validDate(name, move(date.date, unit), date.time || (timeUnit && name === 'endOf'))
+})
+definePeriod('startOf', startOf)
+definePeriod('endOf', endOf)
 
 define(F, 'asLink', [p('self', F), opt('display', Any)], (_c, f, display) => new LinkValue((f as FileValue).file.path, '', display ?? null, (f as FileValue).realm))
 define(F, 'hasLink', [p('self', F), p('dest', F, K, S)], (_c, f, dest) => {
@@ -769,11 +1055,29 @@ defineGlobal('date', [p('input', S, D)], (_c, input) => {
   const text = (input as StringValue).data
   const parsed = DateValue.parse(text)
   if (parsed) return parsed
-  if (/^\d{12}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12)), true)
-  if (/^\d{8}$/.test(text)) return new DateValue(new Date(+text.slice(0, 4), +text.slice(4, 6) - 1, +text.slice(6, 8)), false)
+  if (/^\d{8}(\d{4})?$/.test(text)) {
+    const date = calendarDate(+text.slice(0, 4), +text.slice(4, 6), +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12))
+    if (date) return new DateValue(date, text.length === 12)
+  }
+  if (/^\d{8}(\d{4})?$|^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(text)) throw invalidArgument('date', 'a valid date such as "2026-05-14"', text)
   return NULL
 })
 defineGlobal('random', [], () => num(Math.random()))
+defineGlobal('range', [p('start', N), p('end', N), opt('step', N)], (_c, a, b, c) => {
+  const [start, end] = [(a as NumberValue).data, (b as NumberValue).data]
+  const step = c ? (c as NumberValue).data : start <= end ? 1 : -1
+  finiteArgument('range', start, end, step)
+  if (step === 0) throw invalidArgument('range', 'a step other than 0', step)
+  return new ListValue(numberRange(start, end, step))
+})
+defineGlobal('pi', [], () => num(Math.PI))
+defineGlobal('e', [], () => num(Math.E))
+defineGlobal('atan2', [p('y', N), p('x', N)], (_c, y, x) => {
+  finiteArgument('atan2', (y as NumberValue).data, (x as NumberValue).data)
+  return mathResult('atan2', Math.atan2((y as NumberValue).data, (x as NumberValue).data))
+})
+defineGlobal('gcd', [p('value', N), many('values', N)], (_c, ...values) => foldIntegers('gcd', values.map((value) => (value as NumberValue).data), gcd))
+defineGlobal('lcm', [p('value', N), many('values', N)], (_c, ...values) => foldIntegers('lcm', values.map((value) => (value as NumberValue).data), lcm))
 defineGlobal('min', [many('inputs', N)], (_c, ...inputs) => {
   const numbers = inputs.filter(Boolean).map((value) => (value as NumberValue).data)
   return numbers.length ? num(Math.min(...numbers)) : NULL
@@ -817,6 +1121,30 @@ defineGlobal('escapeHTML', [p('input', S)], (_c, input) => {
   const text = (input as StringValue).data
   return str(/[&<>"']/.test(text) ? text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!) : text)
 })
+
+export interface FunctionSignature {
+  name: string
+  /** Receiver type name for a method (`String`, `List`, …), `null` for a global function. */
+  receiver: string | null
+  params: Array<{ name: string; types: string[]; optional: boolean; variadic: boolean }>
+}
+
+const signatureOf = (name: string, receiver: string | null, fn: Fn): FunctionSignature => ({
+  name,
+  receiver,
+  params: (receiver ? fn.params.slice(1) : fn.params).map((param) => ({ name: param.name, types: param.types.map((type) => (type as unknown as typeof Value).typeName), optional: Boolean(param.optional), variadic: Boolean(param.variadic) })),
+})
+
+let catalog: FunctionSignature[] | null = null
+/** Every registered function and method, for the formula editor. `if` is a keyword-like global. */
+export function functionCatalog(): FunctionSignature[] {
+  if (catalog) return catalog
+  const out: FunctionSignature[] = [{ name: 'if', receiver: null, params: [{ name: 'condition', types: ['Any'], optional: false, variadic: false }, { name: 'then', types: ['Any'], optional: false, variadic: false }, { name: 'else', types: ['Any'], optional: true, variadic: false }] }]
+  for (const [key, fn] of Object.entries(globals)) out.push(signatureOf(fn.display ?? key, null, fn))
+  for (const [type, table] of methods) for (const [key, fn] of Object.entries(table)) out.push(signatureOf(fn.display ?? key, (type as unknown as typeof Value).typeName, fn))
+  catalog = out.sort((a, b) => (a.receiver ?? '').localeCompare(b.receiver ?? '') || a.name.localeCompare(b.name))
+  return catalog
+}
 
 function findMethod(value: Value, name: string): Fn | null {
   const key = name.toLowerCase()
@@ -883,15 +1211,16 @@ function evalNode(node: Node, scope: Scope): Value {
     case 'id': {
       if (node.name === 'true') return bool(true)
       if (node.name === 'false') return bool(false)
-      return scope.identifier(node.name)
+      return passError(scope.identifier(node.name))
     }
     case 'member': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
       const value = target.access(node.name)
       if (value === null) throw new BaseEvalError(`Cannot find "${node.name}" on type ${target.typeName}`)
-      return value
+      return passError(value)
     }
+    case 'fail': throw new BaseEvalError(node.message)
     case 'index': {
       const target = evalNode(node.obj, scope)
       if (target instanceof NullValue) return NULL
@@ -913,7 +1242,7 @@ function evalNode(node: Node, scope: Scope): Value {
       if (key instanceof StringValue) {
         const value = target.access(key.toString())
         if (value === null) throw new BaseEvalError(`Cannot find "${key.data}" on type ${target.typeName}`)
-        return value
+        return passError(value)
       }
       throw new BaseEvalError(`Cannot access index "${key.toString()}" of non-array value`)
     }
@@ -926,17 +1255,30 @@ function evalNode(node: Node, scope: Scope): Value {
       if (!(value instanceof NumberValue)) throw new BaseEvalError(`Unable to negate ${value.toString()}`)
       return node.op === '-' ? num(-value.data) : value
     }
-    case 'bin': return evalBinary(node.op, node.l, node.r, scope)
+    case 'bin': {
+      const chain: Array<Extract<Node, { k: 'bin' }>> = []
+      let first: Node = node
+      while (first.k === 'bin') { chain.push(first); first = first.l }
+      let value = evalNode(first, scope)
+      for (let i = chain.length - 1; i >= 0; i--) value = evalBinary(chain[i].op, value, chain[i].r, scope)
+      return value
+    }
     case 'call': return evalCall(node, scope)
   }
   return NULL
 }
 
-function evalBinary(op: string, leftNode: Node, rightNode: Node, scope: Scope): Value {
-  if (op === '&&') return bool(evalNode(leftNode, scope).isTruthy() && evalNode(rightNode, scope).isTruthy())
-  if (op === '||') return bool(evalNode(leftNode, scope).isTruthy() || evalNode(rightNode, scope).isTruthy())
+/** A value that is itself a failure, such as a formula that could not be evaluated, fails whatever uses it with the same message. */
+function passError(value: Value): Value {
+  if (value instanceof ErrorValue) throw new BaseEvalError(value.message)
+  return value
+}
+
+function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Value {
+  if (op === '&&') return bool(left.isTruthy() && evalNode(rightNode, scope).isTruthy())
+  if (op === '||') return bool(left.isTruthy() || evalNode(rightNode, scope).isTruthy())
   if (op === 'where') throw new BaseEvalError('Unexpected where')
-  let l = evalNode(leftNode, scope)
+  let l = left
   let r = evalNode(rightNode, scope)
   if (op === '==') return bool(looseEquals(l, r))
   if (op === '!=') return bool(!looseEquals(l, r))
@@ -967,7 +1309,9 @@ function evalBinary(op: string, leftNode: Node, rightNode: Node, scope: Scope): 
   if (l instanceof DateValue && r instanceof StringValue) r = DurationValue.parse(r.data) ?? r
   if (l instanceof DateValue && r instanceof DurationValue) {
     if (op !== '+' && op !== '-') throw new BaseEvalError('Invalid date operator')
-    return r.addToDate(l, op === '-')
+    const moved = r.addToDate(l, op === '-')
+    if (!moved.isValid()) throw new BaseEvalError('Invalid date: the result is out of range.')
+    return moved
   }
   if (l instanceof DurationValue && r instanceof NumberValue && (op === '*' || op === '/')) return l.scale(op === '*' ? r.data : 1 / r.data)
   if (l instanceof DurationValue && r instanceof DurationValue && (op === '+' || op === '-')) {
@@ -1001,8 +1345,28 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     fn = findMethod(subject, name)
     if (!fn && subject === NULL) return NULL
   } else fn = Object.hasOwn(globals, name.toLowerCase()) ? globals[name.toLowerCase()] : null
-  if (subject instanceof ListValue && ['reduce', 'filter', 'map'].includes(name.toLowerCase()) && fn) {
+  if (subject instanceof ListValue && ['reduce', 'filter', 'map', 'countwhere', 'sortby'].includes(name.toLowerCase()) && fn) {
     const lower = name.toLowerCase()
+    if (lower === 'sortby') {
+      if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
+      if (args.length > 2) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
+      const direction = args[1] ? evalNode(args[1], scope) : NULL
+      if (!(direction instanceof NullValue) && !(direction instanceof StringValue)) throw new BaseEvalError(`Type error in "${name}", parameter "direction". Expected String, given ${direction.typeName}.`)
+      const sign = sortDirection(name, direction instanceof NullValue ? null : direction)
+      const keyed: Array<{ item: Value; key: Value; index: number }> = []
+      for (let i = 0; i < subject.length(); i++) {
+        const item = subject.get(i)
+        keyed.push({ item, key: evalNode(args[0], childScope(scope, { index: num(i), value: item })), index: i })
+      }
+      keyed.sort((a, b) => {
+        const nullA = a.key instanceof NullValue
+        const nullB = b.key instanceof NullValue
+        if (nullA || nullB) return nullA && nullB ? a.index - b.index : nullA ? 1 : -1
+        const order = compareForSort(a.key, b.key) as number
+        return (Number.isNaN(order) || order === 0 ? 0 : order * sign) || a.index - b.index
+      })
+      return new ListValue(keyed.map((entry) => entry.item))
+    }
     if (lower === 'reduce') {
       if (args.length < 2) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
       if (args.length > 2) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
@@ -1012,6 +1376,11 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     }
     if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
     if (args.length > 1) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
+    if (lower === 'countwhere') {
+      let count = 0
+      for (let i = 0; i < subject.length(); i++) if (testValue(args[0], childScope(scope, { index: num(i), value: subject.get(i) }))) count++
+      return num(count)
+    }
     const out: Value[] = []
     for (let i = 0; i < subject.length(); i++) {
       const item = subject.get(i)
@@ -1064,13 +1433,19 @@ function testValue(node: Node, scope: Scope): boolean {
 }
 
 const parsed = new Map<string, Node | null>()
+const parseFailures = new Map<string, string>()
+const failure = (error: unknown): string => (error instanceof RangeError && /call stack/i.test(error.message) ? 'Expression is nested too deeply' : error instanceof Error ? error.message : String(error))
 
 /** Parse once; a syntax error is reported as `null` so callers can decide how to show it. */
 export function parseExpression(source: string): Node | null {
   let node = parsed.get(source)
   if (node !== undefined) return node
-  try { node = parse(source) } catch { node = null }
-  if (parsed.size >= 4096) parsed.clear()
+  if (parsed.size >= 4096) { parsed.clear(); parseFailures.clear() }
+  try { node = parse(source) } catch (error) {
+    const message = failure(error)
+    node = error instanceof RangeError ? { k: 'fail', message } : null
+    parseFailures.set(source, message)
+  }
   parsed.set(source, node)
   return node
 }
@@ -1081,15 +1456,18 @@ export function evaluateValue(source: string, scope: Scope): Value {
   const node = parseExpression(source)
   if (!node) return NULL
   try { return evalNode(node, scope) } catch (error) {
-    return new ErrorValue(error instanceof Error ? error.message : String(error))
+    return new ErrorValue(failure(error))
   }
 }
 
-/** Evaluate a filter: true only for a truthy, error-free result. */
-export function testExpression(source: string, scope: Scope): boolean {
+/** Evaluate a filter: it matches only for a truthy, error-free result; `error` names why it could not be evaluated. */
+export function checkExpression(source: string, scope: Scope): { matches: boolean; error?: string } {
   const node = parseExpression(source)
-  if (!node) return false
-  return testValue(node, scope)
+  if (!node) return { matches: false, error: parseFailures.get(source) }
+  try {
+    const value = evalNode(node, scope)
+    return value instanceof ErrorValue ? { matches: false, error: value.message } : { matches: value.isTruthy() }
+  } catch (error) { return { matches: false, error: failure(error) } }
 }
 
 export function summaryScope(values: Value[], realm: BaseRealm, today: Date): Scope {
@@ -1098,10 +1476,13 @@ export function summaryScope(values: Value[], realm: BaseRealm, today: Date): Sc
 
 /** Built-in summaries, keyed by the first non-null value's type. */
 export const DEFAULT_SUMMARIES: Array<[TypeRef, Record<string, string>]> = [
-  [N, { Average: 'values.mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)' }],
+  [N, {
+    Average: 'values.filter(value.isType("number")).mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)',
+    Variance: 'values.variance().round(2)', P25: 'values.percentile(25)', P75: 'values.percentile(75)', P90: 'values.percentile(90)',
+  }],
   [D, { Earliest: 'values.earliest()', Latest: 'values.latest()', Range: '(values.latest() - values.earliest())' }],
   [B, { Checked: 'values.filter(value == true).length', Unchecked: 'values.filter(value == false).length' }],
-  [Any, { Empty: 'values.filter(value.isType("null")).length', Filled: 'values.filter(!value.isType("null")).length', Unique: 'values.unique().length' }],
+  [Any, { Empty: 'values.filter(value.isType("null")).length', Filled: 'values.filter(!value.isType("null")).length', Unique: 'values.unique().length', CountDistinct: 'values.countDistinct()', Mode: 'values.mode()' }],
 ]
 
 export function summaryFormulasFor(sample: Value | undefined): Record<string, string> {

@@ -1,7 +1,8 @@
 import type { BaseController } from './controller'
 import type { BaseEditableView } from './configuration'
 import { cellText, displayPropertyId, normalizePropertyId, rawCellText } from './engine/document'
-import { summaryNamesFor } from './summaries'
+import { columnSummaryNames } from './summaries'
+import { WEEK_DAYS } from './calendarLayout'
 import { actionValue, noValue, numberValue, stringValue, type BaseViewAction } from './viewActions'
 
 const integer = (maximum = 10000) => ({ type: 'integer', minimum: 0, maximum })
@@ -28,7 +29,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
   const table = () => baseResultTable(controller)
   const actions: Record<string, BaseViewAction> = {
     'view-rename': write(actionValue({ index: integer(), name }), value => rename(value.index, value.name)),
-    'view-add': write(actionValue({ name, type: { enum: ['table', 'cards', 'list', 'map'] } }), value => {
+    'view-add': write(actionValue({ name, type: { enum: ['table', 'cards', 'list', 'map', 'kanban', 'calendar'] } }), value => {
       if (views.some(view => view.name === value.name)) fail('The Base view name already exists.')
       controller.viewsPatch([...views, { name: value.name, type: value.type, order: ['file.name'] }]); controller.setActive(views.length)
     }),
@@ -51,38 +52,75 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'properties-hide-all': write(noValue, () => controller.setOrder([])),
     'property-display-name': write(actionValue({ property: name, name: stringValue }), value => controller.setDisplayName(displayPropertyId(property(value.property)), value.name)),
     'column-width': write(actionValue({ property: name, width: numberValue(40, 100000) }), value => controller.patch({ columnSize: { ...controller.config.columnSize, [property(value.property)]: value.width } })),
-    'column-summary': write(actionValue({ property: name, summary: { anyOf: [noValue, { enum: [...new Set([...controller.available.flatMap(column => summaryNamesFor(controller.rows.map(row => row.cells[column.key]))), ...Object.keys(controller.raw.summaries ?? {})])] }] } }), value => { const key = property(value.property); if (value.summary !== null && ![...summaryNamesFor(controller.rows.map(row => row.cells[key])), ...Object.keys(controller.raw.summaries ?? {})].includes(value.summary)) fail('This summary is unavailable for the observed column.'); controller.setSummary(key, value.summary) }),
+    'column-summary': write(actionValue({ property: name, summary: { anyOf: [noValue, { enum: [...new Set([...controller.available.flatMap(column => columnSummaryNames(controller.rows, column.key)), ...Object.keys(controller.raw.summaries ?? {})])] }] } }), value => { const key = property(value.property); if (value.summary !== null && ![...columnSummaryNames(controller.rows, key), ...Object.keys(controller.raw.summaries ?? {})].includes(value.summary)) fail('This summary is unavailable for the observed column.'); controller.setSummary(key, value.summary) }),
     'column-sort': write(actionValue({ property: name, direction: { enum: ['ASC', 'DESC', 'NONE', 'TOGGLE'] } }), value => controller.setSortProperty(property(value.property), value.direction)),
     'formula-add': write(actionValue({ name, expression: stringValue }), value => { if (Object.hasOwn(controller.raw.formulas, value.name)) fail('The Base formula already exists.'); controller.patchAll({ order: [...(controller.view?.columns.map(column => displayPropertyId(column.key)) ?? []), `formula.${value.name}`] }, { formulas: { ...controller.raw.formulas, [value.name]: value.expression } }) }),
     'formula-expression': write(actionValue({ name, expression: stringValue }), value => { if (!Object.hasOwn(controller.raw.formulas, value.name)) fail('The Base formula is absent.'); controller.patch({ formulas: { ...controller.raw.formulas, [value.name]: value.expression } }, true) }),
     'formula-rename': write(actionValue({ name, newName: name }), value => { if (!Object.hasOwn(controller.raw.formulas, value.name) || Object.hasOwn(controller.raw.formulas, value.newName)) fail('The Base formula rename is stale or collides.'); controller.patch({ formulas: Object.fromEntries(Object.entries(controller.raw.formulas).map(([key, expression]) => [key === value.name ? value.newName : key, expression])) }, true) }),
     'formula-delete': write(name, value => { if (!Object.hasOwn(controller.raw.formulas, value)) fail('The Base formula is absent.'); const formulas = { ...controller.raw.formulas }; delete formulas[value]; controller.patchAll({ order: controller.view?.columns.map(column => displayPropertyId(column.key)).filter(key => key !== `formula.${value}`) ?? [] }, { formulas }) }),
     'row-open': execute(actionValue({ row: integer(), newTab: { type: 'boolean' } }), value => { const row = controller.rows[value.row] ?? fail('The Base result row is absent.'); return controller.openFile(row.id, value.newTab ? { metaKey: true, ctrlKey: true } : undefined) }),
-    'results-copy-markdown': execute(noValue, () => { const rows = table(); return controller.api.ui.writeClipboardText([`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(row => `| ${row.map(cell => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')) }),
-    'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, table().map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')); return path ? { path } : fail('The download destination saved no file.') }),
+    'results-copy': execute(noValue, () => controller.api.ui.writeClipboardText(tabSeparatedTable(controller))),
+    'results-copy-markdown': execute(noValue, () => controller.api.ui.writeClipboardText(markdownTable(table()))),
+    'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, csvTable(controller)); return path ? { path } : fail('The download destination saved no file.') }),
   }
   const options: Record<string, { key: string; schema: Record<string, unknown> }> = {
-    'view-layout': { key: 'type', schema: { enum: ['table', 'cards', 'list', 'map'] } }, 'table-row-height': { key: 'rowHeight', schema: { enum: ['', 'medium', 'tall', 'extra'] } },
+    'view-layout': { key: 'type', schema: { enum: ['table', 'cards', 'list', 'map', 'kanban', 'calendar'] } }, 'table-row-height': { key: 'rowHeight', schema: { enum: ['', 'medium', 'tall', 'extra'] } },
     'cards-size': { key: 'cardSize', schema: numberValue(50, 800) }, 'cards-image-property': { key: 'image', schema: { enum: ['', ...controller.available.filter(column => column.kind !== 'file' || column.key === 'file.file').map(column => displayPropertyId(column.key))] } }, 'cards-image-fit': { key: 'imageFit', schema: { enum: ['', 'contain'] } }, 'cards-image-aspect-ratio': { key: 'imageAspectRatio', schema: numberValue(0.25, 2.5) },
     'list-markers': { key: 'markers', schema: { enum: ['bullet', 'number', 'none'] } }, 'list-indent-properties': { key: 'indentProperties', schema: { type: 'boolean' } }, 'list-separator': { key: 'separator', schema: stringValue },
     'map-height': { key: 'mapHeight', schema: numberValue(200, 800) }, 'map-center': { key: 'center', schema: stringValue }, 'map-default-zoom': { key: 'defaultZoom', schema: numberValue(1, 18) }, 'map-min-zoom': { key: 'minZoom', schema: numberValue(0, 24) }, 'map-max-zoom': { key: 'maxZoom', schema: numberValue(0, 24) },
+    'kanban-column-width': { key: 'columnWidth', schema: numberValue(180, 480) },
+    'calendar-start-date': { key: 'startDate', schema: stringValue }, 'calendar-end-date': { key: 'endDate', schema: stringValue }, 'calendar-week-start': { key: 'weekStartDay', schema: { enum: [...WEEK_DAYS] } },
     'map-coordinate-property': { key: 'coordinates', schema: stringValue }, 'map-marker-icon-property': { key: 'markerIcon', schema: stringValue }, 'map-marker-color-property': { key: 'markerColor', schema: stringValue },
   }
   for (const [id, option] of Object.entries(options)) {
-    if (['coordinates', 'markerIcon', 'markerColor'].includes(option.key)) option.schema = { enum: ['', ...controller.available.filter(column => column.kind !== 'file').map(column => displayPropertyId(column.key))] }
-    actions[id] = write(option.schema, value => { const view = at(configureIndex); const patch = { [option.key]: value === '' && option.key !== 'separator' ? undefined : ['coordinates', 'markerIcon', 'markerColor'].includes(option.key) && value ? normalizePropertyId(value) : value }; if (configureIndex === controller.index) controller.patch(patch); else controller.viewsPatch(views.map((item, index) => index === configureIndex ? { ...view, ...patch } : item)) })
+    if (['coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate'].includes(option.key)) option.schema = { enum: ['', ...controller.available.filter(column => column.kind !== 'file').map(column => displayPropertyId(column.key))] }
+    actions[id] = write(option.schema, value => { const view = at(configureIndex); const patch = { [option.key]: value === '' && option.key !== 'separator' ? undefined : ['coordinates', 'markerIcon', 'markerColor', 'startDate', 'endDate'].includes(option.key) && value ? normalizePropertyId(value) : value }; if (configureIndex === controller.index) controller.patch(patch); else controller.viewsPatch(views.map((item, index) => index === configureIndex ? { ...view, ...patch } : item)) })
   }
   return actions
 }
 
-export function baseResultTable(controller: BaseController): string[][] {
+/** The Results menu's clipboard format: a Markdown table of the visible columns and rows. */
+export function markdownTable(rows: string[][]): string {
+  return [`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(row => `| ${row.map(cell => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')
+}
+
+/** The Results menu's Copy to clipboard: tab-separated stored values that paste into a spreadsheet as columns. */
+export function tabSeparatedTable(controller: BaseController): string {
+  const table = baseResultTable(controller, true)
+  return table.map(row => row.map(cell => /[\t\n\r"]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join('\t')).join('\n')
+}
+
+/** Export CSV: the same stored values as Copy to clipboard (`true`/`false`, full date-times, `#tags`), comma-separated. */
+export function csvTable(controller: BaseController): string {
+  return baseResultTable(controller, true).map(row => row.map(cell => /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')
+}
+
+function storedText(widget: string, raw: unknown): string {
+  if (raw === null || raw === undefined) return ''
+  if (Array.isArray(raw)) return raw.filter(item => item != null).map(item => widget === 'tags' ? `#${String(item).replace(/^#/, '')}` : storedText('text', item)).join(', ')
+  if (widget === 'tags') return `#${String(raw).replace(/^#/, '')}`
+  if (widget === 'datetime' && typeof raw === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(raw)) return `${raw}:00`
+  return typeof raw === 'object' ? JSON.stringify(raw) : String(raw)
+}
+
+function storedCellText(cell: Parameters<typeof cellText>[0]): string {
+  if (cell && typeof cell === 'object') {
+    if (cell.__baseValue === 'link') return `[[${cell.link}]]`
+    if (cell.__baseValue === 'list') return cell.items.map(storedCellText).join(', ')
+    if (cell.__baseValue === 'tag') return cell.value.startsWith('#') ? cell.value : `#${cell.value}`
+  }
+  return cellText(cell)
+}
+
+export function baseResultTable(controller: BaseController, stored = false): string[][] {
   if (controller.rows.length > 10000 || controller.view!.columns.length > 256) fail('Export at most 10,000 rows and 256 columns at a time.')
   return [controller.view!.columns.map(column => column.label), ...controller.rows.map(row => controller.view!.columns.map(column => {
     if (column.kind === 'note') {
       if (!row.hasFrontmatter) return ''
+      if (stored) return storedText(row.widgets[column.key] ?? 'text', row.raw[column.key])
       const shown = rawCellText(row.widgets[column.key] ?? 'text', row.raw[column.key])
       return Array.isArray(shown) ? shown.join(', ') : shown
     }
-    return cellText(row.cells[column.key])
+    return stored ? storedCellText(row.cells[column.key]) : cellText(row.cells[column.key])
   }))]
 }

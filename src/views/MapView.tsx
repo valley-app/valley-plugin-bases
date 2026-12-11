@@ -246,12 +246,15 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
   }, [rows, coordinateKey, iconKey, colorKey])
 
   const fitted = React.useRef<string | null>(null)
+  // Once the reader moves the camera, new rows no longer move it for them; a changed center or zoom setting still does.
+  const moved = React.useRef(false)
+  const [sized, setSized] = React.useState(false)
   const live = React.useRef({ points, columns: view.columns, hidden: new Set<string>(), actions })
   live.current = { points, columns: view.columns, hidden: new Set([coordinateKey, iconKey, colorKey].filter((key): key is string => Boolean(key))), actions }
 
   const [camera, setCamera] = React.useState<unknown>(null)
   useBaseViewActions(controller, {
-    ...Object.fromEntries(['map-zoom-in', 'map-zoom-out'].map(id => [id, { effect: 'write' as const, schema: noValue, state: [loaded, camera], run: () => { const map = mapRef.current; if (!map || !loaded) throw Object.assign(new Error('The owning Base map is not ready.'), { outcome: 'not-applied' }); if (id === 'map-zoom-in') map.zoomIn({ duration: 0 }); else map.zoomOut({ duration: 0 }); return { zoom: map.getZoom() } } }])),
+    ...Object.fromEntries(['map-zoom-in', 'map-zoom-out'].map(id => [id, { effect: 'write' as const, schema: noValue, state: [loaded, camera], run: () => { const map = mapRef.current; if (!map || !loaded) throw Object.assign(new Error('The owning Base map is not ready.'), { outcome: 'not-applied' }); moved.current = true; if (id === 'map-zoom-in') map.zoomIn({ duration: 0 }); else map.zoomOut({ duration: 0 }); return { zoom: map.getZoom() } } }])),
     'map-copy-coordinates': { effect: 'execute', schema: { enum: points.length ? points.map(point => point.row.id) : [''] }, state: points.map(point => [point.row.id, point.coordinates]), run: row => { const point = points.find(point => point.row.id === row); if (!point) throw Object.assign(new Error('The exact Base map marker is absent.'), { outcome: 'not-applied' }); return controller.api.ui.writeClipboardText(`${point.coordinates[0]}, ${point.coordinates[1]}`) } },
   })
 
@@ -336,11 +339,25 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
       ], event.originalEvent.clientX, event.originalEvent.clientY)
     })
     map.on('moveend', () => setCamera([map.getZoom(), map.getCenter().toArray()]))
+    map.on('movestart', (event: { originalEvent?: unknown }) => { if (event.originalEvent) moved.current = true })
     map.once('style.load', () => setLoaded(true))
-    return () => { window.clearTimeout(hideTimer); popup?.remove(); map.remove(); mapRef.current = null; fitted.current = null; setLoaded(false) }
+    return () => { window.clearTimeout(hideTimer); popup?.remove(); map.remove(); mapRef.current = null; fitted.current = null; moved.current = false; setLoaded(false) }
   }, [library, dark, Boolean(palette)])
 
-  const fitKey = JSON.stringify([center, configuredZoom, defaultZoom])
+  // A map laid out at zero size (a collapsed embed, a hidden tab) fits its markers into nothing; it fits again once it has room.
+  React.useEffect(() => {
+    const element = container.current
+    if (!element) return
+    const measure = (): void => setSized(element.clientWidth > 0 && element.clientHeight > 0)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const cameraKey = JSON.stringify([center, configuredZoom, defaultZoom])
+  const pointsKey = points.map((point) => point.coordinates.join(',')).join(';')
   React.useEffect(() => {
     const map = mapRef.current
     if (!map || !library || !loaded) return
@@ -380,15 +397,22 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
         },
       })
     }
-    if (fitted.current === fitKey) return
+    // Rows arrive after the map loads (the index is still starting) and change later: the camera follows them until the
+    // reader moves it, so the first view shows every marker instead of the few that were there at load.
+    const fitKey = JSON.stringify([cameraKey, pointsKey])
+    if (fitted.current === fitKey || !sized) return
+    const cameraChanged = !fitted.current || JSON.parse(fitted.current)[0] !== cameraKey
     fitted.current = fitKey
+    if (moved.current && !cameraChanged) return
+    if (cameraChanged) moved.current = false
+    map.resize()
     const bounds = new library.LngLatBounds()
     points.forEach((point) => bounds.extend([point.coordinates[1], point.coordinates[0]]))
     if (center) map.setCenter([center[1], center[0]])
     else if (points.length) map.setCenter(bounds.getCenter())
     if (configuredZoom) map.setZoom(defaultZoom)
     else if (points.length) map.fitBounds(bounds, { padding: 20, animate: false })
-  }, [library, loaded, points, minZoom, maxZoom, fitKey, palette])
+  }, [library, loaded, points, minZoom, maxZoom, cameraKey, pointsKey, sized, palette])
 
   return (
     <div className={`base-view base-map-view${dark ? ' is-dark' : ''}`} style={embedded ? { height } : undefined}>

@@ -10,6 +10,8 @@ import { register } from '../src/index'
 import { initRuntime } from '../src/runtime'
 import { baseStore } from '../src/store'
 import { changeBase, createBase, EMPTY_BASE, newNoteDefaults, replaceInlineBase } from '../src/files'
+import { evaluateBase } from '../src/engine/document'
+import { CellValue, PropertyEditor } from '../src/cells'
 
 afterEach(() => vi.useRealTimers())
 
@@ -41,6 +43,23 @@ describe('Base documents', () => {
     expect(provider.getSnapshot().bookmark).toBeUndefined()
     expect(provider.getSnapshot().bookmarkView).toBeUndefined()
     await dispose()
+  })
+
+  it('resumes the view captured before a base loaded without asking the realm about a missing path', async () => {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const dispose = register(mock.api)
+    try {
+      const provider = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
+      const info = vi.spyOn(mock.api.realm, 'fileInfo')
+      const open = vi.spyOn(mock.api.workspace, 'openFile')
+      for (const state of [provider.getSnapshot().view, { path: null }, { path: 'Note.md' }]) await provider.restore(state, 'Test.base', { background: true })
+      expect(info).not.toHaveBeenCalled()
+      expect(open).not.toHaveBeenCalled()
+      await provider.restore({ v: 1, path: 'Test.base', viewName: 'Table', search: '', source: false }, 'Test.base')
+      expect(info).toHaveBeenCalledWith('Test.base')
+      expect(open).toHaveBeenCalledWith('Test.base')
+      await expect(provider.restore({ v: 1, path: 'Gone.base', viewName: 'Table', search: '', source: false }, 'Gone.base')).rejects.toThrow('Base file is unavailable')
+    } finally { await dispose() }
   })
 
   it('shares scoped file refreshes and ignores unrelated saves', async () => {
@@ -473,6 +492,31 @@ describe('Base editor', () => {
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('.base-value-html img')?.hasAttribute('onerror')).toBe(false)
     expect(screen.getAllByText('NaN')).not.toHaveLength(0)
+  })
+
+  it('shows non-finite numbers and a shortened list from the host marker', () => {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+    vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
+      vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(params?.[name] ?? '')))
+      return () => {}
+    })
+    register(mock.api)
+    const entry = {
+      relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 1, ctimeMs: 1, size: 1, aliases: [], links: [], linkPaths: [], embedPaths: [], tags: [],
+      frontmatter: { yinf: 'Infinity', yninf: '-Infinity', biglist: [3, 1, 2], words: ['a', 'b'] },
+      frontmatterCodec: { numbers: [{ path: ['yinf'], value: 'Infinity' }, { path: ['yninf'], value: '-Infinity' }], truncated: [{ path: ['biglist'], length: 10000 }, { path: ['words'], length: 40 }] },
+    }
+    const row = evaluateBase('formulas:\n  plus: yinf + 1\nviews:\n  - type: table\n    name: Table\n    order: [yinf, yninf, biglist, words, formula.plus]\n', 'Test.base', [entry as never]).views[0].rows[0]
+    const actions = { resolveLink: () => null, openFile: () => {} }
+    const editor = (key: string) => <PropertyEditor widget={row.widgets[key]} value={row.raw[key]} label={key} readonly={false} actions={actions} onSave={async () => {}} editing={false} onEditingChange={() => {}} />
+    const { container } = render(<div>{editor('note.yinf')}{editor('note.yninf')}{editor('note.biglist')}{editor('note.words')}<CellValue cell={row.cells['formula.plus']} actions={actions} /><CellValue cell={row.cells['note.biglist']} actions={actions} /></div>)
+    expect(screen.getAllByText('∞')).toHaveLength(2)
+    expect(screen.getByText('-∞')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/Infinity/)
+    expect(screen.getAllByText('… list truncated at 3 of 10000')).toHaveLength(2)
+    expect(screen.getByText('… list truncated at 2 of 40')).toBeTruthy()
+    expect(container.querySelectorAll('.base-pill')).toHaveLength(2)
+    expect(container.querySelectorAll('.base-pill-remove')).toHaveLength(0)
   })
 
   it('saves a completed pointer resize and discards a cancelled one', async () => {

@@ -12,7 +12,7 @@ export type BaseCell =
   | { __baseValue: 'icon'; value: string }
   | { __baseValue: 'tag'; value: string }
   | { __baseValue: 'number'; value: string; text: string }
-  | { __baseValue: 'list'; items: BaseCell[]; kind?: 'tags' }
+  | { __baseValue: 'list'; items: BaseCell[]; kind?: 'tags'; total?: number }
   | { __baseValue: 'date'; value: string; time: boolean }
   | { __baseValue: 'duration'; text: string; ms: number }
   | { __baseValue: 'relative'; text: string }
@@ -30,6 +30,8 @@ export interface BaseColumn {
   icon: string
   /** Realm-wide widget of a note property (text, number, checkbox, date, …). */
   widget?: string
+  /** Type a formula column evaluates to in the base's rows, when they agree on one. */
+  valueType?: 'text' | 'number' | 'date' | 'checkbox' | 'list'
 }
 
 export interface BaseRow {
@@ -55,7 +57,7 @@ export interface BaseGroup {
 export interface BaseSortRule { property: string; direction: 'ASC' | 'DESC' }
 
 export interface BaseEvaluatedView {
-  type: 'table' | 'cards' | 'list' | 'map' | 'unsupported'
+  type: 'table' | 'cards' | 'list' | 'map' | 'kanban' | 'calendar' | 'unsupported'
   name: string
   columns: BaseColumn[]
   rows: BaseRow[]
@@ -67,10 +69,16 @@ export interface BaseEvaluatedView {
   groupBy?: BaseSortRule
   limit?: number
   filters: unknown
+  /** The first filter expression (this view's, then the base's) that could not be evaluated. */
+  filterError?: { expression: string; message: string }
   order: string[] | null
   message?: string
   /** Every referenceable property, for pickers. */
   available: BaseColumn[]
+  /** The note properties set on at least one note the base's own filters keep (`note.<key>`). */
+  baseProperties?: string[]
+  /** Only metadata: rows, columns and summaries were not evaluated (`EvaluateOptions.view` chose another view). */
+  deferred?: boolean
 }
 
 export interface BaseEvaluation {

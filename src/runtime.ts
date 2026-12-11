@@ -1,6 +1,7 @@
 import type { PluginFileDraft, ValleyPluginApi } from '@valley/plugin-sdk'
 import type { TextFileWithBaseline } from '@valley/plugin-sdk/types'
 import { createBaseIndex, type BaseIndex } from './indexOwner'
+import { createPropertyTypeStore, type PropertyTypeStore } from './propertyTypes'
 export let React: typeof import('react')
 export let api: ValleyPluginApi
 
@@ -16,6 +17,7 @@ export interface BaseDraft {
 export interface BaseSession {
   readonly root: string | undefined
   readonly index: BaseIndex
+  readonly propertyTypes: PropertyTypeStore
   readonly recovery: Map<string, BaseDraft>
   readonly documentDrains: Map<string, Promise<void>>
   api: ValleyPluginApi
@@ -57,9 +59,11 @@ export function initRuntime(value: ValleyPluginApi): BaseSession {
   const operations = new Set<Promise<unknown>>()
   let offRealm = (): void => {}
   let index: BaseIndex | undefined
+  let propertyTypes: PropertyTypeStore | undefined
   const captured: BaseSession = {
     api: value, root: realm, recovery, documentDrains,
     get index() { captured.assertActive(); return index ??= createBaseIndex(captured) },
+    get propertyTypes() { captured.assertActive(); return propertyTypes ??= createPropertyTypeStore(captured) },
     isActive: () => {
       if (active) {
         try { if (value.getState().realm?.path !== realm) void captured.dispose() }

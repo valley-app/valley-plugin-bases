@@ -11,7 +11,7 @@ import { createBase, EMPTY_BASE } from './files'
 import { stores } from './store'
 import css from './styles'
 import { registerEditorDetails } from './editorViews'
-import { registerBaseViewCommands } from './viewActions'
+import { registerActiveBaseCommands, registerBaseViewCommands } from './viewActions'
 import { initLocalization, uiText } from './localization'
 
 export function register(api: ValleyPluginApi): () => Promise<void> {
@@ -33,6 +33,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   const registerCreate = (command: PluginCommand<{ folder?: string }, { relPath: string }, 'write'> & { outputSchema: Record<string, unknown> }) => api.commands.register(command)
   const disposers = [
     registerBaseViewCommands(session),
+    registerActiveBaseCommands(session),
     registerEditorDetails(session),
     registerCreate({
       id: 'create',

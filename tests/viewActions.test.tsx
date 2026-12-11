@@ -33,6 +33,7 @@ vi.mock('maplibre-gl', () => ({
     hasImage() { return true }
     getSource() { return { setData() {} } }
     fitBounds() {}
+    resize() {}
     remove() {}
   },
   LngLatBounds: class { extend() {} getCenter() { return [8, 47] } },
@@ -130,7 +131,7 @@ const options: Array<[string, unknown, string, unknown]> = [
   ['results-limit', 1, 'limit', 1], ['column-width', { property: 'price', width: 40 }, 'columnSize', { 'note.price': 40 }], ['column-summary', { property: 'price', summary: 'Sum' }, 'summaries', { price: 'Sum' }],
 ]
 describe('Base action effects', () => {
-  it.each(['views', 'results', 'sort', 'filter', 'properties'])('opens the actual %s popover on its own toolbar', async menu => {
+  it.each(['views', 'results', 'sort', 'group', 'filter', 'properties'])('opens the actual %s popover on its own toolbar', async menu => {
     const h = await fixture(configured)
     await h.run('menu-open', menu)
     await waitFor(() => expect(document.querySelector(menu === 'views' ? '.base-view-row' : `.base-${menu}-menu`)).not.toBeNull())
@@ -238,6 +239,14 @@ describe('Base action effects', () => {
     await h.run('menu-open', 'properties'); await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'properties-query')).toBe(true))
     await h.run('properties-query', 'brand'); await h.run('property-create-from-query', 'brand'); await h.run('property-options-open', 'note.price'); await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'property-options-back')).toBe(true)); await h.run('property-options-back', null)
     await h.run('source-save', null); expect(parse(await h.mock.api.realm.readFile(target.filePath)).views[0].order).toContain('brand')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
+  it('copies the results as tab-separated values through the command bus', async () => {
+    const h = await fixture(configured)
+    const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
+    await h.run('results-copy', null, undefined, {}, 'execute')
+    const copied = clipboard.mock.calls.at(-1)![0]
+    expect(copied).toContain('\t'); expect(copied).toContain('Fern'); expect(copied).not.toContain('| ')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
   it('requires observed note bytes and rechecks authorization immediately before native cell saving', async () => {
