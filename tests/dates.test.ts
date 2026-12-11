@@ -622,6 +622,10 @@ describe('date cells with a zone', () => {
     expect(editorDateTime('2026-12-20 13:05:30')).toBe('2026-12-20T13:05')
     expect(pickedDateValue('2026-12-21', true, editorDateTime('2026-12-20T12:05:00Z'))).toBe(`2026-12-21T${local.slice(11)}`)
     expect(widgetAccepts('datetime', '2026-12-20T13:05 Europe')).toBe(false)
+    const { valueWidget } = await import('../src/engine/document')
+    for (const text of ['2026-12-20T13:05', '2026-12-20 13:05', '2026-12-20T13:05:30', '2026-12-20T13:05:00.250', '2026-12-20T12:05:00Z', '2026-12-20T13:05:00+01:00']) expect(valueWidget(text), text).toBe('datetime')
+    expect(valueWidget('2026-12-20')).toBe('date')
+    expect(valueWidget('2026-12-20T13:05 Europe')).toBe('text')
   })
 })
 

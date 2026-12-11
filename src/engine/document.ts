@@ -65,7 +65,7 @@ export const WIDGET_ICONS: Record<string, string> = {
   multitext: 'list', tags: 'tags', aliases: 'forward', file: 'file', folder: 'folder', unknown: 'file-question',
 }
 
-const DATETIME = /^\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d$/
+const DATETIME = /^\d{4}-[01]\d-[0-3]\d[T ][0-2]\d:[0-5]\d(:[0-5]\d(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/
 const DATE = /^\d{4}-[01]\d-[0-3]\d$/
 
 /** Type inferred from one raw frontmatter value. */
