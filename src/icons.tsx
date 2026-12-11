@@ -64,18 +64,6 @@ const shapes: Record<string, Shape[]> = {
   'ellipsis': [["circle",{"cx":"12","cy":"12","r":"1"}],["circle",{"cx":"19","cy":"12","r":"1"}],["circle",{"cx":"5","cy":"12","r":"1"}]],
 }
 
-export const ICON_NAMES = Object.keys(shapes)
-
-const escapeAttribute = (value: string): string => value.replace(/[&"<>]/g, (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!)
-
-/** SVG markup for DOM surfaces that are not React (map markers). */
-export function iconSvg(name: string, size = 14): string | null {
-  const glyph = shapes[name.replace(/^lucide-/, '')]
-  if (!glyph) return null
-  const children = glyph.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([key, value]) => `${key}="${escapeAttribute(value)}"`).join(' ')}/>`).join('')
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${children}</svg>`
-}
-
 export function Icon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
   const glyph = shapes[name.replace(/^lucide-/, '')] ?? shapes['file-question']
   return (
