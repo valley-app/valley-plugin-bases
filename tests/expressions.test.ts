@@ -52,7 +52,7 @@ const CASES: Array<[string, string, string]> = [
   ["n_abs", "neg.abs()", "3"],
   ["n_fixed", "num.toFixed(1)", "7.5"],
   ["n_div0", "1 / zero", "∞"],
-  ["n_neg_div0", "-1 / zero", "-∞"],
+  ["n_neg_div0", "-1 / zero", "-∞"], // Valley extra, deliberately changed: negative infinity keeps its sign
   ["n_nan", "zero / zero", "NaN"],
   ["n_mod", "7 % 3", "1"],
   ["n_plus_str", "num + \"x\"", "7.456x"],
