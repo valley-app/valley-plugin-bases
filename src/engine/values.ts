@@ -3,12 +3,14 @@
 // URL, File, Tag, Image, HTML, Icon, RegExp, Null); method lookup walks the type
 // chain, arguments are type-checked, and failures surface as error values.
 
-import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
 import { linearRegex, linearReplace, linearSplit, linearTest } from './regex'
 import {
-  BaseEvalError, DIFF_UNITS, deviation, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, daysInMonth, deviation, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
+import {
+  ISO_PATTERN, ZERO_PARTS, dateLanguage, displayDateText, durationIso, durationText, formatDate, formatDuration, localeArgument, negateParts, parseDateText, parseDatePattern, parseDurationText, relativeText, wallParts, zoneArgument, type DurationParts,
+} from './dates'
 
 export { BaseEvalError }
 
@@ -93,6 +95,14 @@ export class ListValue extends ObjectLike {
     }
     return out
   }
+  durations(): DurationValue[] {
+    const out: DurationValue[] = []
+    for (let i = 0; i < this.data.length; i++) {
+      const item = this.data[i]
+      if (item instanceof DurationValue) out.push(item)
+    }
+    return out
+  }
   dates(): Date[] {
     const out: Date[] = []
     for (const item of this.data) {
@@ -133,10 +143,13 @@ export class ListValue extends ObjectLike {
   }
   sum(): Value {
     const numbers = this.numbers()
-    return numbers.length ? new NumberValue(numbers.reduce((a, b) => a + b, 0)) : NULL
+    if (numbers.length) return new NumberValue(numbers.reduce((a, b) => a + b, 0))
+    const durations = this.durations()
+    return durations.length ? DurationValue.fromMilliseconds(durations.reduce((total, item) => total + item.getMilliseconds(), 0)) : NULL
   }
   mean(): Value {
     const sum = this.sum()
+    if (sum instanceof DurationValue) return DurationValue.fromMilliseconds(sum.getMilliseconds() / this.durations().length)
     if (!(sum instanceof NumberValue)) return NULL
     const count = this.length()
     return new NumberValue(Number.isFinite(sum.data) ? sum.data / count : this.numbers().reduce((total, value) => total + value / count, 0))
@@ -144,7 +157,11 @@ export class ListValue extends ObjectLike {
   median(): Value {
     const numbers = this.numbers().sort((a, b) => a - b)
     const n = numbers.length
-    if (!n) return NULL
+    if (!n) {
+      const durations = this.durations().map((item) => item.getMilliseconds()).sort((a, b) => a - b)
+      const count = durations.length
+      return count ? DurationValue.fromMilliseconds(count % 2 === 0 ? (durations[count / 2] + durations[count / 2 - 1]) / 2 : durations[(count - 1) / 2]) : NULL
+    }
     return new NumberValue(n % 2 === 0 ? (numbers[n / 2] + numbers[n / 2 - 1]) / 2 : numbers[(n - 1) / 2])
   }
   stddev(): Value {
@@ -181,7 +198,7 @@ export class ListValue extends ObjectLike {
   }
   sort(direction = 1): ListValue {
     const items = this.data.slice()
-    const primitive = (value: unknown): unknown => (value instanceof Primitive ? value.data : value instanceof Value ? value.toString() : value)
+    const primitive = (value: unknown): unknown => (value instanceof Primitive ? value.data : value instanceof DateValue ? value.date.getTime() : value instanceof DurationValue ? value.getMilliseconds() : value instanceof Value ? value.toString() : value)
     items.sort((a, b) => {
       const l = primitive(a)
       const r = primitive(b)
@@ -285,48 +302,83 @@ export class DateValue extends ObjectLike {
       case 'second': return new NumberValue(d.getSeconds())
       case 'millisecond': return new NumberValue(d.getMilliseconds())
       case 'timestamp': return new NumberValue(d.getTime())
+      case 'quarter': return new NumberValue(Math.floor(d.getMonth() / 3) + 1)
+      case 'week': return new NumberValue(isoWeek(d).week)
+      case 'weekyear': return new NumberValue(isoWeek(d).year)
+      case 'weekday': return new NumberValue(d.getDay() || 7)
+      case 'dayofyear': return new NumberValue(dayOfYear(d))
+      case 'daysinmonth': return new NumberValue(daysInMonthOf(d))
     }
     return null
   }
 }
+
+const dayOfYear = (date: Date): number => Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 1)) / 86_400_000) + 1
+const daysInMonthOf = (date: Date): number => daysInMonth(date.getFullYear(), date.getMonth())
 
 export class RelativeDateValue extends ObjectLike {
   static typeName = 'Relative'
-  constructor(readonly date: Date, readonly time: boolean) { super() }
-  toString(): string { return moment(this.date).locale('en').fromNow() }
+  constructor(readonly date: Date, readonly time: boolean, readonly now: Date = new Date(), readonly locale: string | null = null) { super() }
+  toString(): string { return relativeText(this.date, this.time, this.now, this.locale ?? dateLanguage()) }
   isTruthy(): boolean { return true }
 }
 
+const DAY_MS = 86_400_000
+const AVERAGE_MONTH_MS = (365.2425 / 12) * DAY_MS
+
+/** Calendar days from `from` to `to` on the wall clock (time of day ignored). */
+const calendarDays = (from: Date, to: Date): number => Math.round((Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / DAY_MS)
+
+const addDays = (date: Date, days: number): Date => {
+  const out = new Date(date)
+  out.setDate(out.getDate() + days)
+  return out
+}
+
+/**
+ * A length of time. Years, months and days follow the calendar when added to a date (31 January
+ * plus one month is 28 February; one day keeps the clock time across a daylight-saving change);
+ * hours and smaller count real elapsed time. The difference of two dates remembers both dates,
+ * so its parts and totals are exact: two dates without a time differ by whole calendar days.
+ */
 export class DurationValue extends ObjectLike {
   static typeName = 'Duration'
+  private elapsed?: number
   constructor(
     readonly years: number, readonly months: number, readonly days: number, readonly hours: number,
     readonly minutes: number, readonly seconds: number, readonly milliseconds: number,
+    /** The dates a date difference was taken between, earlier operand first as written (`to − from`). */
+    readonly span: { from: Date; to: Date; calendar: boolean } | null = null,
   ) { super() }
+  static of(parts: DurationParts): DurationValue {
+    return new DurationValue(parts.years, parts.months, parts.days, parts.hours, parts.minutes, parts.seconds, parts.milliseconds)
+  }
   static fromMilliseconds(ms: number): DurationValue { return new DurationValue(0, 0, 0, 0, 0, 0, ms) }
   static parse(text: string): DurationValue | null {
-    const iso = /P(?:([.,\d]+)Y)?(?:([.,\d]+)M)?(?:([.,\d]+)W)?(?:([.,\d]+)D)?T(?:([.,\d]+)H)?(?:([.,\d]+)M)?(?:([.,\d]+)S)?/.exec(text)
-    if (iso) {
-      const int = (part: string | undefined): number => (part === undefined ? 0 : parseInt(part))
-      return new DurationValue(int(iso[1]), int(iso[2]), 7 * int(iso[3]) + int(iso[4]), int(iso[5]), int(iso[6]), int(iso[7]), 0)
+    const parts = parseDurationText(text)
+    return parts ? DurationValue.of(parts) : null
+  }
+  /** `to − from`: whole calendar months and days, then the exact time left; negative when `to` is earlier. */
+  static between(from: Date, to: Date, calendar: boolean): DurationValue {
+    const sign = to.getTime() >= from.getTime() ? 1 : -1
+    const [early, late] = sign > 0 ? [from, to] : [to, from]
+    const months = dateDiff(late, early, 'months')
+    const mid = addMonths(early, months)
+    let days = calendarDays(mid, late)
+    let rest = late.getTime() - addDays(mid, days).getTime()
+    if (calendar) rest = 0
+    while (rest < 0 && days > 0) { days--; rest = late.getTime() - addDays(mid, days).getTime() }
+    const parts = {
+      years: Math.trunc(months / 12), months: months % 12, days, hours: Math.trunc(rest / 3_600_000), minutes: Math.trunc((rest % 3_600_000) / 60_000),
+      seconds: Math.trunc((rest % 60_000) / 1000), milliseconds: rest % 1000,
     }
-    const simple = /^(-?\d+) ?([dhmswMy]|ms|(?:second|minute|hour|day|week|month|year)[s]?)$/.exec(text)
-    if (!simple) return null
-    const n = parseFloat(simple[1])
-    const unit = simple[2]
-    if (['y', 'year', 'years'].includes(unit)) return new DurationValue(n, 0, 0, 0, 0, 0, 0)
-    if (['M', 'month', 'months'].includes(unit)) return new DurationValue(0, n, 0, 0, 0, 0, 0)
-    if (['w', 'week', 'weeks'].includes(unit)) return new DurationValue(0, 0, 7 * n, 0, 0, 0, 0)
-    if (['d', 'day', 'days'].includes(unit)) return new DurationValue(0, 0, n, 0, 0, 0, 0)
-    if (['h', 'hour', 'hours'].includes(unit)) return new DurationValue(0, 0, 0, n, 0, 0, 0)
-    if (['m', 'minute', 'minutes'].includes(unit)) return new DurationValue(0, 0, 0, 0, n, 0, 0)
-    if (['s', 'second', 'seconds'].includes(unit)) return new DurationValue(0, 0, 0, 0, 0, n, 0)
-    if (unit === 'ms') return new DurationValue(0, 0, 0, 0, 0, 0, n)
-    return null
+    const signed = sign > 0 ? parts : negateParts(parts)
+    return new DurationValue(signed.years, signed.months, signed.days, signed.hours, signed.minutes, signed.seconds, signed.milliseconds, { from, to, calendar })
   }
-  toString(): string {
-    return moment.duration({ years: this.years, months: this.months, days: this.days, hours: this.hours, minutes: this.minutes, seconds: this.seconds, milliseconds: this.milliseconds }).locale('en').humanize()
+  parts(): DurationParts {
+    return { years: this.years, months: this.months, days: this.days, hours: this.hours, minutes: this.minutes, seconds: this.seconds, milliseconds: this.milliseconds }
   }
+  toString(): string { return durationText(this.parts()) }
   isTruthy(): boolean { return [this.years, this.months, this.days, this.hours, this.minutes, this.seconds, this.milliseconds].some((part) => part !== 0) }
   equals(other: Value): boolean {
     return other instanceof DurationValue && this.years === other.years && this.months === other.months && this.days === other.days &&
@@ -337,31 +389,82 @@ export class DurationValue extends ObjectLike {
     if (value instanceof StringValue) value = DurationValue.parse(value.data) ?? value
     return value instanceof DurationValue && this.getMilliseconds() === value.getMilliseconds()
   }
-  addToDate(value: DateValue, subtract = false): DateValue {
-    const sign = subtract ? -1 : 1
-    const out = new Date(value.date)
-    let time = value.time
-    const months = Math.trunc(this.years) * 12 + Math.trunc(this.months)
-    if (months) out.setTime(addMonths(out, sign * months).getTime())
-    if (this.days) out.setDate(out.getDate() + sign * this.days)
-    if (this.hours) { out.setHours(out.getHours() + sign * this.hours); time = true }
-    if (this.minutes) { out.setMinutes(out.getMinutes() + sign * this.minutes); time = true }
-    if (this.seconds) { out.setSeconds(out.getSeconds() + sign * this.seconds); time = true }
-    if (this.milliseconds) { out.setMilliseconds(out.getMilliseconds() + sign * this.milliseconds); time = true }
-    return new DateValue(out, time)
+  private exactTime(): number {
+    return this.hours * 3_600_000 + this.minutes * 60_000 + this.seconds * 1000 + this.milliseconds
   }
+  addToDate(value: DateValue, subtract = false): DateValue {
+    if (this.span && value.date.getTime() === (subtract ? this.span.to : this.span.from).getTime()) {
+      return new DateValue(new Date((subtract ? this.span.from : this.span.to).getTime()), value.time || !this.span.calendar)
+    }
+    const sign = subtract ? -1 : 1
+    const totalMonths = (this.years * 12 + this.months) * sign
+    const wholeMonths = Math.trunc(totalMonths)
+    const totalDays = this.days * sign + (totalMonths - wholeMonths) * (AVERAGE_MONTH_MS / DAY_MS)
+    const wholeDays = Math.trunc(totalDays)
+    const time = this.exactTime() * sign + (totalDays - wholeDays) * DAY_MS
+    let out = new Date(value.date)
+    if (wholeMonths) out = addMonths(out, wholeMonths)
+    if (wholeDays) out = addDays(out, wholeDays)
+    if (time) out = new Date(out.getTime() + Math.round(time))
+    return new DateValue(out, value.time || time !== 0)
+  }
+  /** Elapsed milliseconds: exact for a date difference, otherwise days of 24 hours and calendar months from now. */
   getMilliseconds(now = new Date()): number {
-    const base = new DateValue(now)
-    return this.addToDate(base).date.getTime() - base.date.getTime()
+    if (this.span) {
+      if (this.elapsed === undefined) {
+        const { from, to, calendar } = this.span
+        this.elapsed = calendar ? calendarDays(from, to) * DAY_MS : to.getTime() - from.getTime()
+      }
+      return this.elapsed
+    }
+    const months = this.years * 12 + this.months
+    const whole = Math.trunc(months)
+    const monthMs = whole ? addMonths(now, whole).getTime() - now.getTime() : 0
+    return monthMs + (months - whole) * AVERAGE_MONTH_MS + this.days * DAY_MS + this.exactTime()
+  }
+  /** Total length in one unit, with a fraction; months and years follow the calendar. */
+  total(unit: string): number | null {
+    const ms = this.getMilliseconds()
+    switch (unit) {
+      case 'milliseconds': return ms
+      case 'seconds': return ms / 1000
+      case 'minutes': return ms / 60_000
+      case 'hours': return ms / 3_600_000
+      case 'days': return ms / DAY_MS
+      case 'weeks': return ms / DAY_MS / 7
+      case 'months': case 'years': {
+        const from = this.span ? this.span.from : new Date()
+        const to = this.span ? this.span.to : this.addToDate(new DateValue(from)).date
+        const sign = to.getTime() >= from.getTime() ? 1 : -1
+        const [early, late] = sign > 0 ? [from, to] : [to, from]
+        const whole = dateDiff(late, early, 'months')
+        const start = addMonths(early, whole)
+        const next = addMonths(early, whole + 1)
+        const months = (whole + (late.getTime() - start.getTime()) / (next.getTime() - start.getTime())) * sign + 0
+        return unit === 'years' ? months / 12 : months
+      }
+    }
+    return null
   }
   access(name: string): Value | null {
-    const unit = name.toLowerCase()
-    if (!['years', 'months', 'weeks', 'days', 'hours', 'minutes', 'seconds', 'milliseconds'].includes(unit)) return null
-    const base = new DateValue(new Date())
-    return new NumberValue(moment(this.addToDate(base).date).diff(base.date, unit as moment.unitOfTime.Diff, true))
+    const total = this.total(name.toLowerCase())
+    return total === null ? null : new NumberValue(total)
   }
   scale(factor: number): DurationValue {
     return new DurationValue(this.years * factor, this.months * factor, this.days * factor, this.hours * factor, this.minutes * factor, this.seconds * factor, this.milliseconds * factor)
+  }
+  /** This duration plus (or minus) another; a date difference stays tied to its first date. */
+  combine(other: DurationValue, sign: 1 | -1): DurationValue {
+    if (this.span) {
+      const end = other.addToDate(new DateValue(this.span.to, !this.span.calendar), sign < 0)
+      return DurationValue.between(this.span.from, end.date, this.span.calendar && !end.time)
+    }
+    const o = other.span ? other.parts() : other
+    return new DurationValue(this.years + o.years * sign, this.months + o.months * sign, this.days + o.days * sign, this.hours + o.hours * sign, this.minutes + o.minutes * sign, this.seconds + o.seconds * sign, this.milliseconds + o.milliseconds * sign)
+  }
+  negate(): DurationValue {
+    if (this.span) return DurationValue.between(this.span.to, this.span.from, this.span.calendar)
+    return DurationValue.of(negateParts(this.parts()))
   }
 }
 
@@ -581,22 +684,30 @@ export function compareForSort(a: Value, b: Value): number | 'nullA' | 'nullB' {
   // A missing value sorts last in both directions, also against checkboxes.
   if (a instanceof NullValue) return 'nullA'
   if (b instanceof NullValue) return 'nullB'
+  // A value that failed to evaluate sorts after every real value, before the missing ones.
+  if (a instanceof ErrorValue && b instanceof ErrorValue) return collate(a.message, b.message)
+  if (a instanceof ErrorValue) return 'nullA'
+  if (b instanceof ErrorValue) return 'nullB'
   if (a instanceof BooleanValue || b instanceof BooleanValue) return (a.isTruthy() ? 1 : -1) - (b.isTruthy() ? 1 : -1)
   if (a instanceof NumberValue && b instanceof NumberValue) return a.data - b.data
-  if (a instanceof DateValue && b instanceof DateValue) return a.date.getTime() - b.date.getTime()
+  // A whole day sorts before a time at its midnight.
+  if (a instanceof DateValue && b instanceof DateValue) return a.date.getTime() - b.date.getTime() || Number(a.time) - Number(b.time)
   if (a instanceof DurationValue && b instanceof DurationValue) return a.getMilliseconds() - b.getMilliseconds()
   const text = (value: Value): string => ((value instanceof LinkValue || value instanceof UrlValue) && value.display ? value.display.toString() : value.toString())
   return collate(text(a), text(b))
 }
 
-/** Group-heading order: numbers numerically, everything else by
- *  collated display text; the empty group is always last. */
+/** Group-heading order: numbers, dates and durations by value, everything else by
+ *  collated display text; groups of errors follow, and the empty group is always last. */
 export function compareGroupKeys(a: Value, b: Value, direction: number): number {
   const hasA = !strictEquals(a, NULL)
   const hasB = !strictEquals(b, NULL)
   if (hasA && hasB) {
     if (strictEquals(a, b)) return 0
+    if (a instanceof ErrorValue !== b instanceof ErrorValue) return a instanceof ErrorValue ? 1 : -1
     if (a instanceof NumberValue && b instanceof NumberValue) return (a.data - b.data) * direction
+    if (a instanceof DateValue && b instanceof DateValue) return (a.date.getTime() - b.date.getTime() || Number(a.time) - Number(b.time)) * direction
+    if (a instanceof DurationValue && b instanceof DurationValue) return (a.getMilliseconds() - b.getMilliseconds()) * direction
     return collate(a.toString(), b.toString()) * direction
   }
   return hasA ? 1 : hasB ? -1 : 0
@@ -849,8 +960,12 @@ define(L, 'latest', [p('self', L)], (_c, l) => {
 define(L, 'median', [p('self', L)], (_c, l) => (l as ListValue).median())
 define(L, 'mean', [p('self', L)], (_c, l) => (l as ListValue).mean())
 const extreme = (numbers: number[], pick: (a: number, b: number) => number): Value => (numbers.length ? num(numbers.reduce((a, b) => pick(a, b))) : NULL)
-define(L, 'max', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.max))
-define(L, 'min', [p('self', L)], (_c, l) => extreme((l as ListValue).numbers(), Math.min))
+const extremeDuration = (list: ListValue, sign: 1 | -1): Value => {
+  const durations = list.durations()
+  return durations.length ? durations.reduce((best, item) => ((item.getMilliseconds() - best.getMilliseconds()) * sign > 0 ? item : best)) : NULL
+}
+define(L, 'max', [p('self', L)], (_c, l) => { const numbers = (l as ListValue).numbers(); return numbers.length ? extreme(numbers, Math.max) : extremeDuration(l as ListValue, 1) })
+define(L, 'min', [p('self', L)], (_c, l) => { const numbers = (l as ListValue).numbers(); return numbers.length ? extreme(numbers, Math.min) : extremeDuration(l as ListValue, -1) })
 define(L, 'sum', [p('self', L)], (_c, l) => (l as ListValue).sum())
 define(L, 'stddev', [p('self', L)], (_c, l) => (l as ListValue).stddev())
 const nullable = (value: number | null): Value => (value === null ? NULL : num(value))
@@ -982,21 +1097,86 @@ define(R, 'matches', [p('self', R), p('value', S)], (_c, r, value) => {
 })
 define(T, 'matches', [p('self', T), p('tag', S)], (_c, tag, value) => bool((tag as TagValue).tagMatches(value!)))
 
-define(D, 'format', [p('self', D), p('format', S)], (_c, d, format) => str(moment((d as DateValue).date).locale('en').format((format as StringValue).data)))
+const Du = DurationValue as unknown as TypeRef
+const textArg = (value: Value | null | undefined): string | null => (value instanceof StringValue ? value.data : null)
+
+define(D, 'format', [p('self', D), opt('format', S), opt('locale', S), opt('timeZone', S)], (_c, d, format, locale, zone) => {
+  const date = d as DateValue
+  const pattern = textArg(format)
+  const language = localeArgument('format', textArg(locale))
+  const timeZone = zoneArgument('format', textArg(zone))
+  if (pattern === null) return str(timeZone ? formatDate(date.date, date.time ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD', language, timeZone) : displayDateText(date.date, date.time))
+  return str(formatDate(date.date, pattern === '' ? ISO_PATTERN : pattern, language, timeZone))
+})
 define(D, 'date', [p('self', D)], (_c, d) => (d as DateValue).dateOnly())
-define(D, 'time', [p('self', D)], (_c, d) => str(printTime((d as DateValue).date)))
-define(D, 'relative', [p('self', D)], (_c, d) => new RelativeDateValue((d as DateValue).date, (d as DateValue).time))
+define(D, 'time', [p('self', D), opt('timeZone', S)], (_c, d, zone) => {
+  const timeZone = zoneArgument('time', textArg(zone))
+  return str(timeZone ? formatDate((d as DateValue).date, 'HH:mm:ss', 'en', timeZone) : printTime((d as DateValue).date))
+})
+define(D, 'relative', [p('self', D), opt('locale', S)], (c, d, locale) => {
+  const language = textArg(locale) ? localeArgument('relative', textArg(locale)) : null
+  return new RelativeDateValue((d as DateValue).date, (d as DateValue).time, c.today, language)
+})
 define(D, 'isEmpty', [p('self', D)], () => bool(false))
 const validDate = (name: string, date: Date, time: boolean): DateValue => {
   if (Number.isNaN(date.getTime())) throw new BaseEvalError(`Invalid argument in "${name}": the resulting date is out of range.`)
   return new DateValue(date, time)
 }
-define(D, 'businessDaysUntil', [p('self', D), p('date', D)], (_c, a, b) => num(businessDaysBetween((a as DateValue).date, (b as DateValue).date)))
-define(D, 'addBusinessDays', [p('self', D), p('days', N)], (_c, d, n) => {
+/** Holidays given as a list of dates or date text, as day numbers. */
+const holidayDays = (name: string, list: Value | null | undefined): Set<number> => {
+  const out = new Set<number>()
+  if (!(list instanceof ListValue)) return out
+  for (const item of list.values()) {
+    if (item instanceof NullValue) continue
+    const date = item instanceof DateValue ? item : item instanceof StringValue ? DateValue.parse(item.data) : null
+    if (!date) throw invalidArgument(name, 'a list of dates such as ["2026-12-25", "2026-12-26"]', item.toString())
+    out.add(dayKey(date.date))
+  }
+  return out
+}
+const dayKey = (date: Date): number => Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS)
+const isWeekendDay = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6
+define(D, 'isWeekend', [p('self', D)], (_c, d) => bool(isWeekendDay((d as DateValue).date)))
+define(D, 'isBusinessDay', [p('self', D), opt('holidays', L)], (_c, d, holidays) => {
+  const date = (d as DateValue).date
+  return bool(!isWeekendDay(date) && !holidayDays('isBusinessDay', holidays).has(dayKey(date)))
+})
+define(D, 'businessDaysUntil', [p('self', D), p('date', D), opt('holidays', L)], (_c, a, b, holidays) => {
+  const from = (a as DateValue).date
+  const to = (b as DateValue).date
+  let count = businessDaysBetween(from, to)
+  const [low, high] = count >= 0 ? [dayKey(from), dayKey(to)] : [dayKey(to), dayKey(from)]
+  for (const day of holidayDays('businessDaysUntil', holidays)) {
+    const weekday = new Date(day * DAY_MS).getUTCDay()
+    if (day >= low && day < high && weekday !== 0 && weekday !== 6) count -= Math.sign(count) || 1
+  }
+  return num(count)
+})
+define(D, 'addBusinessDays', [p('self', D), p('days', N), opt('holidays', L)], (_c, d, n, list) => {
   const date = d as DateValue
   const days = integerArgument('addBusinessDays', (n as NumberValue).data)
   if (Math.abs(days) > 1_000_000) throw invalidArgument('addBusinessDays', 'a whole number from -1000000 to 1000000', days)
-  return validDate('addBusinessDays', addBusinessDays(date.date, days), date.time)
+  const holidays = holidayDays('addBusinessDays', list)
+  let out = addBusinessDays(date.date, days)
+  if (holidays.size && days !== 0) {
+    // Each holiday on a working day passed over pushes the result one more working day on.
+    const step = Math.sign(days)
+    let start = dayKey(date.date)
+    for (;;) {
+      const end = dayKey(out)
+      const [low, high] = step > 0 ? [start + 1, end] : [end, start - 1]
+      let skipped = 0
+      for (const day of holidays) {
+        const weekday = new Date(day * DAY_MS).getUTCDay()
+        if (day >= low && day <= high && weekday !== 0 && weekday !== 6) skipped++
+      }
+      if (!skipped) break
+      start = end
+      out = addBusinessDays(out, step * skipped)
+    }
+    while (holidays.has(dayKey(out))) out = addBusinessDays(out, step)
+  }
+  return validDate('addBusinessDays', out, date.time)
 })
 define(D, 'weekOfYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).week))
 define(D, 'isoWeekYear', [p('self', D)], (_c, d) => num(isoWeek((d as DateValue).date).year))
@@ -1006,6 +1186,11 @@ define(D, 'diff', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) =>
   const unit = unitName(DIFF_UNITS, text)
   if (!unit) throw invalidArgument('diff', `one of ${DIFF_UNITS.join(', ')}`, text)
   return num(dateDiff((a as DateValue).date, (b as DateValue).date, unit))
+})
+define(D, 'until', [p('self', D), p('date', D)], (_c, a, b) => {
+  const from = a as DateValue
+  const to = b as DateValue
+  return DurationValue.between(from.date, to.date, !from.time && !to.time)
 })
 const definePeriod = (name: 'startOf' | 'endOf', move: typeof startOf): void => define(D, name, [p('self', D), p('unit', S)], (_c, d, u) => {
   const date = d as DateValue
@@ -1018,6 +1203,49 @@ const definePeriod = (name: 'startOf' | 'endOf', move: typeof startOf): void => 
 })
 definePeriod('startOf', startOf)
 definePeriod('endOf', endOf)
+const periodArgument = (name: string, unit: Value | null | undefined): (typeof PERIOD_UNITS)[number] | null => {
+  const text = textArg(unit)
+  if (text === null) return null
+  const found = unitName(PERIOD_UNITS, text)
+  if (!found) throw invalidArgument(name, `one of ${PERIOD_UNITS.join(', ')}`, text)
+  return found
+}
+/** Instants to compare: by the given period (both moved to its start), by calendar day when either has no time, else exactly. */
+const comparable = (name: string, a: DateValue, b: DateValue, unit: Value | null | undefined): [number, number] => {
+  const period = periodArgument(name, unit) ?? (a.time && b.time ? null : 'day')
+  return period ? [startOf(a.date, period).getTime(), startOf(b.date, period).getTime()] : [a.date.getTime(), b.date.getTime()]
+}
+define(D, 'isBefore', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) => { const [x, y] = comparable('isBefore', a as DateValue, b as DateValue, u); return bool(x < y) })
+define(D, 'isAfter', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) => { const [x, y] = comparable('isAfter', a as DateValue, b as DateValue, u); return bool(x > y) })
+define(D, 'isSame', [p('self', D), p('date', D), opt('unit', S)], (_c, a, b, u) => { const [x, y] = comparable('isSame', a as DateValue, b as DateValue, u); return bool(x === y) })
+define(D, 'isBetween', [p('self', D), p('start', D), p('end', D), opt('unit', S)], (_c, d, a, b, u) => {
+  const [x, low] = comparable('isBetween', d as DateValue, a as DateValue, u)
+  const [, high] = comparable('isBetween', d as DateValue, b as DateValue, u)
+  return bool(x >= Math.min(low, high) && x <= Math.max(low, high))
+})
+const todayKey = (c: Scope): number => dayKey(c.today)
+define(D, 'isToday', [p('self', D)], (c, d) => bool(dayKey((d as DateValue).date) === todayKey(c)))
+define(D, 'isPast', [p('self', D)], (c, d) => {
+  const date = d as DateValue
+  return bool(date.time ? date.date.getTime() < c.today.getTime() : dayKey(date.date) < todayKey(c))
+})
+define(D, 'isFuture', [p('self', D)], (c, d) => {
+  const date = d as DateValue
+  return bool(date.time ? date.date.getTime() > c.today.getTime() : dayKey(date.date) > todayKey(c))
+})
+
+define(Du, 'format', [p('self', Du), opt('format', S), opt('locale', S)], (_c, d, format, locale) => {
+  const duration = d as DurationValue
+  const pattern = textArg(format)
+  const language = localeArgument('format', textArg(locale))
+  return str(pattern === null || pattern === '' ? durationText(duration.parts(), language) : formatDuration(duration.parts(), pattern))
+})
+define(Du, 'abs', [p('self', Du)], (_c, d) => {
+  const duration = d as DurationValue
+  return duration.getMilliseconds() < 0 ? duration.negate() : duration
+})
+define(Du, 'iso', [p('self', Du)], (_c, d) => str(durationIso((d as DurationValue).parts())))
+define(Du, 'isEmpty', [p('self', Du)], (_c, d) => bool(!(d as DurationValue).isTruthy()))
 
 define(F, 'asLink', [p('self', F), opt('display', Any)], (_c, f, display) => new LinkValue((f as FileValue).file.path, '', display ?? null, (f as FileValue).realm))
 define(F, 'hasLink', [p('self', F), p('dest', F, K, S)], (_c, f, dest) => {
@@ -1048,19 +1276,24 @@ define(K, 'asFile', [p('self', K)], (_c, l) => {
   return file ? new FileValue(file, link.realm) : NULL
 })
 
-defineGlobal('now', [], () => new DateValue(new Date(), true))
+defineGlobal('now', [], (c) => new DateValue(new Date(c.today), true))
 defineGlobal('today', [], (c) => new DateValue(new Date(c.today), true).dateOnly())
-defineGlobal('date', [p('input', S, D)], (_c, input) => {
+defineGlobal('date', [p('input', S, D, N), opt('pattern', S)], (c, input, pattern) => {
   if (input instanceof DateValue) return input
+  if (input instanceof NumberValue) return validDate('date', new Date(input.data), true)
   const text = (input as StringValue).data
-  const parsed = DateValue.parse(text)
-  if (parsed) return parsed
-  if (/^\d{8}(\d{4})?$/.test(text)) {
-    const date = calendarDate(+text.slice(0, 4), +text.slice(4, 6), +text.slice(6, 8), +text.slice(8, 10), +text.slice(10, 12))
-    if (date) return new DateValue(date, text.length === 12)
+  if (!text.trim()) return NULL
+  const format = textArg(pattern)
+  if (format !== null) {
+    const parsed = parseDatePattern(text, format)
+    if (!parsed) throw new BaseEvalError(`Invalid argument in "date": "${text}" does not match the pattern "${format}".`)
+    return validDate('date', parsed.date, parsed.time)
   }
-  if (/^\d{8}(\d{4})?$|^\d{4}-\d{2}-\d{2}(?:[ T]|$)/.test(text)) throw invalidArgument('date', 'a valid date such as "2026-05-14"', text)
-  return NULL
+  const strict = DateValue.parse(text)
+  if (strict) return strict
+  const parsed = parseDateText(text, c.today)
+  if (!parsed) throw invalidArgument('date', 'a date such as "2026-05-14", "2026-05-14 08:30", "14.05.2026" or "May 14, 2026"', text)
+  return validDate('date', parsed.date, parsed.time)
 })
 defineGlobal('random', [], () => num(Math.random()))
 defineGlobal('range', [p('start', N), p('end', N), opt('step', N)], (_c, a, b, c) => {
@@ -1101,9 +1334,16 @@ defineGlobal('number', [p('input', ValueT)], (_c, input) => {
   }
   if (input instanceof BooleanValue) return num(input.data ? 1 : 0)
   if (input instanceof DateValue) return num(input.date.getTime())
+  if (input instanceof DurationValue) return num(input.getMilliseconds())
   throw new BaseEvalError(`Unable to convert "${input!.typeName}" to a number.`)
 })
-defineGlobal('duration', [p('input', S)], (_c, input) => DurationValue.parse((input as StringValue).data) ?? NULL)
+defineGlobal('duration', [p('input', S, N, Du)], (_c, input) => {
+  if (input instanceof DurationValue) return input
+  if (input instanceof NumberValue) return DurationValue.fromMilliseconds(input.data)
+  const text = (input as StringValue).data
+  if (!text.trim()) return NULL
+  return DurationValue.parse(text) ?? (() => { throw invalidDuration('duration', text) })()
+})
 defineGlobal('image', [p('input', S, F, K, U)], (_c, input) => {
   if (input instanceof LinkValue) { const file = input.resolve(); return file ? new ImageValue(file.path) : NULL }
   if (input instanceof StringValue) return new ImageValue(input.data)
@@ -1249,11 +1489,19 @@ function evalNode(node: Node, scope: Scope): Value {
     case 'array': return new ListValue(node.items.map((item) => evalNode(item, scope)))
     case 'object': return new ObjectValue(Object.fromEntries(node.entries.map(([key, value]) => [key, evalNode(value, scope)])))
     case 'unary': {
-      const value = evalNode(node.arg, scope)
-      if (node.op === '!') return value === NULL ? value : bool(!value.isTruthy())
-      if (value === NULL) return value
-      if (!(value instanceof NumberValue)) throw new BaseEvalError(`Unable to negate ${value.toString()}`)
-      return node.op === '-' ? num(-value.data) : value
+      // A run of signs is applied in a loop, innermost first, so its length costs no stack.
+      const ops: string[] = []
+      let operand: Node = node
+      while (operand.k === 'unary') { ops.push(operand.op); operand = operand.arg }
+      let value = evalNode(operand, scope)
+      for (let index = ops.length - 1; index >= 0; index--) {
+        const op = ops[index]
+        if (op === '!') { value = value === NULL ? value : bool(!value.isTruthy()); continue }
+        if (value === NULL) continue
+        if (!(value instanceof NumberValue)) throw new BaseEvalError(`Unable to negate ${value.toString()}`)
+        if (op === '-') value = num(-value.data)
+      }
+      return value
     }
     case 'bin': {
       const chain: Array<Extract<Node, { k: 'bin' }>> = []
@@ -1273,6 +1521,9 @@ function passError(value: Value): Value {
   if (value instanceof ErrorValue) throw new BaseEvalError(value.message)
   return value
 }
+
+const invalidDuration = (name: string, text: string): BaseEvalError =>
+  invalidArgument(name, 'a duration such as "2d", "3h 30m", "1y 2M", "1:30" or "P1DT2H"', text)
 
 function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Value {
   if (op === '&&') return bool(left.isTruthy() && evalNode(rightNode, scope).isTruthy())
@@ -1306,21 +1557,31 @@ function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Val
     }
     throw new BaseEvalError('Invalid operator')
   }
-  if (l instanceof DateValue && r instanceof StringValue) r = DurationValue.parse(r.data) ?? r
+  if (l instanceof DateValue && r instanceof StringValue && (op === '+' || op === '-')) {
+    const text = r.data
+    r = DurationValue.parse(text) ?? (op === '-' ? DateValue.parse(text) : null) ?? (text.trim() ? (() => { throw new BaseEvalError(`Invalid duration "${text}" after "${op}": write one such as "2d", "3h 30m", "1y 2M", "1:30" or "P1DT2H"; to join text, start with the text or use .toString().`) })() : r)
+  }
+  if (l instanceof DurationValue && r instanceof StringValue && (op === '+' || op === '-')) r = DurationValue.parse(r.data) ?? (() => { throw invalidDuration(op, (r as StringValue).data) })()
   if (l instanceof DateValue && r instanceof DurationValue) {
     if (op !== '+' && op !== '-') throw new BaseEvalError('Invalid date operator')
     const moved = r.addToDate(l, op === '-')
     if (!moved.isValid()) throw new BaseEvalError('Invalid date: the result is out of range.')
     return moved
   }
-  if (l instanceof DurationValue && r instanceof NumberValue && (op === '*' || op === '/')) return l.scale(op === '*' ? r.data : 1 / r.data)
-  if (l instanceof DurationValue && r instanceof DurationValue && (op === '+' || op === '-')) {
-    const s = op === '+' ? 1 : -1
-    return new DurationValue(l.years + r.years * s, l.months + r.months * s, l.days + r.days * s, l.hours + r.hours * s, l.minutes + r.minutes * s, l.seconds + r.seconds * s, l.milliseconds + r.milliseconds * s)
+  if (l instanceof DurationValue && r instanceof NumberValue && (op === '*' || op === '/')) {
+    if (op === '/' && r.data === 0) throw new BaseEvalError('Invalid operator: a duration cannot be divided by 0.')
+    return l.scale(op === '*' ? r.data : 1 / r.data)
   }
+  if (l instanceof NumberValue && r instanceof DurationValue && op === '*') return r.scale(l.data)
+  if (l instanceof DurationValue && r instanceof DurationValue && op === '/') {
+    const divisor = r.getMilliseconds()
+    if (divisor === 0) throw new BaseEvalError('Invalid operator: a duration cannot be divided by a zero duration.')
+    return num(l.getMilliseconds() / divisor)
+  }
+  if (l instanceof DurationValue && r instanceof DurationValue && (op === '+' || op === '-')) return l.combine(r, op === '+' ? 1 : -1)
   if (l instanceof ListValue && r instanceof ListValue && op === '+') return l.derive(l.data.concat(r.data))
   if (op === '+' && (l instanceof StringValue || r instanceof StringValue)) return str((l === NULL ? '' : l.toString()) + (r === NULL ? '' : r.toString()))
-  if (op === '-' && l instanceof DateValue && r instanceof DateValue) return DurationValue.fromMilliseconds(l.date.getTime() - r.date.getTime())
+  if (op === '-' && l instanceof DateValue && r instanceof DateValue) return DurationValue.between(r.date, l.date, !l.time && !r.time)
   if (l === NULL || r === NULL) return NULL
   throw new BaseEvalError(`Invalid operator between ${l.typeName} and ${r.typeName}`)
 }
@@ -1481,6 +1742,7 @@ export const DEFAULT_SUMMARIES: Array<[TypeRef, Record<string, string>]> = [
     Variance: 'values.variance().round(2)', P25: 'values.percentile(25)', P75: 'values.percentile(75)', P90: 'values.percentile(90)',
   }],
   [D, { Earliest: 'values.earliest()', Latest: 'values.latest()', Range: '(values.latest() - values.earliest())' }],
+  [Du, { Sum: 'values.sum()', Average: 'values.mean()', Min: 'values.min()', Max: 'values.max()', Median: 'values.median()' }],
   [B, { Checked: 'values.filter(value == true).length', Unchecked: 'values.filter(value == false).length' }],
   [Any, { Empty: 'values.filter(value.isType("null")).length', Filled: 'values.filter(!value.isType("null")).length', Unique: 'values.unique().length', CountDistinct: 'values.countDistinct()', Mode: 'values.mode()' }],
 ]

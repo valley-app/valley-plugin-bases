@@ -210,7 +210,8 @@ export function isoWeek(date: Date): { week: number; year: number } {
   return { week: Math.floor((thursday.getTime() - utcDay(year, 0, 1)) / DAY / 7) + 1, year }
 }
 
-const daysInMonth = (year: number, month: number): number => new Date(utcDay(year, month + 1, 0)).getUTCDate()
+/** Days in a month (0 = January). */
+export const daysInMonth = (year: number, month: number): number => new Date(utcDay(year, month + 1, 0)).getUTCDate()
 
 /** Whether a year, month (1–12) and day name a real calendar day (no 30 February, no month 13). */
 export const isCalendarDay = (year: number, month: number, day: number): boolean => month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month - 1)

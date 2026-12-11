@@ -57,7 +57,11 @@ export function parseLocalDate(value: string): Date | null {
 
 export function displayDate(value: string, time: boolean): string {
   const date = parseLocalDate(value)
-  if (!date) return value
+  return date ? displayDateValue(date, time) : value
+}
+
+/** A date as cells show it: Valley's date format, then the time in its 12- or 24-hour clock. */
+export function displayDateValue(date: Date, time: boolean): string {
   const day = formatDate(date, api.getState().dateFormat || 'yyyy-mm-dd')
   return time ? `${day} ${formatTime(date)}` : day
 }

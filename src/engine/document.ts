@@ -678,7 +678,7 @@ export function* evaluationSteps(content: string, relPath: string, entries: read
       values.push(valueOf(row, id))
       if (values.length % STEP === 0) yield
     }
-    const sample = values.find((value) => !(value instanceof NullValue))
+    const sample = values.find((value) => !(value instanceof NullValue) && !(value instanceof ErrorValue))
     const formula = Object.hasOwn(summaryDefs, summaryName) ? summaryDefs[summaryName] : summaryFormulasFor(sample)[summaryName]
     if (!formula) return null
     return serializeValue(evaluateValue(formula, summaryScope(values, realm, today)), realm)
