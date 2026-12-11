@@ -46,6 +46,15 @@ export function dayDifference(a: Date, b: Date): number {
   return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY_MS)
 }
 
+/** `weekStartDay` values in `Date.getDay()` order. */
+export const WEEK_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
+
+/** First weekday (0 = Sunday) of a `weekStartDay` value; Monday when unset or unknown. */
+export function weekStartIndex(value: unknown): number {
+  const index = WEEK_DAYS.indexOf((typeof value === 'string' ? value.toLowerCase() : '') as typeof WEEK_DAYS[number])
+  return index < 0 ? 1 : index
+}
+
 export function startOfWeek(date: Date, weekStart: number): Date {
   const day = startOfDay(date)
   return addDays(day, -((day.getDay() - weekStart + 7) % 7))

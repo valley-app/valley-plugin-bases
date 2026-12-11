@@ -5,9 +5,10 @@ import { createMockValleyApi } from '@valley/plugin-testkit'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { forgetCalendarState } from '../src/views/CalendarView'
+import css from '../src/styles'
 import { register } from '../src/index'
 import {
-  calendarEvents, formatMoment, layoutSpans, layoutTimed, monthWeeks, parseMoment, startOfWeek,
+  calendarEvents, formatMoment, layoutSpans, layoutTimed, monthWeeks, parseMoment, startOfWeek, weekStartIndex,
 } from '../src/calendarLayout'
 import type { BaseRow } from '../src/engine/types'
 
@@ -135,6 +136,16 @@ describe('calendar layout', () => {
     const sunday = monthWeeks(new Date(2026, 11, 10), 0)
     expect(sunday[0][0]).toEqual(new Date(2026, 10, 29))
     expect(startOfWeek(new Date(2026, 11, 13), 1)).toEqual(new Date(2026, 11, 7))
+  })
+
+  it('reads every weekday as the first day of the week and falls back to Monday', () => {
+    expect(['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map(weekStartIndex)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(weekStartIndex('Friday')).toBe(5)
+    expect(weekStartIndex(undefined)).toBe(1)
+    expect(weekStartIndex('someday')).toBe(1)
+    expect(monthWeeks(new Date(2026, 11, 10), 3)[0][0]).toEqual(new Date(2026, 10, 25))
+    expect(monthWeeks(new Date(2026, 11, 10), 6)[0][0]).toEqual(new Date(2026, 10, 28))
+    expect(startOfWeek(new Date(2026, 11, 10), 5)).toEqual(new Date(2026, 11, 4))
   })
 
   it('stacks overlapping spans in lanes and marks spans cut by the week edge', () => {
@@ -299,12 +310,98 @@ describe.each(PLACES)('calendar event content (%s)', (place) => {
   })
 })
 
+const BUSY: Record<string, Record<string, string>> = {
+  'Long.md': { start: '2026-12-07', end: '2026-12-13' },
+  ...Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`Event ${index + 1}.md`, { start: '2026-12-09' }])),
+}
+
+describe('calendar month overflow styles', () => {
+  it('lets month rows grow to their events and keeps "+n more" above every event', () => {
+    expect(css).toMatch(/\.base-calendar-weeks \.base-calendar-week \{[^}]*min-height:96px/)
+    const zIndex = (selector: string): number => Number(new RegExp(`${selector.replace(/\./g, '\\.')} \\{[^}]*z-index:(\\d+)`).exec(css)![1])
+    expect(zIndex('.base-calendar-more')).toBeGreaterThan(zIndex('.base-calendar-event'))
+    expect(css).toMatch(/\.base-calendar-more \{[^}]*position:relative/)
+  })
+})
+
+describe.each(PLACES)('calendar month overflow (%s)', (place) => {
+  it('counts multi-day bars as lanes and gives "+n more" its own row after the visible events', async () => {
+    const { container } = mount(place, CALENDAR, BUSY)
+    await screen.findByText('December 2026')
+    expect(container.querySelector<HTMLElement>('.base-calendar-weeks')!.style.gridTemplateRows).toBe('repeat(6, max-content)')
+    const week = day(container, '2026-12-09').parentElement as HTMLElement
+    const chips = [...week.querySelectorAll<HTMLElement>('.base-calendar-event')]
+    expect(chips.map((chip) => [chip.dataset.baseRow, chip.style.gridRow])).toEqual([['Long.md', '2'], ['Event 1.md', '3'], ['Event 2.md', '4']])
+    expect(week.style.gridTemplateRows).toBe('24px repeat(3, minmax(20px, auto)) 18px')
+    const buttons = week.querySelectorAll('.base-calendar-more')
+    expect(buttons).toHaveLength(1)
+    const more = within(week).getByRole('button', { name: '+6 more' })
+    expect(more.style.gridRow).toBe('5')
+    expect(more.style.gridColumn).toBe('3')
+    expect(chips.every((chip) => Number(chip.style.gridRow) < Number(more.style.gridRow))).toBe(true)
+    expect(chips.every((chip) => chip.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    expect(more.closest('.base-calendar-event')).toBeNull()
+  })
+
+  it('reaches every event of a crowded day from "+n more"', async () => {
+    const { container, mock } = mount(place, CALENDAR, BUSY)
+    await screen.findByText('December 2026')
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    const open = vi.spyOn(mock.api.workspace, 'openFile')
+    fireEvent.click(within(day(container, '2026-12-09').parentElement as HTMLElement).getByRole('button', { name: '+6 more' }))
+    const items = menu.mock.calls[0][0] as Array<{ label: string; onSelect(): void }>
+    expect(items.map((item) => item.label)).toEqual(['Long', ...Array.from({ length: 8 }, (_, index) => `Event ${index + 1}`)])
+    for (const item of items.slice(3)) act(() => { item.onSelect() })
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(6))
+    expect(open.mock.calls.map((call) => call[0])).toEqual(['Event 3.md', 'Event 4.md', 'Event 5.md', 'Event 6.md', 'Event 7.md', 'Event 8.md'])
+  })
+
+  it('offers the file menu of a table cell on an event', async () => {
+    const { container, mock } = mount(place)
+    await screen.findByText('December 2026')
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
+    const open = vi.spyOn(mock.api.workspace, 'openFile')
+    fireEvent.contextMenu(event(container, 'Review.md'), { clientX: 40, clientY: 60 })
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    const items = menu.mock.calls.at(-1)![0] as Array<{ id?: string; onSelect?(context?: { newTab?: boolean }): void }>
+    expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 40, y: 60 })
+    expect(items.map((item) => item.id).filter(Boolean)).toEqual(['open', 'open-tab', 'open-right', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
+    act(() => { items.find((item) => item.id === 'open-right')!.onSelect!() })
+    expect(open).toHaveBeenCalledWith('Review.md', undefined, { split: 'right' })
+    act(() => { items.find((item) => item.id === 'copy-path')!.onSelect!() })
+    expect(clipboard).toHaveBeenCalledWith('Review.md')
+  })
+})
+
 describe('calendar view states', () => {
   it('starts weeks on Sunday when configured', async () => {
     const { container } = mount('standalone', CALENDAR.replace('weekStartDay: monday', 'weekStartDay: sunday'))
     await screen.findByText('December 2026')
     expect(container.querySelector('.base-calendar-weekday')?.textContent).toBe('Sun')
     expect(container.querySelector('.base-calendar-month .base-calendar-day')?.getAttribute('data-day')).toBe('2026-11-29')
+  })
+
+  it('offers all seven weekdays as the first day and honours the choice in month and week view', async () => {
+    const { container, mock, savedBase } = mount('standalone')
+    await screen.findByText('December 2026')
+    vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, _target, options) => new Promise((resolve) => {
+      const panel = render(<div role="dialog" aria-label={options?.ariaLabel}>{content({ close })}</div>)
+      function close() { queueMicrotask(() => panel.unmount()); resolve() }
+    }))
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    fireEvent.click(within(container.querySelector('.base-toolbar') as HTMLElement).getByRole('button', { name: 'Schedule' }))
+    const views = await screen.findByRole('dialog', { name: 'Schedule' })
+    fireEvent.click(within(views).getAllByRole('button', { name: 'Configure view' })[0])
+    fireEvent.click(await within(views).findByRole('button', { name: /Week starts on/ }))
+    const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect(): void }>
+    expect(items.map((item) => item.label)).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
+    act(() => { items.find((item) => item.label === 'Wednesday')!.onSelect() })
+    await waitFor(async () => expect((await savedBase()).views[0].weekStartDay).toBe('wednesday'))
+    await waitFor(() => expect(container.querySelector('.base-calendar-month .base-calendar-day')?.getAttribute('data-day')).toBe('2026-11-25'))
+    expect(container.querySelector('.base-calendar-weekdays .base-calendar-weekday')?.textContent).toBe('Wed')
+    fireEvent.click(screen.getByRole('radio', { name: 'Week' }))
+    expect(container.querySelector('.base-calendar-column')?.getAttribute('data-day')).toBe('2026-12-09')
   })
 
   it('collapses events beyond the lane limit into a "+n more" menu that opens them', async () => {

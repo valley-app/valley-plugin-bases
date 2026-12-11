@@ -2,13 +2,14 @@ import { React, api, text } from '../runtime'
 import type { UiMenuTarget } from '@valley/plugin-sdk'
 import { Icon } from '../icons'
 import { Picker, openMenuAt } from '../menuKit'
+import { fileMenuItems } from '../fileMenu'
 import { formatTime, type CellActions } from '../cells'
 import { cellText, displayPropertyId, normalizePropertyId, splitPropertyId } from '../engine/document'
 import type { BaseCell, BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import type { BaseController } from '../controller'
 import {
   addDays, addMinutes, calendarEvents, dayDifference, dayKey, DEFAULT_TIMED_MINUTES, eventsOnDay, formatMoment, hasTime, lastDay, layoutSpans, layoutTimed,
-  monthWeeks, snapMinutes, SNAP_MINUTES, spansDays, startOfDay, startOfWeek, type CalendarEvent, type WeekSegment,
+  monthWeeks, snapMinutes, SNAP_MINUTES, spansDays, startOfDay, startOfWeek, weekStartIndex, type CalendarEvent, type WeekSegment,
 } from '../calendarLayout'
 
 export type CalendarMode = 'month' | 'week' | 'day'
@@ -18,9 +19,8 @@ export const HOUR_HEIGHT = 48
 const LANE_HEIGHT = 20
 const DAY_NUMBER_HEIGHT = 24
 const MORE_HEIGHT = 18
-/** Events shown per month day before the rest folds into "+n more"; rows grow to fit what they show. */
+/** Lanes (multi-day bars included) shown per month week before the rest folds into "+n more" in its own row; rows grow to fit what they show. */
 const MONTH_LANES = 3
-const MONTH_ROW_HEIGHT = 96
 
 const viewModes = new Map<string, { mode: CalendarMode; anchor: number }>()
 
@@ -44,7 +44,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
 
   const startKey = typeof view.options.startDate === 'string' && view.options.startDate ? normalizePropertyId(view.options.startDate) : null
   const endKey = typeof view.options.endDate === 'string' && view.options.endDate ? normalizePropertyId(view.options.endDate) : null
-  const weekStart = view.options.weekStartDay === 'sunday' ? 0 : 1
+  const weekStart = weekStartIndex(view.options.weekStartDay)
   const language = api.ui.language()
   if (!startKey) {
     const options = controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.ctime' || column.key === 'file.mtime').map((column) => ({ value: displayPropertyId(column.key), label: column.label }))
@@ -150,10 +150,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const contextMenu = (event: CalendarEvent, mouse: React.MouseEvent): void => {
     mouse.preventDefault()
     mouse.stopPropagation()
-    openMenuAt([
-      { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => actions.openFile(event.row.id, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
-      { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(event.row.id, undefined, { newTab: true }) },
-    ], mouse.clientX, mouse.clientY)
+    openMenuAt(fileMenuItems(event.row.id, mouse.currentTarget as HTMLElement, actions.openFile), mouse.clientX, mouse.clientY)
   }
 
   const beginDrag = (kind: Drag['kind'], event: CalendarEvent, grab: Date, dom: React.DragEvent, grabMinutes = 0): void => {
@@ -222,42 +219,43 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const weekRow = (days: Date[], month: number | null, index: number) => {
     const segments = layoutSpans(events, days)
     const shown = segments.filter((segment) => segment.lane < MONTH_LANES)
-    const lanes = Math.max(1, Math.min(MONTH_LANES, ...segments.map((segment) => segment.lane + 1)))
+    const lanes = Math.min(MONTH_LANES, Math.max(1, ...segments.map((segment) => segment.lane + 1)))
     const folded = segments.length > shown.length
     return (
       <div key={index} className="base-calendar-week" style={{ gridTemplateRows: `${DAY_NUMBER_HEIGHT}px repeat(${lanes}, minmax(${LANE_HEIGHT}px, auto)) ${folded ? MORE_HEIGHT : 4}px` }}>
         {days.map((day, column) => {
           const id = `day:${dayKey(day)}`
-          const hidden = segments.filter((segment) => segment.lane >= MONTH_LANES && segment.from <= column && segment.to >= column).map((segment) => segment.event)
           return (
-            <React.Fragment key={id}>
-              <div
-                className={`base-calendar-day${month !== null && day.getMonth() !== month ? ' is-outside' : ''}${dayKey(day) === dayKey(today) ? ' is-today' : ''}${target === id ? ' is-drop-target' : ''}`}
-                style={{ gridColumn: `${column + 1}`, gridRow: '1 / -1' }}
-                data-day={dayKey(day)}
-                aria-label={new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(day)}
-                onClick={(mouse) => { if (mouse.target === mouse.currentTarget || (mouse.target as HTMLElement).classList.contains('base-calendar-day-number')) create({ anchor: mouse.currentTarget, align: 'start', gap: 4 }, day) }}
-                {...dropTarget(id)}
-                onDrop={(dom) => {
-                  const current = drag.current
-                  endDrag()
-                  if (!current) return
-                  dom.preventDefault()
-                  if (current.kind === 'move') moveByDays(current.event, dayDifference(current.grab, day))
-                  else resizeToDay(current.event, day)
-                }}
-              >
-                <span className="base-calendar-day-number">{day.getDate()}</span>
-              </div>
-              {hidden.length > 0 && (
-                <button type="button" className="base-calendar-more" style={{ gridColumn: `${column + 1}`, gridRow: `${lanes + 2}` }} onClick={(mouse) => more(day, mouse)}>
-                  {text('calendarMore', { count: hidden.length })}
-                </button>
-              )}
-            </React.Fragment>
+            <div
+              key={id}
+              className={`base-calendar-day${month !== null && day.getMonth() !== month ? ' is-outside' : ''}${dayKey(day) === dayKey(today) ? ' is-today' : ''}${target === id ? ' is-drop-target' : ''}`}
+              style={{ gridColumn: `${column + 1}`, gridRow: '1 / -1' }}
+              data-day={dayKey(day)}
+              aria-label={new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(day)}
+              onClick={(mouse) => { if (mouse.target === mouse.currentTarget || (mouse.target as HTMLElement).classList.contains('base-calendar-day-number')) create({ anchor: mouse.currentTarget, align: 'start', gap: 4 }, day) }}
+              {...dropTarget(id)}
+              onDrop={(dom) => {
+                const current = drag.current
+                endDrag()
+                if (!current) return
+                dom.preventDefault()
+                if (current.kind === 'move') moveByDays(current.event, dayDifference(current.grab, day))
+                else resizeToDay(current.event, day)
+              }}
+            >
+              <span className="base-calendar-day-number">{day.getDate()}</span>
+            </div>
           )
         })}
         {shown.map((segment) => chip(segment, days))}
+        {days.map((day, column) => {
+          const hidden = segments.filter((segment) => segment.lane >= MONTH_LANES && segment.from <= column && segment.to >= column).length
+          return hidden > 0 && (
+            <button key={`more:${dayKey(day)}`} type="button" className="base-calendar-more" style={{ gridColumn: `${column + 1}`, gridRow: `${lanes + 2}` }} onClick={(mouse) => more(day, mouse)}>
+              {text('calendarMore', { count: hidden })}
+            </button>
+          )
+        })}
       </div>
     )
   }
@@ -387,7 +385,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
       {mode === 'month' ? (
         <div ref={monthRef} className="base-calendar-month">
           <div className="base-calendar-weekdays">{weekdayNames(weeks[0]).map((name, index) => <div key={index} className="base-calendar-weekday">{name}</div>)}</div>
-          <div className="base-calendar-weeks" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(${MONTH_ROW_HEIGHT}px, auto))` }}>
+          <div className="base-calendar-weeks" style={{ gridTemplateRows: `repeat(${weeks.length}, max-content)` }}>
             {weeks.map((days, index) => weekRow(days, anchor.getMonth(), index))}
           </div>
         </div>

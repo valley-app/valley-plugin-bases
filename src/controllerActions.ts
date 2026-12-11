@@ -2,6 +2,7 @@ import type { BaseController } from './controller'
 import type { BaseEditableView } from './configuration'
 import { cellText, displayPropertyId, normalizePropertyId, rawCellText } from './engine/document'
 import { columnSummaryNames } from './summaries'
+import { WEEK_DAYS } from './calendarLayout'
 import { actionValue, noValue, numberValue, stringValue, type BaseViewAction } from './viewActions'
 
 const integer = (maximum = 10000) => ({ type: 'integer', minimum: 0, maximum })
@@ -68,7 +69,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'list-markers': { key: 'markers', schema: { enum: ['bullet', 'number', 'none'] } }, 'list-indent-properties': { key: 'indentProperties', schema: { type: 'boolean' } }, 'list-separator': { key: 'separator', schema: stringValue },
     'map-height': { key: 'mapHeight', schema: numberValue(200, 800) }, 'map-center': { key: 'center', schema: stringValue }, 'map-default-zoom': { key: 'defaultZoom', schema: numberValue(1, 18) }, 'map-min-zoom': { key: 'minZoom', schema: numberValue(0, 24) }, 'map-max-zoom': { key: 'maxZoom', schema: numberValue(0, 24) },
     'kanban-column-width': { key: 'columnWidth', schema: numberValue(180, 480) },
-    'calendar-start-date': { key: 'startDate', schema: stringValue }, 'calendar-end-date': { key: 'endDate', schema: stringValue }, 'calendar-week-start': { key: 'weekStartDay', schema: { enum: ['monday', 'sunday'] } },
+    'calendar-start-date': { key: 'startDate', schema: stringValue }, 'calendar-end-date': { key: 'endDate', schema: stringValue }, 'calendar-week-start': { key: 'weekStartDay', schema: { enum: [...WEEK_DAYS] } },
     'map-coordinate-property': { key: 'coordinates', schema: stringValue }, 'map-marker-icon-property': { key: 'markerIcon', schema: stringValue }, 'map-marker-color-property': { key: 'markerColor', schema: stringValue },
   }
   for (const [id, option] of Object.entries(options)) {
