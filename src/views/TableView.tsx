@@ -23,6 +23,7 @@ const SORT_ROOM = 24
 const ROW_HEIGHT = 30
 /** Automatic column widths fit the longest value among this many leading rows, so large bases do not work out every cell first. */
 const WIDTH_SAMPLE = 1000
+const MEASURED_CANDIDATES = 200
 /** Space above a group heading (`.base-table-group` padding). */
 const GROUP_GAP = 10
 const HEIGHT_MULTIPLIER: Record<string, number> = { medium: 2, tall: 4, extra: 8 }
@@ -244,13 +245,17 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       const size = (dragWidths ?? custom)[column.key] ?? custom[displayPropertyId(column.key)]
       if (typeof size === 'number' && size > 0) return Math.max(MIN_WIDTH, size)
       const header = 16 + 14 + 4 + measureText(column.label, headerFont, owner) + (view.sort.some((rule) => rule.property === column.key) ? SORT_ROOM : 0)
-      let longest: BaseRow | null = null
-      let longestLength = -1
-      for (const row of view.rows.length > WIDTH_SAMPLE ? view.rows.slice(0, WIDTH_SAMPLE) : view.rows) {
-        const length = contentText(column, row).length
-        if (length > longestLength) { longestLength = length; longest = row }
+      // Text of equal or near-equal length differs in width in a proportional font, so the longest candidates are measured.
+      const sample = view.rows.length > WIDTH_SAMPLE ? view.rows.slice(0, WIDTH_SAMPLE) : view.rows
+      const texts = sample.map((row) => contentText(column, row))
+      const longestLength = texts.reduce((max, value) => Math.max(max, value.length), 0)
+      let content = 0
+      let measured = 0
+      for (let index = 0; index < sample.length && measured < MEASURED_CANDIDATES; index++) {
+        if (texts[index].length < longestLength * 0.8) continue
+        measured++
+        content = Math.max(content, 16 + measureText(texts[index], font, owner) + contentExtra(column, sample[index]))
       }
-      const content = longest ? 16 + measureText(contentText(column, longest), font, owner) + contentExtra(column, longest) : 0
       return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.ceil(Math.max(content, header)) + 1))
     })
     return out

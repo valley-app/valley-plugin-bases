@@ -628,3 +628,17 @@ describe.each(PLACES)('keyboard in a view drawn in another frame\'s document (%s
     await waitFor(() => expect(widths()[0]).toBeGreaterThanOrEqual(16 + 'Alpha'.length * 20))
   })
 })
+
+describe.each(PLACES)('column widths (%s)', (place) => {
+  it('fits the widest of names that have the same length', async () => {
+    const widthOf = (value: string): number => [...value].reduce((sum, character) => sum + (character === 'C' ? 30 : 10), 0)
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ font: '', measureText: (value: string) => ({ width: widthOf(value) }) })) as unknown as typeof HTMLCanvasElement.prototype.getContext)
+    try {
+      const source = ['views:', '  - type: table', '    name: Plots', '    order: [file.name]', ''].join('\n')
+      const { container } = mount(place, source, { 'Plot Alder.md': '# Plot Alder\n', 'Plot Cedar.md': '# Plot Cedar\n' }, { 'Plot Alder.md': { area: 'North' }, 'Plot Cedar.md': { area: 'North' } })
+      await waitFor(() => expect(container.querySelectorAll('[data-row-path]').length).toBe(2))
+      const widths = (): number[] => [...(container.querySelector('.base-thead') as HTMLElement).style.gridTemplateColumns.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]))
+      await waitFor(() => expect(widths()[0]).toBeGreaterThanOrEqual(16 + widthOf('Plot Cedar')))
+    } finally { spy.mockRestore() }
+  })
+})
