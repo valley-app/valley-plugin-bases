@@ -1,4 +1,5 @@
 import * as React from 'react'
+import css from '../src/styles'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
@@ -155,6 +156,13 @@ describe.each(PLACES)('Kanban view (%s)', (place) => {
     await waitFor(async () => expect(await mock.api.realm.readFile('Untitled.md')).toContain('status: Review'))
     await waitFor(() => expect(popover).toHaveBeenCalledWith(expect.any(Function), { anchor: button, align: 'start', gap: 4 }, expect.objectContaining({ width: 520, ariaLabel: 'New note' })))
     expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('Kanban column layout', () => {
+  it('stretches every column to the tallest one and keeps room after the last column when the board scrolls', () => {
+    expect(css).toMatch(/\.base-kanban-board \{[^}]*align-items:stretch/)
+    expect(css).toMatch(/\.base-kanban-board::after \{[^}]*flex:0 0 1px/)
   })
 })
 

@@ -1138,7 +1138,8 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 
 /* Kanban */
 .base-kanban-view { padding:12px; }
-.base-kanban-board { display:flex; align-items:flex-start; gap:12px; min-height:100%; width:max-content; }
+.base-kanban-board { display:flex; align-items:stretch; gap:12px; min-height:100%; width:max-content; }
+.base-kanban-board::after { content:''; flex:0 0 1px; }
 .base-kanban-column { flex:0 0 var(--base-kanban-column-width, 280px); width:var(--base-kanban-column-width, 280px); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; padding:6px;
   border-radius:var(--radius, 8px); background:var(--container-color, var(--container-color-alt)); box-shadow:0 0 0 1px var(--base-border); }
 .base-kanban-column.is-card-target { box-shadow:0 0 0 2px var(--accent-color); }
