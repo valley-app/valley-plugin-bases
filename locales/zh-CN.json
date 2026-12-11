@@ -29,6 +29,7 @@
   "bases.copy": "复制到剪贴板",
   "bases.copyCoordinates": "复制坐标",
   "bases.copyToClipboard": "复制到剪贴板",
+  "bases.copyAsMarkdown": "复制为 Markdown",
   "bases.create": "新基地",
   "bases.create.failed": "无法创建基地",
   "bases.create.close": "关闭",

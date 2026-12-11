@@ -61,7 +61,8 @@ A table, cards or list view without rows says so (or that the search hides every
 
 Besides **Bases: Create new base**, the command palette has four commands that act on the active base: the base you are working in, else the base open in the active tab, else the base you last clicked or focused (a standalone base, an embed or a `base` code block). Without one they say that no base is active.
 
-- **Bases: Copy table to clipboard** copies the visible rows as a Markdown table, the same as Results → **Copy to clipboard**.
+- **Bases: Copy table to clipboard** copies the visible rows as a Markdown table, the same as Results → **Copy as Markdown**.
+- Results → **Copy to clipboard** copies tab-separated text that pastes into a spreadsheet as columns: a header row of display names, then the stored values (`true`/`false`, dates and times as `2026-12-01T09:30:00`, tags as `#x, #y`, links as `[[Note]]`); a cell holding a tab, line break or quote is quoted. **Copy as Markdown** copies the shown values as a Markdown table.
 - **Bases: Change view** opens the view picker at the toolbar. When the base shows its source and has no toolbar, it switches to the next view instead.
 - **Bases: Add view** adds a table view (named like the view picker's **Add view**) and switches to it.
 - **Bases: Add item** runs **New** and opens the note's popover at the toolbar's **New** button.

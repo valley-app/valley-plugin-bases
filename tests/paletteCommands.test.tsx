@@ -27,7 +27,7 @@ function setup(activePath: string | null = null, overrides: Record<string, strin
     manifest: { id: 'bases' },
     activePath,
     files: { 'Alpha.md': '---\nstatus: Todo\n---\n# Alpha\n', 'Plan.base': TABLE, 'Note.md': `# Plan\n\n![[Plan.base#Grove]]\n`, 'Block.md': `# Block\n\n\`\`\`base\n${TABLE}\`\`\`\n`, ...overrides },
-    indexEntries: [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: { status: 'Todo' } }],
+    indexEntries: options.indexEntries ?? [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: { status: 'Todo' } }],
   })
   vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
     vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
@@ -110,7 +110,8 @@ describe.each(PLACES)('palette commands (%s)', (place) => {
     expect(result).toMatchObject({ ok: true, value: { rows: 1 } })
     fireEvent.click(screen.getByRole('button', { name: '1 result' }))
     const menu = await waitFor(() => { const value = panels.at(-1)?.element; expect(value).toBeTruthy(); return value! })
-    fireEvent.click(await waitFor(() => { const button = [...menu.querySelectorAll('button')].find((item) => item.textContent?.includes('Copy to clipboard')); expect(button).toBeTruthy(); return button! }))
+    // Deliberately changed with F-58/X-02: Copy to clipboard now copies tab-separated values; the command keeps the Markdown table, which moved to Copy as Markdown.
+    fireEvent.click(await waitFor(() => { const button = [...menu.querySelectorAll('button')].find((item) => item.textContent?.includes('Copy as Markdown')); expect(button).toBeTruthy(); return button! }))
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2))
     expect(clipboard.mock.calls[0][0]).toBe(clipboard.mock.calls[1][0])
     expect(clipboard.mock.calls[0][0]).toContain('| Alpha | Todo |')
@@ -318,5 +319,44 @@ describe('Insert new base', () => {
     await act(async () => { result = await mock.api.commands.execute('bases:insert-base', undefined) })
     expect(result!.ok).toBe(false)
     if (!result!.ok) expect(result!.error.message).toBe('bases.command.insertUnavailable')
+  })
+})
+
+const RICH = 'views:\n  - type: table\n    name: Grove\n    order: [file.name, done, when, tags, related, note.title]\n'
+const RICH_NOTE = { done: false, when: '2026-12-01T09:30', tags: ['x', 'y'], related: '[[Item B]]', title: 'Tab\there' }
+
+describe.each(PLACES)('results menu copies (%s)', (place) => {
+  async function richSurface() {
+    const harness = setup(null, { 'Plan.base': RICH, 'Block.md': `# Block\n\n\`\`\`base\n${RICH}\`\`\`\n`, 'Alpha.md': '---\ndone: false\nwhen: 2026-12-01T09:30\ntags: [x, y]\nrelated: "[[Item B]]"\ntitle: "Tab\\there"\n---\n# Alpha\n' },
+      { indexEntries: [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: RICH_NOTE }] })
+    const mounted = render(place === 'code block' ? <BaseEditor editableSource relPath="Block.md" thisPath="Block.md" source={RICH} /> : element(place))
+    cleanups.push(mounted.unmount)
+    await waitFor(() => expect(screen.getByRole('button', { name: '1 result' })).toBeTruthy())
+    const copy = async (label: string): Promise<string> => {
+      fireEvent.click(screen.getByRole('button', { name: '1 result' }))
+      const menu = await waitFor(() => { const value = harness.panels.at(-1)?.element; expect(value?.isConnected).toBe(true); return value! })
+      const calls = harness.clipboard.mock.calls.length
+      fireEvent.click(await waitFor(() => { const button = [...menu.querySelectorAll('button')].find((item) => item.textContent === label); expect(button).toBeTruthy(); return button! }))
+      await waitFor(() => expect(harness.clipboard.mock.calls.length).toBe(calls + 1))
+      return harness.clipboard.mock.calls.at(-1)![0]
+    }
+    return copy
+  }
+
+  it('copies tab-separated stored values that paste into a spreadsheet as columns', async () => {
+    const copy = await richSurface()
+    const lines = (await copy('Copy to clipboard')).split('\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[0].split('\t')).toHaveLength(6)
+    expect(lines[0]).not.toContain('|')
+    expect(lines[1]).toBe(['Alpha', 'false', '2026-12-01T09:30:00', '#x, #y', '[[Item B]]', '"Tab\there"'].join('\t'))
+  })
+
+  it('copies a Markdown table of the shown values from Copy as Markdown', async () => {
+    const copy = await richSurface()
+    const lines = (await copy('Copy as Markdown')).split('\n')
+    expect(lines[1]).toBe('| --- | --- | --- | --- | --- | --- |')
+    expect(lines[2]).toContain('| Alpha | [ ] |')
+    expect(lines[2]).toContain('x, y')
   })
 })

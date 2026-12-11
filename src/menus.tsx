@@ -6,7 +6,7 @@ import type { BaseEditableView } from './configuration'
 import { DEFAULT_VIEW_NAME, cellText, displayPropertyId, normalizePropertyId } from './engine/document'
 import type { BaseColumn } from './engine/types'
 import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from './viewActions'
-import { baseResultTable, controllerActions } from './controllerActions'
+import { baseResultTable, controllerActions, markdownTable, tabSeparatedTable } from './controllerActions'
 import { uiText } from './localization'
 import { FormulaInput } from './FormulaInput'
 
@@ -245,12 +245,8 @@ export function ResultsMenu({ controller, close }: { controller: BaseController;
       </label>
       <div className="base-menu-separator" />
       <MenuButton icon="rotate-ccw" label={text('showAll')} disabled={controller.readonly || !view.limit} onClick={() => { setLimit(''); controller.patch({ limit: undefined }) }} />
-      <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => {
-        const rows = table()
-        const markdown = [`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map((row) => `| ${row.map((cell) => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')
-        void api.ui.writeClipboardText(markdown)
-        close()
-      }} />
+      <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => { void api.ui.writeClipboardText(tabSeparatedTable(controller)); close() }} />
+      <MenuButton icon="file-text" label={text('copyAsMarkdown')} onClick={() => { void api.ui.writeClipboardText(markdownTable(table())); close() }} />
       <MenuButton icon="file-down" label={text('exportCsv')} onClick={() => {
         const csv = table().map((row) => row.map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell)).join(',')).join('\n')
         void api.files.downloadFile(`${controller.doc.name}.csv`, csv)

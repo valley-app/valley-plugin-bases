@@ -14,6 +14,7 @@ A `.base` file describes which notes to include and how to show them. Each note'
 - **Calendars** place notes by any date property in month, week or day view: drag an event to reschedule it, drag its edge to change the end, and click an empty day to add a dated note.
 - **Formula editor** with suggestions for properties and functions, live signatures and clear error messages while you type.
 - Sort, group, filter and choose visible properties from the toolbar.
+- **Copy results** straight into a spreadsheet as columns, or as a Markdown table for a note, and export them as CSV.
 - **Edit right in the table**: select a cell, move with the arrow keys and Tab, start typing to edit, copy a value with Cmd+C, and right-click for file actions such as open to the right, rename, reveal and delete.
 
 ## Groups and formulas

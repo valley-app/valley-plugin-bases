@@ -58,6 +58,7 @@ export function controllerActions(controller: BaseController, configureIndex = c
     'formula-rename': write(actionValue({ name, newName: name }), value => { if (!Object.hasOwn(controller.raw.formulas, value.name) || Object.hasOwn(controller.raw.formulas, value.newName)) fail('The Base formula rename is stale or collides.'); controller.patch({ formulas: Object.fromEntries(Object.entries(controller.raw.formulas).map(([key, expression]) => [key === value.name ? value.newName : key, expression])) }, true) }),
     'formula-delete': write(name, value => { if (!Object.hasOwn(controller.raw.formulas, value)) fail('The Base formula is absent.'); const formulas = { ...controller.raw.formulas }; delete formulas[value]; controller.patchAll({ order: controller.view?.columns.map(column => displayPropertyId(column.key)).filter(key => key !== `formula.${value}`) ?? [] }, { formulas }) }),
     'row-open': execute(actionValue({ row: integer(), newTab: { type: 'boolean' } }), value => { const row = controller.rows[value.row] ?? fail('The Base result row is absent.'); return controller.openFile(row.id, value.newTab ? { metaKey: true, ctrlKey: true } : undefined) }),
+    'results-copy': execute(noValue, () => controller.api.ui.writeClipboardText(tabSeparatedTable(controller))),
     'results-copy-markdown': execute(noValue, () => controller.api.ui.writeClipboardText(markdownTable(table()))),
     'results-export-csv': execute(noValue, async () => { const path = await controller.api.files.downloadFile(`${controller.doc.name}.csv`, table().map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n')); return path ? { path } : fail('The download destination saved no file.') }),
   }
@@ -82,14 +83,38 @@ export function markdownTable(rows: string[][]): string {
   return [`| ${rows[0].join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(row => `| ${row.map(cell => cell.replace(/\|/g, '\\|')).join(' | ')} |`)].join('\n')
 }
 
-export function baseResultTable(controller: BaseController): string[][] {
+/** The Results menu's Copy to clipboard: tab-separated stored values that paste into a spreadsheet as columns. */
+export function tabSeparatedTable(controller: BaseController): string {
+  const table = baseResultTable(controller, true)
+  return table.map(row => row.map(cell => /[\t\n\r"]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join('\t')).join('\n')
+}
+
+function storedText(widget: string, raw: unknown): string {
+  if (raw === null || raw === undefined) return ''
+  if (Array.isArray(raw)) return raw.filter(item => item != null).map(item => widget === 'tags' ? `#${String(item).replace(/^#/, '')}` : storedText('text', item)).join(', ')
+  if (widget === 'tags') return `#${String(raw).replace(/^#/, '')}`
+  if (widget === 'datetime' && typeof raw === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(raw)) return `${raw}:00`
+  return typeof raw === 'object' ? JSON.stringify(raw) : String(raw)
+}
+
+function storedCellText(cell: Parameters<typeof cellText>[0]): string {
+  if (cell && typeof cell === 'object') {
+    if (cell.__baseValue === 'link') return `[[${cell.link}]]`
+    if (cell.__baseValue === 'list') return cell.items.map(storedCellText).join(', ')
+    if (cell.__baseValue === 'tag') return cell.value.startsWith('#') ? cell.value : `#${cell.value}`
+  }
+  return cellText(cell)
+}
+
+export function baseResultTable(controller: BaseController, stored = false): string[][] {
   if (controller.rows.length > 10000 || controller.view!.columns.length > 256) fail('Export at most 10,000 rows and 256 columns at a time.')
   return [controller.view!.columns.map(column => column.label), ...controller.rows.map(row => controller.view!.columns.map(column => {
     if (column.kind === 'note') {
       if (!row.hasFrontmatter) return ''
+      if (stored) return storedText(row.widgets[column.key] ?? 'text', row.raw[column.key])
       const shown = rawCellText(row.widgets[column.key] ?? 'text', row.raw[column.key])
       return Array.isArray(shown) ? shown.join(', ') : shown
     }
-    return cellText(row.cells[column.key])
+    return stored ? storedCellText(row.cells[column.key]) : cellText(row.cells[column.key])
   }))]
 }

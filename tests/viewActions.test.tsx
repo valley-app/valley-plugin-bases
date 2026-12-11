@@ -241,6 +241,14 @@ describe('Base action effects', () => {
     await h.run('source-save', null); expect(parse(await h.mock.api.realm.readFile(target.filePath)).views[0].order).toContain('brand')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
+  it('copies the results as tab-separated values through the command bus', async () => {
+    const h = await fixture(configured)
+    const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
+    await h.run('results-copy', null, undefined, {}, 'execute')
+    const copied = clipboard.mock.calls.at(-1)![0]
+    expect(copied).toContain('\t'); expect(copied).toContain('Fern'); expect(copied).not.toContain('| ')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
   it('requires observed note bytes and rechecks authorization immediately before native cell saving', async () => {
     const h = await fixture(configured)
     const selected = { row: 'Fern.md', column: 'note.price' }
