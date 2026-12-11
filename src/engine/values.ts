@@ -5,8 +5,9 @@
 
 import moment from 'moment'
 import { parseExpression as parse, type Node } from './parser'
+import { linearRegex, linearReplace, linearSplit, linearTest } from './regex'
 import {
-  BaseEvalError, DIFF_UNITS, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
+  BaseEvalError, DIFF_UNITS, deviation, addMonths, calendarDate, isCalendarDay, MAX_ITEMS, MAX_REPEAT, PERIOD_UNITS, addBusinessDays, businessDaysBetween, dateDiff, endOf, isoWeek, startOf, unitName, MAX_TEXT, clean, gcd, invalidArgument, lcm, numberRange, pad as padText, quantile, roundSignificant, roundTo, showArgument, slugify, titleCase, truncate, variance, words,
 } from './library'
 
 export { BaseEvalError }
@@ -65,9 +66,14 @@ export class BooleanValue extends Primitive<boolean> {
 
 type Lazy = (key: string | number, raw: unknown) => Value
 
+/** Full lengths of frontmatter lists the host shortened before sending them. */
+export const listTotals = new WeakMap<unknown[], number>()
+
 export class ListValue extends ObjectLike {
   static typeName = 'List'
   lazy: Lazy = (_key, raw) => fromJS(raw)
+  /** The list's full length when only its first items were sent. */
+  total?: number
   constructor(readonly data: unknown[]) { super() }
   length(): number { return this.data.length }
   get(index: number): Value {
@@ -111,7 +117,7 @@ export class ListValue extends ObjectLike {
   looseEquals(other: Value): boolean {
     return other instanceof ListValue ? this.compare(other, looseEquals) : this.data.length === 1 && looseEquals(this.get(0), other)
   }
-  access(name: string): Value | null { return name.toLowerCase() === 'length' ? new NumberValue(this.data.length) : null }
+  access(name: string): Value | null { return name.toLowerCase() === 'length' ? new NumberValue(this.total ?? this.data.length) : null }
   derive(items: unknown[]): ListValue {
     const list = new ListValue(items)
     list.lazy = this.lazy
@@ -131,7 +137,9 @@ export class ListValue extends ObjectLike {
   }
   mean(): Value {
     const sum = this.sum()
-    return sum instanceof NumberValue ? new NumberValue(sum.data / this.length()) : NULL
+    if (!(sum instanceof NumberValue)) return NULL
+    const count = this.length()
+    return new NumberValue(Number.isFinite(sum.data) ? sum.data / count : this.numbers().reduce((total, value) => total + value / count, 0))
   }
   median(): Value {
     const numbers = this.numbers().sort((a, b) => a - b)
@@ -140,11 +148,8 @@ export class ListValue extends ObjectLike {
     return new NumberValue(n % 2 === 0 ? (numbers[n / 2] + numbers[n / 2 - 1]) / 2 : numbers[(n - 1) / 2])
   }
   stddev(): Value {
-    const numbers = this.numbers()
-    if (!numbers.length) return NULL
-    const mean = (values: number[]): number => values.reduce((a, b) => a + b, 0) / values.length
-    const m = mean(numbers)
-    return new NumberValue(Math.sqrt(mean(numbers.map((value) => (value - m) ** 2))))
+    const result = deviation(this.numbers(), false)
+    return result === null ? NULL : new NumberValue(result)
   }
   /** Inline nested lists up to `depth` levels, without recursion; shared sublists cannot grow it past the item cap. */
   flatten(depth = Infinity): ListValue {
@@ -540,7 +545,11 @@ export function fromJS(raw: unknown): Value {
   if (typeof raw === 'string') return new StringValue(raw)
   if (typeof raw === 'number') return new NumberValue(raw)
   if (typeof raw === 'boolean') return new BooleanValue(raw)
-  if (Array.isArray(raw)) return new ListValue(raw.slice())
+  if (Array.isArray(raw)) {
+    const list = new ListValue(raw.slice())
+    list.total = listTotals.get(raw)
+    return list
+  }
   if (raw instanceof Date) return new DateValue(new Date(raw))
   if (raw instanceof RegExp) return new RegExpValue(raw)
   if (typeof raw === 'object') return new ObjectValue({ ...(raw as Record<string, unknown>) })
@@ -655,7 +664,12 @@ define(S, 'isEmpty', [p('self', S)], (_c, s) => bool((s as StringValue).data.len
 define(S, 'replace', [p('value', S), p('pattern', S, R), p('replacement', S)], (_c, s, pattern, replacement) => {
   const value = s as StringValue
   const to = (replacement as StringValue).data
-  if (pattern instanceof RegExpValue) { pattern.regexp.lastIndex = 0; return str(value.data.replace(pattern.regexp, to)) }
+  if (pattern instanceof RegExpValue) {
+    const linear = linearRegex(pattern.regexp)
+    if (linear) return str(linearReplace(linear, value.data, to))
+    pattern.regexp.lastIndex = 0
+    return str(value.data.replace(pattern.regexp, to))
+  }
   const from = (pattern as StringValue).data
   return from === '' ? value : str(value.data.split(from).join(to))
 })
@@ -665,6 +679,8 @@ define(S, 'upper', [p('self', S)], (_c, s) => str((s as StringValue).data.toUppe
 define(S, 'split', [p('self', S), p('separator', S, R), opt('n', N)], (_c, s, sep, n) => {
   const value = (s as StringValue).data
   const separator = sep instanceof RegExpValue ? sep.regexp : (sep as StringValue).data
+  const linear = separator instanceof RegExp ? linearRegex(separator) : null
+  if (linear) return new ListValue(linearSplit(linear, value, n ? (n as NumberValue).data : undefined))
   return new ListValue(n ? value.split(separator, (n as NumberValue).data) : value.split(separator))
 })
 define(S, 'contains', [p('self', S), p('value', S)], (_c, s, q) => bool((q as StringValue).data !== '' && (s as StringValue).data.toLowerCase().includes((q as StringValue).data.toLowerCase())))
@@ -694,8 +710,9 @@ define(S, 'slugify', [p('self', S)], (_c, s) => str(slugify((s as StringValue).d
 define(S, 'words', [p('self', S)], (_c, s) => new ListValue(words((s as StringValue).data)))
 define(S, 'repeat', [p('self', S), p('count', N)], (_c, s, count) => {
   const text = (s as StringValue).data
-  const times = (count as NumberValue).data
-  if (!Number.isInteger(times) || times < 0) throw invalidArgument('repeat', 'a whole number ≥ 0', times)
+  const given = (count as NumberValue).data
+  if (!Number.isFinite(given) || given < 0) throw invalidArgument('repeat', 'a whole number ≥ 0', given)
+  const times = Math.trunc(given)
   if (text.length * times > MAX_REPEAT) throw new BaseEvalError(`Invalid argument in "repeat": the result has ${text.length * times} characters, more than the limit of ${MAX_REPEAT}.`)
   return str(text.repeat(times))
 })
@@ -840,8 +857,9 @@ const nullable = (value: number | null): Value => (value === null ? NULL : num(v
 define(L, 'variance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), false)))
 define(L, 'sampleVariance', [p('self', L)], (_c, l) => nullable(variance((l as ListValue).numbers(), true)))
 define(L, 'sampleStddev', [p('self', L)], (_c, l) => {
-  const result = variance((l as ListValue).numbers(), true)
-  return result === null ? NULL : num(clean(Math.sqrt(result)))
+  const numbers = (l as ListValue).numbers()
+  const result = variance(numbers, true)
+  return result === null ? NULL : num(clean(Number.isFinite(result) ? Math.sqrt(result) : deviation(numbers, true)!))
 })
 define(L, 'product', [p('self', L)], (_c, l) => {
   const numbers = (l as ListValue).numbers()
@@ -957,6 +975,8 @@ define(O, 'filter', [p('self', O), p('value', B)], (_c, o) => o!)
 
 define(R, 'matches', [p('self', R), p('value', S)], (_c, r, value) => {
   const regexp = (r as RegExpValue).regexp
+  const linear = linearRegex(regexp)
+  if (linear) return bool(linearTest(linear, (value as StringValue).data))
   regexp.lastIndex = 0
   return bool(regexp.test((value as StringValue).data))
 })
@@ -1457,7 +1477,7 @@ export function summaryScope(values: Value[], realm: BaseRealm, today: Date): Sc
 /** Built-in summaries, keyed by the first non-null value's type. */
 export const DEFAULT_SUMMARIES: Array<[TypeRef, Record<string, string>]> = [
   [N, {
-    Average: 'values.mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)',
+    Average: 'values.filter(value.isType("number")).mean().round(2)', Min: 'values.min()', Max: 'values.max()', Sum: 'values.sum().round(2)', Range: 'values.max() - values.min()', Median: 'values.median()', Stddev: 'values.stddev().round(2)',
     Variance: 'values.variance().round(2)', P25: 'values.percentile(25)', P75: 'values.percentile(75)', P90: 'values.percentile(90)',
   }],
   [D, { Earliest: 'values.earliest()', Latest: 'values.latest()', Range: '(values.latest() - values.earliest())' }],

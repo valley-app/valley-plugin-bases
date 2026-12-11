@@ -256,6 +256,21 @@ describe('column summaries', () => {
     expect(summarizeValues([1, 1.5, 1], 'Mode')).toBe(1)
     expect(summarizeValues([0.1, 0.2, 0.3], 'Variance')).toBe(0.01)
   })
+
+  it('averages only the numbers of a mixed column and keeps huge values finite', () => {
+    const mixed = [5, '7', 'abc', true, '2026-01-01', [1, 2], null, null, 1e308, -3.5]
+    expect(summarizeValues(mixed, 'Average')).toBe((5 + 1e308 - 3.5) / 3)
+    expect(summarizeValues([1, null, 3, 'x'], 'Average')).toBe(2)
+    expect(summarizeValues(mixed, 'Sum')).toBe(1e308)
+    expect(summarizeValues(mixed, 'Median')).toBe(5)
+    expect((summarizeValues(mixed, 'Stddev') as number) / 1e308).toBeCloseTo(Math.sqrt(2 / 9), 12)
+    expect(Number.isFinite(summarizeValues(mixed, 'Stddev'))).toBe(true)
+    expect(summarizeValues([1e308, 1e308], 'Average')).toBe(1e308)
+    expect(summarizeValues([1e308, -1e308], 'Stddev')).toBe(1e308)
+    expect(summarizeValues([1e200, -1e200], 'Variance')).toEqual({ __baseValue: 'number', value: 'Infinity', text: '∞' })
+    expect((value('[1e308, -1e308].sampleStddev()') as number) / 1e308).toBeCloseTo(Math.SQRT2, 12)
+    expect(summarizeValues([2, 4, 4, 4, 5, 5, 7, 9], 'Stddev')).toBe(2)
+  })
 })
 
 describe('list functions', () => {

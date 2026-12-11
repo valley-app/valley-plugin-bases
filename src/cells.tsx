@@ -5,6 +5,8 @@ import { React, api, text } from './runtime'
 import { Icon } from './icons'
 import type { BaseCell, BaseColumn } from './engine/types'
 import { calendarDate } from './engine/library'
+import { listTotals } from './engine/values'
+import { numberDisplay } from './engine/document'
 import type { LinkSuggestion } from './indexOwner'
 
 export interface CellActions {
@@ -151,6 +153,10 @@ export function mismatchesType(column: BaseColumn, raw: unknown): boolean {
   return column.kind === 'note' && SCALAR_WIDGETS.has(column.widget ?? 'text') && raw !== null && typeof raw === 'object'
 }
 
+function TruncatedList({ shown, total }: { shown: number; total: number | undefined }) {
+  return total === undefined ? null : <span className="base-value-list-truncated">{text('listTruncated', { shown, total })}</span>
+}
+
 /** Read-only rendering of an evaluated value. */
 export function CellValue({ cell, actions }: { cell: BaseCell | undefined; actions: CellActions }): React.ReactElement | null {
   if (cell === null || cell === undefined) return null
@@ -186,6 +192,7 @@ export function CellValue({ cell, actions }: { cell: BaseCell | undefined; actio
           {cell.items.map((item, index) => (
             <span key={index} className="base-value-list-item"><CellValue cell={item} actions={actions} /></span>
           ))}
+          <TruncatedList shown={cell.items.length} total={cell.total} />
         </span>
       )
     case 'date': return <span className="base-value-date">{displayDate(cell.value, cell.time)}</span>
@@ -213,7 +220,7 @@ export interface PropertyEditorProps {
   seed?: string
 }
 
-const jsonText = (value: unknown): string => (typeof value === 'string' ? value : value === null || value === undefined ? '' : JSON.stringify(value))
+const jsonText = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : value === null || value === undefined ? '' : JSON.stringify(value))
 
 function useFinish(editing: boolean, closeRef: PropertyEditorProps['closeRef'], finish: () => void) {
   const done = React.useRef(false)
@@ -354,7 +361,7 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
         {links.popup}
       </>
     )
-  const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? String(value) : JSON.stringify(value)
+  const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? numberDisplay(value) : JSON.stringify(value)
   return (
     <span className={numeric ? 'base-cell-text is-number' : 'base-cell-text'} title={error || undefined} data-invalid={error ? 'true' : undefined}>
       {numeric ? shown : <RichText value={shown} actions={actions} />}
@@ -436,8 +443,10 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   )
 }
 
-function ListEditor({ widget, value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, seed }: PropertyEditorProps) {
+function ListEditor({ widget, value, label, readonly: locked, actions, onSave, editing, onEditingChange, closeRef, seed }: PropertyEditorProps) {
   const { error, commit } = useCommit(onSave)
+  const total = Array.isArray(value) ? listTotals.get(value) : undefined
+  const readonly = locked || total !== undefined
   const items = (Array.isArray(value) ? value : value === null || value === undefined || value === '' ? [] : [value]).filter((item) => item !== null && item !== undefined)
   const [draft, setDraft] = React.useState('')
   const field = React.useRef<HTMLInputElement>(null)
@@ -468,6 +477,7 @@ function ListEditor({ widget, value, label, readonly, actions, onSave, editing, 
           )}
         </span>
       ))}
+      <TruncatedList shown={items.length} total={total} />
       {editing && !readonly && (
         <input
           ref={field}
@@ -502,7 +512,7 @@ export function PropertyEditor(props: PropertyEditorProps) {
     case 'number': return <TextEditor {...props} numeric />
     case 'date': case 'datetime': return <DateEditor {...props} />
     case 'multitext': case 'tags': case 'aliases': return <ListEditor {...props} />
-    case 'unknown': return <span className="base-cell-text">{jsonText(props.value)}</span>
+    case 'unknown': return <span className="base-cell-text">{jsonText(props.value)}<TruncatedList shown={Array.isArray(props.value) ? props.value.length : 0} total={Array.isArray(props.value) ? listTotals.get(props.value) : undefined} /></span>
   }
   return <TextEditor {...props} />
 }
