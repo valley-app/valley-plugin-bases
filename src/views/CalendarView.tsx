@@ -283,6 +283,8 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
     const spans = layoutSpans(events.filter(spansDays), days)
     const laneCount = spans.reduce((max, segment) => Math.max(max, segment.lane + 1), 0)
     const now = new Date()
+    const nowTop = (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT
+    const showNow = days.some((day) => dayKey(day) === dayKey(now))
     return (
       <div className="base-calendar-timegrid" style={{ ['--base-calendar-days' as string]: String(days.length) }}>
         <div className="base-calendar-timegrid-head">
@@ -319,6 +321,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
         <div ref={gridRef} className="base-calendar-timegrid-body">
           <div className="base-calendar-hours">
             {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="base-calendar-hour">{hour ? formatTime(new Date(2000, 0, 1, hour)) : ''}</div>)}
+            {showNow && <span className="base-calendar-now-time" style={{ top: nowTop }}>{formatTime(now)}</span>}
           </div>
           {days.map((day) => {
             const id = `time:${dayKey(day)}`
@@ -362,7 +365,7 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
                     )}
                   </div>
                 ))}
-                {dayKey(day) === dayKey(now) && <div className="base-calendar-now" style={{ top: (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_HEIGHT }} />}
+                {showNow && <div className={`base-calendar-now${dayKey(day) === dayKey(now) ? ' is-today' : ''}`} style={{ top: nowTop }} />}
               </div>
             )
           })}

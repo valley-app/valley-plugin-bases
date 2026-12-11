@@ -237,8 +237,10 @@ const css = `
 .base-calendar-event.is-timed { background:var(--container-color-alt, var(--hover-bg)); }
 .base-calendar-event-line { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 4px; min-width:0; }
 .base-calendar-event-line > .base-calendar-event-dot { align-self:center; }
-.base-calendar-event.is-bar { background:var(--accent-soft-bg, var(--container-color-alt)); color:var(--accent-text, var(--text-color)); box-shadow:inset 2px 0 0 var(--accent-color); }
-.base-calendar-event.is-bar.continues-before { border-top-left-radius:0; border-bottom-left-radius:0; margin-left:0; box-shadow:none; }
+.base-calendar-event.is-bar { border-radius:1px; padding-left:8px; background:var(--accent-soft-bg, var(--container-color-alt)); color:var(--accent-text, var(--text-color)); }
+.base-calendar-event.is-bar::before, .base-calendar-event.is-block::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--accent-color); }
+.base-calendar-event.is-bar.continues-before { border-top-left-radius:0; border-bottom-left-radius:0; margin-left:0; padding-left:6px; }
+.base-calendar-event.is-bar.continues-before::before { content:none; }
 .base-calendar-event.is-bar.continues-after { border-top-right-radius:0; border-bottom-right-radius:0; margin-right:0; }
 .base-calendar-event.is-timed:hover, .base-calendar-event:focus-visible { background:var(--hover-bg); }
 .base-calendar-event.is-bar:hover { filter:brightness(1.05); }
@@ -267,9 +269,14 @@ const css = `
 .base-calendar-hour { height:48px; box-sizing:border-box; padding:0 6px; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); text-align:right; transform:translateY(-0.6em); font-variant-numeric:tabular-nums; }
 .base-calendar-column { position:relative; height:1152px; box-shadow:inset -1px 0 0 var(--base-border);
   background-image:repeating-linear-gradient(to bottom, var(--base-border) 0, var(--base-border) 1px, transparent 1px, transparent 48px); }
-.base-calendar-event.is-block { position:absolute; z-index:1; margin:0; flex-direction:column; align-items:stretch; gap:0; height:auto; padding:2px 6px; line-height:1.3; white-space:normal;
-  background:var(--accent-soft-bg, var(--container-color-alt)); box-shadow:inset 2px 0 0 var(--accent-color); }
-.base-calendar-now { position:absolute; z-index:2; left:0; right:0; height:0; border-top:2px solid var(--negative-color, var(--danger, #e5484d)); pointer-events:none; }
+.base-calendar-event.is-block { position:absolute; z-index:1; margin:0; flex-direction:column; align-items:stretch; gap:0; height:auto; padding:2px 6px 2px 8px; border-radius:1px; line-height:1.3; white-space:normal;
+  background:var(--accent-soft-bg, var(--container-color-alt)); }
+.base-calendar-view { --base-calendar-now-color:var(--tint-red-text, var(--negative-color, #e5484d)); }
+.base-calendar-now { position:absolute; z-index:2; left:0; right:0; height:1px; transform:translateY(-50%); background:var(--base-calendar-now-color); opacity:0.3; pointer-events:none; }
+.base-calendar-now.is-today { opacity:1; }
+.base-calendar-now.is-today::before { content:''; position:absolute; left:0; top:50%; width:8px; height:8px; border-radius:50%; background:var(--base-calendar-now-color); transform:translate(-50%, -50%); }
+.base-calendar-now-time { position:absolute; z-index:3; right:4px; left:4px; transform:translateY(-50%); text-align:center; font-size:0.62rem; font-weight:var(--font-semi-bold, 600); font-variant-numeric:tabular-nums; line-height:1.4;
+  color:#fff; background:var(--base-calendar-now-color); border-radius:var(--radius-sm, 4px); pointer-events:none; }
 
 /* Map */
 .base-map-view { overflow:hidden; min-height:200px; scrollbar-gutter:auto; }
