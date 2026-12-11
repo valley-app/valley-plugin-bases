@@ -447,5 +447,15 @@
   "bases.type.number": "Nombre",
   "bases.type.checkbox": "Case à cocher",
   "bases.type.date": "Date",
-  "bases.type.datetime": "Date et heure"
+  "bases.type.datetime": "Date et heure",
+  "bases.detail.baseView": "Vue active",
+  "bases.detail.results": "Résultats",
+  "bases.detail.filters": "Filtres",
+  "bases.filterCountOne": "{{count}} filtre",
+  "bases.filterCountMany": "{{count}} filtres",
+  "bases.filterPanelUnavailable": "Ouvrez cette base dans un onglet pour voir ses filtres.",
+  "bases.mapFit": "Afficher tous les repères",
+  "bases.mapDark": "Passer à la carte sombre",
+  "bases.mapLight": "Passer à la carte claire",
+  "bases.mapThemeError": "Impossible d’enregistrer le style de carte : {{message}}"
 }
