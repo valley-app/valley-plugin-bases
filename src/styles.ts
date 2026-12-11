@@ -303,7 +303,7 @@ const css = `
 .base-map-popup-property-value { padding:0 8px; color:var(--text-color); word-break:break-word; }
 
 /* Popovers and menus */
-.base-popover { --base-border:var(--border-light, var(--border-medium)); box-sizing:border-box; padding:0;
+.base-popover { --base-border:var(--border-light, var(--border-medium)); box-sizing:border-box; padding:0; max-width:100%; overflow-x:clip;
   color:var(--menu-text, var(--text-color)); font-size:var(--small-font-size, 0.8125rem); }
 .base-menu { display:flex; flex-direction:column; gap:2px; }
 .base-note-popover { display:flex; flex-direction:column; gap:6px; max-height:min(70vh, 640px); min-height:0; }
@@ -351,16 +351,16 @@ const css = `
 .base-icon-button.is-back .base-icon { transform:rotate(180deg); }
 .base-option { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; padding:2px 8px; }
 .base-option.is-stacked { flex-direction:column; align-items:stretch; }
-.base-option-label { color:var(--text-color); white-space:nowrap; }
-.base-option-input { width:130px; height:26px; box-sizing:border-box; padding:0 8px; border:1px solid var(--control-border, var(--border-medium)); border-radius:var(--control-radius, var(--radius-sm));
+.base-option-label { min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--text-color); white-space:nowrap; }
+.base-option-input { flex:0 1 130px; width:130px; min-width:72px; height:26px; box-sizing:border-box; padding:0 8px; border:1px solid var(--control-border, var(--border-medium)); border-radius:var(--control-radius, var(--radius-sm));
   background:var(--control-bg, var(--container-color-alt)); color:var(--control-text, var(--text-color)); font:inherit; outline:none; }
 .base-option-input:focus { border-color:var(--control-focus-border, var(--accent-color)); }
 .base-option-input[aria-invalid] { border-color:var(--control-invalid-border, var(--danger)); }
 .base-results-menu .base-option { flex-direction:column; align-items:stretch; }
 .base-results-menu .base-option-input { width:100%; }
 .base-option-error { padding:0 8px 4px; color:var(--negative-color, var(--danger)); font-size:var(--smaller-font-size, 0.75rem); }
-.base-option-slider { display:flex; align-items:center; gap:6px; }
-.base-option-slider input { width:100px; accent-color:var(--accent-color); }
+.base-option-slider { display:flex; flex:0 1 auto; align-items:center; gap:6px; min-width:0; }
+.base-option-slider input { flex:0 1 100px; width:100px; min-width:56px; accent-color:var(--accent-color); }
 .base-option-value { min-width:28px; text-align:right; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
 .base-toggle { accent-color:var(--accent-color); }
 .base-formula-input { width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid var(--control-border, var(--border-medium)); border-radius:var(--control-radius, var(--radius-sm));

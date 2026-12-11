@@ -2,7 +2,7 @@ import { React, api, text } from '../runtime'
 import { isMap, parseDocument } from 'yaml'
 import { Icon } from '../icons'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, displayDate, mismatchesType, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, displayDate, mismatchesType, LinkSource, type CellActions } from '../cells'
 import { fileMenuItems } from '../fileMenu'
 import { RESERVED_WIDGETS, cellText, displayPropertyId, rawCellText } from '../engine/document'
 import { PROPERTY_TYPES, type PropertyTypeName } from '../propertyTypes'
@@ -166,9 +166,15 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     lastEditing.current = editing
     if (seed.current && !(editing && seed.current.row === editing.row && seed.current.column === editing.column)) seed.current = null
     if (!previous || editing) return
-    const active = document.activeElement
-    if (active && active !== document.body) return
-    if (document.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
+    // The editor's blur can land after this commit (the input leaves focus only once it is gone): check again a frame later.
+    const restore = (): void => {
+      const active = document.activeElement
+      if (active && active !== document.body) return
+      if (document.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
+    }
+    restore()
+    const frame = requestAnimationFrame(restore)
+    return () => cancelAnimationFrame(frame)
   }, [editing])
 
   const cellSchema = actionValue({ row: { type: 'string', minLength: 1, maxLength: 32768 }, column: { enum: view.columns.map(column => column.key) } })
@@ -414,7 +420,9 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   }
 
   const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn, widget: string | undefined): void => {
-    if (event.target !== event.currentTarget) return
+    // A checkbox keeps focus after a click; the arrow keys still move from it to the next cell.
+    const checkbox = event.target instanceof HTMLInputElement && event.target.type === 'checkbox' && /^Arrow/.test(event.key)
+    if (event.target !== event.currentTarget && !checkbox) return
     const cell = event.currentTarget as HTMLElement
     const editableCell = column.kind === 'note' && row.hasFrontmatter && !readonly
     let move: (() => void) | null = null
@@ -501,7 +509,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         ], event.clientX, event.clientY)
       }}
     >
-      {view.columns.map((column, index) => renderCell(row, column, index))}
+      <LinkSource value={row.id}>{view.columns.map((column, index) => renderCell(row, column, index))}</LinkSource>
     </div>
   )
 

@@ -1,6 +1,6 @@
 import { React, api, text } from '../runtime'
 import { openMenuAt } from '../menuKit'
-import { CellValue, RichText, mismatchesType, type CellActions } from '../cells'
+import { CellValue, RichText, LinkSource, mismatchesType, type CellActions } from '../cells'
 import { cellText, rawCellText } from '../engine/document'
 import type { BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import { VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
@@ -80,20 +80,22 @@ export function ListView({ view, rows, actions }: { view: BaseEvaluatedView; row
           ], event.clientX, event.clientY)
         }}
       >
-        <span className="base-list-line">
-          {title}
-          {!indent && properties.map((column, index) => (
-            <React.Fragment key={column.key}>
-              {(index > 0 || title) && <span className="base-list-separator">{separator}</span>}
-              <span className="base-list-property"><PropertyValue row={row} column={column} actions={actions} /></span>
-            </React.Fragment>
-          ))}
-        </span>
-        {indent && properties.length > 0 && (
-          <ul className="base-list-nested">
-            {properties.map((column) => <li key={column.key} className="base-list-property"><PropertyValue row={row} column={column} actions={actions} /></li>)}
-          </ul>
-        )}
+        <LinkSource value={row.id}>
+          <span className="base-list-line">
+            {title}
+            {!indent && properties.map((column, index) => (
+              <React.Fragment key={column.key}>
+                {(index > 0 || title) && <span className="base-list-separator">{separator}</span>}
+                <span className="base-list-property"><PropertyValue row={row} column={column} actions={actions} /></span>
+              </React.Fragment>
+            ))}
+          </span>
+          {indent && properties.length > 0 && (
+            <ul className="base-list-nested">
+              {properties.map((column) => <li key={column.key} className="base-list-property"><PropertyValue row={row} column={column} actions={actions} /></li>)}
+            </ul>
+          )}
+        </LinkSource>
       </li>
     )
   }

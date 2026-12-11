@@ -19,6 +19,7 @@ function lookup(entries: readonly ObservedEntry[]): Map<string, ObservedEntry[]>
 }
 
 const NOTE_EXTENSION = /\.(?:md|markdown)$/i
+const resolutions = new WeakMap<readonly ObservedEntry[], Map<string, string | null>>()
 export interface LinkSuggestion { name: string; folder: string; path: string; link: string }
 
 export function createBaseIndex(session: BaseSession) {
@@ -37,12 +38,27 @@ export function createBaseIndex(session: BaseSession) {
   let offSession = (): void => {}
   const owner = {
     getSnapshot: index.getSnapshot,
-    resolve(reference: string): string | null {
+    /** The file a link names: an exact path, then a path ending in a folder-qualified name, then among files of that name the one in `from`'s folder, then the shortest path; notes before other files. */
+    resolve(reference: string, from = ''): string | null {
       if (!session.isActive() || disposal) return null
-      const wanted = reference.trim().toLowerCase()
+      const wanted = reference.trim().replace(/^\.?\//, '').toLowerCase()
       if (!wanted) return null
-      const matches = lookup(index.getSnapshot().entries).get(wanted) ?? []
-      return (matches.find(entry => /\.(?:md|markdown)$/i.test(entry.relPath)) ?? matches[0])?.relPath ?? null
+      const entries = index.getSnapshot().entries
+      const folder = from.includes('/') ? from.slice(0, from.lastIndexOf('/')).toLowerCase() : ''
+      let cache = resolutions.get(entries)
+      if (!cache) resolutions.set(entries, cache = new Map())
+      const key = `${folder}\0${wanted}`
+      if (cache.has(key)) return cache.get(key)!
+      let matches = lookup(entries).get(wanted) ?? []
+      const exact = matches.find(entry => { const path = entry.relPath.toLowerCase(); return path === wanted || NOTE_EXTENSION.test(path) && path.replace(NOTE_EXTENSION, '') === wanted })
+      if (!exact && wanted.includes('/')) {
+        const suffixed = entries.filter(entry => { const path = entry.relPath.toLowerCase(); return path.endsWith(`/${wanted}`) || NOTE_EXTENSION.test(path) && path.replace(NOTE_EXTENSION, '').endsWith(`/${wanted}`) })
+        if (suffixed.length) matches = suffixed
+      }
+      const rank = (entry: ObservedEntry): number => (NOTE_EXTENSION.test(entry.relPath) ? 0 : 2) + (entry.relPath.toLowerCase().slice(0, Math.max(0, entry.relPath.lastIndexOf('/'))) === folder ? 0 : 1)
+      const target = exact ?? [...matches].sort((a, b) => rank(a) - rank(b) || a.relPath.length - b.relPath.length || (a.relPath < b.relPath ? -1 : 1))[0]
+      cache.set(key, target?.relPath ?? null)
+      return target?.relPath ?? null
     },
     /** Up to `limit` realm files for a `[[` link: exact names first, then names starting with the query, then names, titles and paths containing it; shortest names first. */
     suggest(query: string, limit = 8): LinkSuggestion[] {

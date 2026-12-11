@@ -1,7 +1,7 @@
 import { assetUrlForRelPath } from '@valley/plugin-sdk/fileTypes'
 import { React, api, text } from '../runtime'
 import { openMenuAt } from '../menuKit'
-import { CellValue, PropertyEditor, mismatchesType, type CellActions } from '../cells'
+import { CellValue, PropertyEditor, mismatchesType, LinkSource, type CellActions } from '../cells'
 import { cellText, displayPropertyId, normalizePropertyId } from '../engine/document'
 import type { BaseCell, BaseColumn, BaseEvaluatedView, BaseRow } from '../engine/types'
 import type { BaseController } from '../controller'
@@ -76,7 +76,7 @@ export function BaseCard({ controller, view, row, actions, editing, setEditing, 
       </div>
     )
   }
-  const cover = imageKey ? coverOf(row.cells[imageKey], row.raw[imageKey], actions.resolveLink) : null
+  const cover = imageKey ? coverOf(row.cells[imageKey], row.raw[imageKey], (reference) => actions.resolveLink(reference, row.id)) : null
   return (
     <div
       {...rest}
@@ -101,7 +101,7 @@ export function BaseCard({ controller, view, row, actions, editing, setEditing, 
             {cellText(row.cells['file.name'])}
           </a>
         )}
-        {propertyColumns.map(property)}
+        <LinkSource value={row.id}>{propertyColumns.map(property)}</LinkSource>
       </div>
     </div>
   )

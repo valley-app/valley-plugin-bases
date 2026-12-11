@@ -30,15 +30,15 @@ const FRONTMATTER: Record<string, Record<string, unknown>> = {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-function mount(place: Place, source = TABLE) {
-  const files: Record<string, string> = { ...NOTES }
+function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTMATTER) {
+  const files: Record<string, string> = { ...notes }
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n`
   else files['Items.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Items.base]]\n'
   const mock = createMockValleyApi({
     manifest: { id: 'bases' },
     files,
-    indexEntries: Object.entries(FRONTMATTER).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
+    indexEntries: Object.entries(frontmatter).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
   })
   vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
     vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
@@ -482,5 +482,80 @@ describe.each(PLACES)('link suggestions in a text cell (%s)', (place) => {
     key(input, { key: 'Escape' })
     await waitFor(() => expect(related.querySelector('input')).toBeNull())
     expect(await mock.api.realm.readFile('Beta.md')).not.toContain('related')
+  })
+})
+
+describe.each(PLACES)('keyboard place after a mouse edit (%s)', (place) => {
+  const key = (target: Element, init: KeyboardEventInit): void => { act(() => { fireEvent.keyDown(target, init) }) }
+  const CHECKS = [
+    'views:',
+    '  - type: table',
+    '    name: Items',
+    '    order: [file.name, title, done]',
+    '',
+  ].join('\n')
+  const notes = { 'Alpha.md': '---\ntitle: Alpha\ndone: true\n---\n', 'Beta.md': '---\ntitle: Beta\ndone: false\n---\n' }
+  const frontmatter = { 'Alpha.md': { title: 'Alpha', done: true }, 'Beta.md': { title: 'Beta', done: false } }
+
+  it('keeps the cell selected after Escape out of a clicked editor, so the arrows move on', async () => {
+    const { container } = mount(place, CHECKS, notes, frontmatter)
+    await ready(container)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const title = cellOf(container, 'Alpha.md', 'note.title')
+    fireEvent.click(title)
+    const input = await waitFor(() => title.querySelector('input')!)
+    act(() => { input.focus() })
+    key(input, { key: 'Escape' })
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(title))
+    key(title, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.title'))
+  })
+
+  it('hands focus back a frame later when the editor lets go of it only after closing', async () => {
+    const { container } = mount(place, CHECKS, notes, frontmatter)
+    await ready(container)
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const title = cellOf(container, 'Alpha.md', 'note.title')
+    fireEvent.click(title)
+    const input = await waitFor(() => title.querySelector('input')!)
+    key(input, { key: 'Escape' })
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    focused.mockReturnValue(true)
+    act(() => { (document.activeElement as HTMLElement | null)?.blur() })
+    await waitFor(() => expect(document.activeElement).toBe(title))
+  })
+
+  it('moves from a clicked checkbox with the arrow keys without toggling it', async () => {
+    const { container, mock } = mount(place, CHECKS, notes, frontmatter)
+    await ready(container)
+    const box = cellOf(container, 'Alpha.md', 'note.done').querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    act(() => { box.focus() })
+    key(box, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.done'))
+    key(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(cellOf(container, 'Beta.md', 'note.title'))
+    act(() => { box.focus() })
+    key(box, { key: 'Enter' })
+    expect(await mock.api.realm.readFile('Alpha.md')).toContain('done: true')
+  })
+})
+
+describe.each(PLACES)('links to notes that share a name (%s)', (place) => {
+  const SOURCE = ['views:', '  - type: table', '    name: Items', '    order: [file.name, owner]', ''].join('\n')
+  const notes = {
+    'a/Item B.md': '---\nowner: x\n---\n',
+    'b/Item B.md': '---\nowner: y\n---\n',
+    'b/Item A.md': '---\nowner: "[[Item B]]"\n---\n',
+    'a/Item C.md': '---\nowner: "[[b/Item B]]"\n---\n',
+  }
+  const frontmatter = { 'a/Item B.md': { owner: 'x' }, 'b/Item B.md': { owner: 'y' }, 'b/Item A.md': { owner: '[[Item B]]' }, 'a/Item C.md': { owner: '[[b/Item B]]' } }
+
+  it('opens the note in the linking note\'s own folder, and the named folder for a folder-qualified link', async () => {
+    const { container } = mount(place, SOURCE, notes, frontmatter)
+    await ready(container)
+    await waitFor(() => expect(cellOf(container, 'b/Item A.md', 'note.owner').querySelector('[data-base-link]')).toBeTruthy())
+    expect(cellOf(container, 'b/Item A.md', 'note.owner').querySelector<HTMLElement>('[data-base-link]')!.dataset.baseLink).toBe('b/Item B.md')
+    expect(cellOf(container, 'a/Item C.md', 'note.owner').querySelector<HTMLElement>('[data-base-link]')!.dataset.baseLink).toBe('b/Item B.md')
   })
 })

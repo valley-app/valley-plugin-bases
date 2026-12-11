@@ -8,7 +8,8 @@ import { calendarDate } from './engine/library'
 import type { LinkSuggestion } from './indexOwner'
 
 export interface CellActions {
-  resolveLink: (reference: string) => string | null
+  /** The realm path a link names; `from`, the note it is written in, decides between notes of the same name. */
+  resolveLink: (reference: string, from?: string) => string | null
   openFile: (path: string, event?: { metaKey: boolean; ctrlKey: boolean }) => void
   /** Realm files for the `[[` suggestions of a text editor. */
   suggestLinks?: (query: string) => LinkSuggestion[]
@@ -117,7 +118,16 @@ function PlainValues({ value }: { value: string }) {
 }
 
 /** Inline text with wikilinks and web links rendered as links. */
+/** The note whose values are shown inside: its folder decides between linked notes of the same name. */
+let linkSource: React.Context<string> | undefined
+const linkContext = (): React.Context<string> => linkSource ??= React.createContext('')
+export function LinkSource({ value, children }: { value: string; children: React.ReactNode }) {
+  const Context = linkContext()
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
 export function RichText({ value, actions }: { value: string; actions: CellActions }) {
+  const from = React.useContext(linkContext())
   const parts: React.ReactNode[] = []
   const pattern = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|(https?:\/\/[^\s)]+)/g
   let last = 0
@@ -125,7 +135,7 @@ export function RichText({ value, actions }: { value: string; actions: CellActio
     if (match.index! > last) parts.push(<PlainValues key={`text:${last}`} value={value.slice(last, match.index)} />)
     if (match[3]) parts.push(<ExternalLink key={match.index} href={match[3]} label={match[3]} />)
     else {
-      const target = actions.resolveLink(match[1].split('#')[0])
+      const target = actions.resolveLink(match[1].split('#')[0], from)
       parts.push(<InternalLink key={match.index} label={match[2] ?? match[1]} target={target} unresolved={!target} actions={actions} />)
     }
     last = match.index! + match[0].length

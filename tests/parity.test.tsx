@@ -7,6 +7,7 @@ import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { cellText, evaluateBase } from '../src/engine/document'
 import { changeBase } from '../src/files'
+import css from '../src/styles'
 
 type Place = 'standalone' | 'embed' | 'code block'
 const PLACES: Place[] = ['standalone', 'embed', 'code block']
@@ -842,4 +843,14 @@ describe.each(PLACES)('Draft filter rule (%s)', (place) => {
     await waitFor(() => expect(within(rows()[0]).getByRole('button', { name: 'Property' }).textContent).not.toBe('file'))
     expect(rows()).toHaveLength(1)
   }, 20_000)
+})
+
+describe('Configure view fits its popover', () => {
+  it('lets long labels, sliders and inputs shrink instead of widening the frame, whose scrollbar strip would swallow clicks on the last row', () => {
+    expect(css).toMatch(/\.base-popover \{[^}]*max-width:100%[^}]*overflow-x:clip/)
+    expect(css).toMatch(/\.base-option-label \{[^}]*min-width:0[^}]*text-overflow:ellipsis/)
+    expect(css).toMatch(/\.base-option-slider \{[^}]*flex:0 1 auto[^}]*min-width:0/)
+    expect(css).toMatch(/\.base-option-slider input \{[^}]*flex:0 1 100px[^}]*min-width:56px/)
+    expect(css).toMatch(/\.base-option-input \{[^}]*flex:0 1 130px[^}]*min-width:72px/)
+  })
 })
