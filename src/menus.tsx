@@ -455,12 +455,12 @@ function buildSimple(filter: SimpleFilter, kind: string): string {
   return `${expression} ${filter.operator} ${literal(filter.value, kind)}`
 }
 
-function FilterRow({ value, label, controller, onChange, onRemove, actionPath }: { value: string; label: string; controller: BaseController; onChange: (value: string) => void; onRemove: () => void; actionPath: string }) {
+function FilterRow({ value, label, controller, onChange, onRemove, actionPath, initial }: { value: string; label: string; controller: BaseController; onChange: (value: string) => void; onRemove: () => void; actionPath: string; initial?: SimpleFilter }) {
   const { DateField } = api.ui.settings
   const parsed = parseSimple(value)
   const [advanced, setAdvanced] = React.useState(!parsed && value !== '')
   const [draft, setDraft] = React.useState(value)
-  const [filter, setFilter] = React.useState<SimpleFilter>(parsed ?? { property: '', operator: '==', value: '' })
+  const [filter, setFilter] = React.useState<SimpleFilter>(parsed ?? initial ?? { property: '', operator: '==', value: '' })
   React.useEffect(() => { setDraft(value); const next = parseSimple(value); if (next) setFilter(next) }, [value])
   const readonly = controller.readonly
   const properties = [{ key: 'file.file', label: text('fileProperty'), icon: 'file' } as BaseColumn, ...controller.available]
@@ -528,6 +528,8 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath }:
   )
 }
 
+const DRAFT_RULE = -1
+
 function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath }: { value: unknown; controller: BaseController; onChange: (value: FilterNode | undefined) => void; onRemove?: () => void; nested?: boolean; actionPath: string }) {
   const group = asGroup(value)
   const items = group.items
@@ -540,7 +542,10 @@ function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath
     if (!nextItems.length && !nested) { setDraftKind(nextKind); if (items.length) onChange(undefined); return }
     onChange({ [nextKind]: nextItems } as FilterNode)
   }
-  const addRule = (): void => setPending((current) => [...current, nextPending.current++])
+  // An empty top-level section shows one draft rule (file links to …) that is written only once it is complete; Add filter replaces it with a blank rule.
+  const draft = !nested && !items.length && !pending.length
+  const rows = draft ? [DRAFT_RULE] : pending
+  const addRule = (): void => setPending((current) => [...(draft ? [] : current), nextPending.current++])
   const dropPending = (id: number): void => setPending((current) => current.filter((item) => item !== id))
   useBaseViewActions(controller, {
     [`filter:${actionPath}:kind`]: { effect: 'write', schema: { enum: ['and', 'or', 'not'] }, state: value, run: next => publish(next, items) },
@@ -566,8 +571,9 @@ function FilterGroup({ value, controller, onChange, onRemove, nested, actionPath
           onChange={(next) => publish(kind, next === undefined ? items.filter((_, i) => i !== index) : items.map((existing, i) => (i === index ? next : existing)))}
           onRemove={() => publish(kind, items.filter((_, i) => i !== index))} />
       ))}
-      {pending.map((id, index) => (
+      {rows.map((id, index) => (
         <FilterRow key={`pending-${id}`} actionPath={`${actionPath}.${items.length + index}`} value="" label={items.length + index === 0 ? text('where') : joiner} controller={controller}
+          initial={id === DRAFT_RULE ? { property: 'file.file', operator: 'haslink', value: '' } : undefined}
           onChange={(next) => { if (!next.trim()) return; dropPending(id); publish(kind, [...items, next]) }}
           onRemove={() => dropPending(id)} />
       ))}

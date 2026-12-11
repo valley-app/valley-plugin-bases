@@ -669,3 +669,38 @@ describe.each(PLACES)('Adding a formula (%s)', (place) => {
     expect((await savedBase()).views[0].order).toEqual(['file.name', 'habitat', 'abundance', 'formula.Untitled 2'])
   }, 20_000)
 })
+
+describe.each(PLACES)('Draft filter rule (%s)', (place) => {
+  it('shows one draft rule in an empty section and writes it only once a value completes it', async () => {
+    const { container, mock, savedBase } = mount(place)
+    await waitFor(() => expect(within(toolbar(container)).getByText('2 results')).toBeTruthy())
+    const write = vi.spyOn(mock.api.realm, 'writeFile')
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    const rows = (): HTMLElement[] => [...dialog('Filter').querySelectorAll<HTMLElement>('.base-filter-row')]
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(within(rows()[0]).getByRole('button', { name: 'Property' }).textContent).toBe('file')
+    expect(within(rows()[0]).getByRole('button', { name: 'Condition' }).textContent).toBe('links to')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(write).not.toHaveBeenCalled()
+    expect(toolbarButton(container, 'Filter').classList.contains('is-active')).toBe(false)
+    const input = rows()[0].querySelector('.base-filter-value') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'Fern' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(async () => expect((await savedBase()).views[0].filters).toEqual({ and: ['file.hasLink("Fern")'] }))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Remove filter' }))
+    await waitFor(async () => expect((await savedBase()).views[0].filters).toBeUndefined())
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(within(rows()[0]).getByRole('button', { name: 'Condition' }).textContent).toBe('links to')
+  }, 20_000)
+
+  it('replaces the draft with one blank rule on Add filter', async () => {
+    const { container } = mount(place)
+    await waitFor(() => expect(within(toolbar(container)).getByText('2 results')).toBeTruthy())
+    fireEvent.click(toolbarButton(container, 'Filter'))
+    const rows = (): HTMLElement[] => [...dialog('Filter').querySelectorAll<HTMLElement>('.base-filter-row')]
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(dialog('Filter')).getAllByRole('button', { name: 'Add filter' }).at(-1)!)
+    await waitFor(() => expect(within(rows()[0]).getByRole('button', { name: 'Property' }).textContent).not.toBe('file'))
+    expect(rows()).toHaveLength(1)
+  }, 20_000)
+})
