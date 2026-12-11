@@ -203,7 +203,7 @@ describe.each(PLACES)('column header menu (%s)', (place) => {
     fireEvent.contextMenu(headerOf(container, 'title'))
     await waitFor(() => expect(menuIds(menu)).toContain('edit-property'))
     expect(menuIds(menu)).not.toContain('edit-formula')
-    expect(lastMenu(menu)[0].label).toBe('Edit property...')
+    expect(lastMenu(menu)[0].label).toBe('Edit property…')
     expect(menuIds(menu)).toEqual(expect.arrayContaining(['hide', 'summarize', 'group', 'asc', 'desc']))
     choose(menu, 'edit-property')
     const dialog = await screen.findByRole('dialog', { name: 'Edit title' })
@@ -222,7 +222,7 @@ describe.each(PLACES)('column header menu (%s)', (place) => {
     fireEvent.contextMenu(headerOf(container, 'shout'))
     await waitFor(() => expect(menuIds(menu)).toContain('edit-formula'))
     expect(menuIds(menu)).not.toContain('edit-property')
-    expect(lastMenu(menu)[0].label).toBe('Edit formula...')
+    expect(lastMenu(menu)[0].label).toBe('Edit formula…')
     choose(menu, 'edit-formula')
     await screen.findByRole('dialog', { name: 'Edit shout' })
     const input = await screen.findByRole('combobox', { name: 'Formula' }) as HTMLTextAreaElement
