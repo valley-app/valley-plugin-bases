@@ -235,7 +235,7 @@
   "bases.where": "满足",
   "bases.zoomIn": "放大",
   "bases.zoomOut": "缩小",
-  "manifest.description": "以数据库视图查看库中的文件及其属性，支持筛选、公式、表格、卡片和列表。",
+  "manifest.description": "以数据库视图查看库中的文件及其属性，支持筛选、公式、表格、卡片、列表、地图、看板和日历。",
   "manifest.name": "数据库视图",
   "bases.viewMode": "视图模式",
   "bases.view": "视图",

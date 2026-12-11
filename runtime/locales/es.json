@@ -235,7 +235,7 @@
   "bases.where": "donde",
   "bases.zoomIn": "Acercar",
   "bases.zoomOut": "Alejar",
-  "manifest.description": "Vistas de base de datos de los archivos y sus propiedades, con filtros, fórmulas, tablas, tarjetas y listas.",
+  "manifest.description": "Vistas de base de datos de los archivos y sus propiedades, con filtros, fórmulas, tablas, tarjetas, listas, mapas, tableros kanban y calendarios.",
   "manifest.name": "Bases",
   "bases.viewMode": "Modo de vista",
   "bases.view": "Vista",

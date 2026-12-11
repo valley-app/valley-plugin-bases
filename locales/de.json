@@ -235,7 +235,7 @@
   "bases.where": "wobei",
   "bases.zoomIn": "Vergrößern",
   "bases.zoomOut": "Verkleinern",
-  "manifest.description": "Ansichten von Dateien und Eigenschaften mit Filtern, Formeln, Tabellen, Karten und Listen.",
+  "manifest.description": "Ansichten von Dateien und Eigenschaften mit Filtern, Formeln, Tabellen, Karten, Listen, Landkarten, Kanban-Boards und Kalendern.",
   "manifest.name": "Bases",
   "bases.viewMode": "Ansichtsmodus",
   "bases.view": "Ansicht",

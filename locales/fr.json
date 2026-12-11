@@ -235,7 +235,7 @@
   "bases.where": "où",
   "bases.zoomIn": "Zoom avant",
   "bases.zoomOut": "Zoom arrière",
-  "manifest.description": "Vues de base de données des fichiers du realm et de leurs propriétés, avec filtres, formules, tableaux, cartes et listes.",
+  "manifest.description": "Vues de base de données des fichiers du realm et de leurs propriétés, avec filtres, formules, tableaux, cartes, listes, cartes géographiques, tableaux kanban et calendriers.",
   "manifest.name": "Bases",
   "bases.viewMode": "Mode d’affichage",
   "bases.view": "Vue",

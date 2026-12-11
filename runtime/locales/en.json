@@ -235,7 +235,7 @@
   "bases.where": "where",
   "bases.zoomIn": "Zoom in",
   "bases.zoomOut": "Zoom out",
-  "manifest.description": "Database views of realm files and their properties, with filters, formulas, tables, cards, and lists.",
+  "manifest.description": "Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.",
   "manifest.name": "Bases",
   "bases.viewMode": "View mode",
   "bases.view": "View",
