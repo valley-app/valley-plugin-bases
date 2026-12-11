@@ -96,6 +96,12 @@ describe('formula engine limits', () => {
     expect(message(user)).toBe('Circular reference in formula "self"')
   })
 
+  it('evaluates a formula once per row however often other formulas use it', () => {
+    const { same, sum } = cells({ r: 'random()', same: 'formula.r == formula.R', sum: 'formula.r + formula.r == 2 * formula.r' })
+    expect(same).toBe(true)
+    expect(sum).toBe(true)
+  })
+
   it('passes the failure of a formula on to every formula that uses it', () => {
     const { broken, uses, chained } = cells({ broken: 'frobnicate(1)', uses: 'formula.broken + 1', chained: 'formula.uses.toString()' })
     expect(message(broken)).toBe('Cannot find function "frobnicate"')

@@ -354,6 +354,30 @@ describe('list functions', () => {
   })
 })
 
+describe('method lookup', () => {
+  it('resolves methods and globals in any letter case, again and again, per value type', () => {
+    for (let round = 0; round < 3; round++) {
+      expect(value('[3, 1, 2].SORT()')).toEqual([1, 2, 3])
+      expect(value('[3, 1, 2].Sort()')).toEqual([1, 2, 3])
+      expect(value('"abc".reverse()')).toBe('cba')
+      expect(value('[1, 2].reverse()')).toEqual([2, 1])
+      expect(value('[1, 2, 3].FILTER(value > 1)')).toEqual([2, 3])
+      expect(value('[1, 2, 3].Map(value * index)')).toEqual([0, 2, 6])
+      expect(value('MAX(1, 2) + max(1, 2)')).toBe(4)
+      expect(value('"x".isType("string") && [1].isType("list") && !"x".isType("list")')).toBe(true)
+    }
+  })
+
+  it('keeps the error for a missing method on every evaluation', () => {
+    for (let round = 0; round < 3; round++) {
+      expect(error('"x".frobnicate()')).toBe('Cannot find function "frobnicate" on type String')
+      expect(error('[1].Frobnicate()')).toBe('Cannot find function "Frobnicate" on type List')
+      expect(error('IF(true, 1, 2)')).toBe('Cannot find function "IF"')
+    }
+    expect(value('null.frobnicate()')).toBe(null)
+  })
+})
+
 describe('string functions', () => {
   it('pads to a length in characters, never splitting a character', () => {
     expect(value('"7".padStart(3, "0")')).toBe('007')

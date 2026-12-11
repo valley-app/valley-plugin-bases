@@ -1392,14 +1392,23 @@ export function functionCatalog(): FunctionSignature[] {
   return catalog
 }
 
+// Method tables are complete once this module has loaded, so a type's lookups are resolved once per name as written.
+const resolvedMethods = new Map<unknown, Map<string, Fn | null>>()
 function findMethod(value: Value, name: string): Fn | null {
+  let byName = resolvedMethods.get(value.constructor)
+  if (!byName) resolvedMethods.set(value.constructor, byName = new Map())
+  let fn = byName.get(name)
+  if (fn !== undefined) return fn
+  fn = null
   const key = name.toLowerCase()
   for (let type: unknown = value.constructor; type; type = Object.getPrototypeOf(type)) {
     const table = methods.get(type as TypeRef)
-    if (table && Object.hasOwn(table, key)) return table[key]
+    if (table && Object.hasOwn(table, key)) { fn = table[key]; break }
     if (type === Value) break
   }
-  return null
+  if (byName.size >= 4096) byName.clear()
+  byName.set(name, fn)
+  return fn
 }
 
 // ---- Evaluation ---------------------------------------------------------------
@@ -1592,6 +1601,8 @@ function evalBinary(op: string, left: Value, rightNode: Node, scope: Scope): Val
   throw new BaseEvalError(`Invalid operator between ${l.typeName} and ${r.typeName}`)
 }
 
+const LIST_LAMBDAS = new Set(['reduce', 'filter', 'map', 'countwhere', 'sortby'])
+
 function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
   let name: string
   let subjectNode: Node | null = null
@@ -1607,13 +1618,13 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
   }
   let subject: Value | null = null
   let fn: Fn | null
+  const lower = name.toLowerCase()
   if (subjectNode) {
     subject = evalNode(subjectNode, scope)
     fn = findMethod(subject, name)
     if (!fn && subject === NULL) return NULL
-  } else fn = Object.hasOwn(globals, name.toLowerCase()) ? globals[name.toLowerCase()] : null
-  if (subject instanceof ListValue && ['reduce', 'filter', 'map', 'countwhere', 'sortby'].includes(name.toLowerCase()) && fn) {
-    const lower = name.toLowerCase()
+  } else fn = Object.hasOwn(globals, lower) ? globals[lower] : null
+  if (subject instanceof ListValue && LIST_LAMBDAS.has(lower) && fn) {
     if (lower === 'sortby') {
       if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
       if (args.length > 2) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
@@ -1656,10 +1667,10 @@ function evalCall(node: Extract<Node, { k: 'call' }>, scope: Scope): Value {
     }
     return new ListValue(out)
   }
-  if (subject instanceof ObjectValue && ['filter', 'map'].includes(name.toLowerCase()) && fn) {
+  if (subject instanceof ObjectValue && (lower === 'filter' || lower === 'map') && fn) {
     if (args.length < 1) throw new BaseEvalError(`Cannot call function "${name}", not enough arguments.`)
     if (args.length > 1) throw new BaseEvalError(`Cannot call function "${name}", too many arguments.`)
-    if (name.toLowerCase() === 'filter') {
+    if (lower === 'filter') {
       const out: Record<string, Value> = {}
       for (const key of subject.keys()) { const item = subject.get(key); if (testValue(args[0], childScope(scope, { key: str(key), value: item }))) out[key] = item }
       return new ObjectValue(out)

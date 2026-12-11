@@ -559,19 +559,20 @@ export function* evaluationSteps(content: string, relPath: string, entries: read
   const thisEntry = HIDDEN_PATH.test(thisTarget) ? entries.find((entry) => entry.relPath === thisTarget) : undefined
   const thisSource = (thisEntry ? fileSource(thisEntry) : sources.find((source) => source.path === thisTarget)) ?? { path: thisTarget, ctime: 0, mtime: 0, size: 0, frontmatter: {}, links: [], embeds: [], inlineTags: [] }
   const makeScope = (source: BaseFileSource, thisScope: Scope | null): Scope => {
-    const cache = new Map<string, Value>()
-    const evaluating = new Set<string>()
+    // Most rows never evaluate a formula, so the per-row cache is made on first use.
+    let cache: Map<string, Value> | undefined
+    let evaluating: Set<string> | undefined
     let scope: Scope | null = null
     const formula = (key: string): Value => {
       const match = Object.hasOwn(formulaDefs, key) ? key : Object.keys(formulaDefs).find((candidate) => candidate.toLowerCase() === key.toLowerCase())
       if (!match) return new ErrorValue(`Cannot find formula "${key}"`)
-      const cached = cache.get(match)
+      const cached = cache?.get(match)
       if (cached) return cached
-      if (evaluating.has(match)) return new ErrorValue(`Circular reference in formula "${match}"`)
-      evaluating.add(match)
+      if (evaluating?.has(match)) return new ErrorValue(`Circular reference in formula "${match}"`)
+      ;(evaluating ??= new Set()).add(match)
       const value = evaluateValue(formulaDefs[match], scope!)
       evaluating.delete(match)
-      cache.set(match, value)
+      ;(cache ??= new Map()).set(match, value)
       return value
     }
     scope = rowScope(source, realm, today, formula, thisScope)
