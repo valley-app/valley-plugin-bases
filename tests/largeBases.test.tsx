@@ -135,6 +135,27 @@ describe('large bases', () => {
     ])
   })
 
+  it('suggests link targets by name, title and path, best matches first, with the path when a name is taken twice', async () => {
+    const people = Array.from({ length: 50_000 }, (_, index) => ({ relPath: `people/P${index}.md`, title: `Person ${index}`, kind: 'note', aliases: [], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry)
+    const extra = [{ relPath: 'Plan.md', title: 'Plan' }, { relPath: 'work/Plan.md', title: 'Plan' }, { relPath: 'files/P7.pdf', title: '' }, { relPath: 'Deep/Topic.md', title: 'Overview of P7' }]
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {}, indexEntries: [...extra.map((entry) => ({ ...entry, kind: 'note', aliases: [], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry), ...people] })
+    const dispose = register(mock.api)
+    const index = currentSession().index
+    await index.ready()
+    expect(index.suggest('p7', 4).map((item) => item.path)).toEqual(['people/P7.md', 'files/P7.pdf', 'people/P70.md', 'people/P71.md'])
+    expect(index.suggest('p7', 4)[1]).toEqual({ name: 'P7.pdf', folder: 'files', path: 'files/P7.pdf', link: 'P7.pdf' })
+    expect(index.suggest('plan').slice(0, 2)).toEqual([
+      { name: 'Plan', folder: '', path: 'Plan.md', link: 'Plan' },
+      { name: 'Plan', folder: 'work', path: 'work/Plan.md', link: 'work/Plan' },
+    ])
+    expect(index.suggest('overview').map((item) => item.path)).toEqual(['Deep/Topic.md'])
+    expect(index.suggest('nobody at all')).toEqual([])
+    const started = performance.now()
+    for (let query = 0; query < 20; query++) index.suggest(`p${query}`)
+    expect(performance.now() - started).toBeLessThan(1_000)
+    dispose()
+  })
+
   it('resolves links by path, file name, title and alias in any case, preferring notes', async () => {
     const people = Array.from({ length: 5_000 }, (_, index) => ({ relPath: `people/P${index}.md`, title: `Person ${index}`, kind: 'note', aliases: [`Alias ${index}`], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry)
     const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {}, indexEntries: [{ relPath: 'files/P7.pdf', title: '', kind: 'other', aliases: [], mtimeMs: 1, frontmatter: {} } as unknown as IndexEntry, ...people] })

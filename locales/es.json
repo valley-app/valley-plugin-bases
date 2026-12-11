@@ -30,6 +30,7 @@
   "bases.copyCoordinates": "Copiar coordenadas",
   "bases.copyToClipboard": "Copiar al portapapeles",
   "bases.copyAsMarkdown": "Copiar como Markdown",
+  "bases.linkSuggestions": "Sugerencias de notas",
   "bases.create": "Nueva base",
   "bases.create.failed": "No se pudo crear la base",
   "bases.create.close": "Cerrar",

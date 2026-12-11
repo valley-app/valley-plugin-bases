@@ -364,6 +364,12 @@ const css = `
   border:1px solid var(--base-border); border-radius:var(--radius-sm); background:var(--surface-color); box-shadow:var(--shadow-md, 0 6px 20px rgba(0,0,0,0.14)); }
 .base-formula-suggestion { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:8px; align-items:baseline; padding:3px 6px; border-radius:4px; cursor:pointer; }
 .base-formula-suggestion.is-active { background:var(--hover-bg); }
+.base-link-suggestions { position:fixed; inset:auto; margin:0; max-height:240px; max-width:420px; padding:4px; list-style:none; overflow:auto; z-index:20;
+  border:1px solid var(--base-border); border-radius:var(--radius-sm); background:var(--surface-color); color:var(--text-color); box-shadow:var(--shadow-md, 0 6px 20px rgba(0,0,0,0.14)); }
+.base-link-suggestion { display:flex; flex-direction:column; padding:4px 8px; border-radius:4px; cursor:pointer; min-width:0; }
+.base-link-suggestion.is-active { background:var(--hover-bg); }
+.base-link-suggestion-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--small-font-size, 0.8125rem); }
+.base-link-suggestion-folder { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-formula-suggestion-label { font-family:var(--mono-font, monospace); font-size:var(--small-font-size, 0.8125rem); color:var(--text-color); }
 .base-formula-suggestion-detail { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); font-family:var(--mono-font, monospace); font-size:var(--smaller-font-size, 0.75rem); }
 .base-formula-suggestion-description { grid-column:1 / -1; color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); white-space:normal; }

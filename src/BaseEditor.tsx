@@ -126,7 +126,7 @@ export default function BaseEditor(props: BaseEditorProps) {
     observer.observe(toolbar)
     return () => observer.disconnect()
   }, [compact, view?.name, count, sourceView])
-  const actions: CellActions = React.useMemo(() => ({ resolveLink: controller.resolveLink, openFile: controller.openFile }), [controller.resolveLink, controller.openFile])
+  const actions: CellActions = React.useMemo(() => ({ resolveLink: controller.resolveLink, openFile: controller.openFile, suggestLinks: controller.suggestLinks }), [controller.resolveLink, controller.openFile, controller.suggestLinks])
   if ((source === undefined && !snapshot?.loaded) || controller.pending) return <div className="base-surface"><div className="base-empty">{text('loading')}</div></div>
   const openMenu = (event: React.MouseEvent<HTMLElement>, render: (close: () => void) => React.ReactNode, align: 'start' | 'end' = 'start', className?: string): void =>
     popover.open(event.currentTarget, render, { align, className })

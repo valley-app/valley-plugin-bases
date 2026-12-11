@@ -18,6 +18,9 @@ function lookup(entries: readonly ObservedEntry[]): Map<string, ObservedEntry[]>
   return names
 }
 
+const NOTE_EXTENSION = /\.(?:md|markdown)$/i
+export interface LinkSuggestion { name: string; folder: string; path: string; link: string }
+
 export function createBaseIndex(session: BaseSession) {
   // Link occurrences came with insertMarkdown (SDK 8.15); an older host refuses a scope that names them.
   const occurrences = typeof (session.api.workspace as { insertMarkdown?: unknown } | undefined)?.insertMarkdown === 'function'
@@ -40,6 +43,29 @@ export function createBaseIndex(session: BaseSession) {
       if (!wanted) return null
       const matches = lookup(index.getSnapshot().entries).get(wanted) ?? []
       return (matches.find(entry => /\.(?:md|markdown)$/i.test(entry.relPath)) ?? matches[0])?.relPath ?? null
+    },
+    /** Up to `limit` realm files for a `[[` link: exact names first, then names starting with the query, then names, titles and paths containing it; shortest names first. */
+    suggest(query: string, limit = 8): LinkSuggestion[] {
+      if (!session.isActive() || disposal) return []
+      const wanted = query.trim().toLowerCase()
+      const entries = index.getSnapshot().entries
+      const best: Array<{ score: number; length: number; entry: ObservedEntry; name: string }> = []
+      for (const entry of entries) {
+        const file = entry.relPath.slice(entry.relPath.lastIndexOf('/') + 1)
+        const name = file.replace(NOTE_EXTENSION, '')
+        const at = wanted ? name.toLowerCase().indexOf(wanted) : 0
+        const score = wanted && file.replace(/\.[^.]+$/, '').toLowerCase() === wanted ? 0 : at === 0 ? 1 : at > 0 ? 2 : (entry.title ?? '').toLowerCase().includes(wanted) || entry.relPath.toLowerCase().includes(wanted) ? 3 : -1
+        if (score < 0) continue
+        const candidate = { score, length: name.length, entry, name }
+        const position = best.findIndex(other => (score - other.score || candidate.length - other.length || (entry.relPath < other.entry.relPath ? -1 : 1)) < 0)
+        if (position >= 0) best.splice(position, 0, candidate); else if (best.length < limit) best.push(candidate)
+        if (best.length > limit) best.pop()
+      }
+      const names = lookup(entries)
+      return best.map(({ entry, name }) => {
+        const unique = (names.get(name.toLowerCase()) ?? []).every(other => other === entry)
+        return { name, folder: entry.relPath.includes('/') ? entry.relPath.slice(0, entry.relPath.lastIndexOf('/')) : '', path: entry.relPath, link: unique ? name : entry.relPath.replace(NOTE_EXTENSION, '') }
+      })
     },
     subscribe: index.subscribe,
     entries(): IndexEntry[] {

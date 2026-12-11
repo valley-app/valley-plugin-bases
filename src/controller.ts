@@ -306,7 +306,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     viewDraftRevision: draft.revision,
     assertViewCurrent: (allowError = false) => { session.assertActive(); if (!draft.active || !store || store.isFrozen() || !store.snapshot.loaded || !allowError && store.snapshot.error || store.snapshot.revision !== snapshot?.revision || pending || stale) throw Object.assign(new Error('The exact Base editor changed or is unavailable.'), { outcome: 'not-applied' }) },
     assertAutonomousInput: () => { for (const input of draft.typedInputs) if (input instanceof Element && !input.isConnected) draft.typedInputs.delete(input); if (draft.typedInputs.size) throw Object.assign(new Error('Finish or cancel native typing in this Base before using autonomous actions.'), { outcome: 'not-applied' }) },
-    api, resolveLink: indexOwner.resolve, store, snapshot, doc, pending, raw, index, view, config, readonly, editorRoot, guardInput, setPopoverDraft,
+    api, resolveLink: indexOwner.resolve, suggestLinks: indexOwner.suggest, store, snapshot, doc, pending, raw, index, view, config, readonly, editorRoot, guardInput, setPopoverDraft,
     editSource: (value: string) => { if (!draft.active) throw new Error('The Base editor has closed.'); store?.edit(value, true, mountedView) },
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, saveFailed: Boolean(error), setActive,

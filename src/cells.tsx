@@ -5,10 +5,13 @@ import { React, api, text } from './runtime'
 import { Icon } from './icons'
 import type { BaseCell, BaseColumn } from './engine/types'
 import { calendarDate } from './engine/library'
+import type { LinkSuggestion } from './indexOwner'
 
 export interface CellActions {
   resolveLink: (reference: string) => string | null
   openFile: (path: string, event?: { metaKey: boolean; ctrlKey: boolean }) => void
+  /** Realm files for the `[[` suggestions of a text editor. */
+  suggestLinks?: (query: string) => LinkSuggestion[]
 }
 
 const pad = (value: number): string => String(value).padStart(2, '0')
@@ -216,6 +219,68 @@ function useFinish(editing: boolean, closeRef: PropertyEditorProps['closeRef'], 
   return { claim: (): boolean => { if (done.current) return false; done.current = true; return true }, rearm: (): void => { done.current = false } }
 }
 
+/** `[[` note suggestions for a cell input: the list follows the caret, arrows move, Enter or Tab inserts `[[name]]`, Escape closes the list only. */
+function useLinkSuggestions(actions: CellActions, draft: string, setDraft: (value: string) => void, input: React.RefObject<HTMLInputElement>) {
+  const [caret, setCaret] = React.useState<number | null>(null)
+  const [selected, setSelected] = React.useState(0)
+  const [dismissed, setDismissed] = React.useState<string | null>(null)
+  const list = React.useRef<HTMLUListElement>(null)
+  const picked = React.useRef<string | null>(null)
+  const listId = React.useId()
+  const before = caret === null ? '' : draft.slice(0, caret)
+  const start = before.lastIndexOf('[[')
+  const query = start >= 0 && !/\]\]|\|/.test(before.slice(start + 2)) ? before.slice(start + 2) : null
+  const items = query !== null && dismissed !== `${start}:${draft}` && actions.suggestLinks ? actions.suggestLinks(query) : []
+  const active = Math.min(selected, Math.max(0, items.length - 1))
+  React.useLayoutEffect(() => {
+    const element = list.current, field = input.current
+    if (!element || !field) return
+    const rect = field.getBoundingClientRect()
+    element.style.left = `${Math.round(rect.left)}px`
+    element.style.top = `${Math.round(rect.bottom + 2)}px`
+    element.style.minWidth = `${Math.max(220, Math.round(rect.width))}px`
+    if (typeof element.showPopover === 'function' && !element.matches(':popover-open')) element.showPopover()
+  })
+  const pick = (item: LinkSuggestion): void => {
+    const after = draft.slice(caret ?? draft.length)
+    const head = `${draft.slice(0, start)}[[${item.link}]]`
+    picked.current = head + (after.startsWith(']]') ? after.slice(2) : after)
+    setDraft(picked.current)
+    setCaret(head.length)
+    setSelected(0)
+    requestAnimationFrame(() => input.current?.setSelectionRange(head.length, head.length))
+  }
+  const track = (event: React.SyntheticEvent<HTMLInputElement>): void => {
+    // A selection event of the key that picked a suggestion still sees the old text: keep the caret after the inserted link.
+    if (picked.current !== null && event.currentTarget.value !== picked.current) return
+    picked.current = null
+    const next = event.currentTarget.selectionStart
+    if (next !== caret) { setCaret(next); setSelected(0) }
+  }
+  /** True when the key was used by the open list. */
+  const keyDown = (event: React.KeyboardEvent<HTMLInputElement>): boolean => {
+    if (!items.length) return false
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setSelected((active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length)
+    else if (event.key === 'Enter' || event.key === 'Tab') pick(items[active])
+    else if (event.key === 'Escape') setDismissed(`${start}:${draft}`)
+    else return false
+    event.preventDefault()
+    return true
+  }
+  const popup = items.length ? (
+    <ul ref={list} id={listId} {...{ popover: 'manual' }} className="base-link-suggestions" role="listbox" aria-label={text('linkSuggestions')}>
+      {items.map((item, index) => (
+        <li key={item.path} role="option" aria-selected={index === active} className={`base-link-suggestion${index === active ? ' is-active' : ''}`}
+          onMouseDown={(event) => { event.preventDefault(); pick(item) }} onMouseEnter={() => setSelected(index)}>
+          <span className="base-link-suggestion-name">{item.name}</span>
+          {item.folder && <span className="base-link-suggestion-folder">{item.folder}</span>}
+        </li>
+      ))}
+    </ul>
+  ) : null
+  return { popup, track, keyDown, listId: items.length ? listId : undefined }
+}
+
 function useCommit(onSave: (value: unknown) => Promise<void>) {
   const [error, setError] = React.useState('')
   const commit = (value: unknown): void => { void onSave(value).then(() => setError(''), (reason) => setError(String(reason instanceof Error ? reason.message : reason))) }
@@ -227,6 +292,8 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
   const [draft, setDraft] = React.useState('')
   const [invalid, setInvalid] = React.useState(false)
   const cancelled = React.useRef(false)
+  const field = React.useRef<HTMLInputElement>(null)
+  const links = useLinkSuggestions(numeric ? { ...actions, suggestLinks: undefined } : actions, draft, setDraft, field)
   React.useEffect(() => { if (editing) { setDraft(seed ?? jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
   const isInvalidNumber = (current: string): boolean => current.trim() !== '' && !Number.isFinite(Number(current.trim()))
   const finish = (current: string): void => {
@@ -248,18 +315,23 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
     return (
       <>
         <input
+          ref={field}
           className={numeric ? 'base-cell-input is-number' : 'base-cell-input'}
           autoFocus
           type="text"
           inputMode={numeric ? 'decimal' : undefined}
           aria-label={label}
           aria-invalid={invalid || undefined}
+          aria-controls={links.listId}
+          aria-expanded={links.listId ? true : undefined}
           value={draft}
-          onChange={(event) => { setDraft(event.target.value); setInvalid(false) }}
+          onChange={(event) => { setDraft(event.target.value); setInvalid(false); links.track(event) }}
+          onSelect={links.track}
           onFocus={guard.rearm}
           onBlur={(event) => finish(event.currentTarget.value)}
           onKeyDown={(event) => {
             event.stopPropagation()
+            if (links.keyDown(event)) return
             if (event.key === 'Enter') {
               event.preventDefault()
               if (numeric && isInvalidNumber(event.currentTarget.value)) { setInvalid(true); return }
@@ -269,6 +341,7 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
           }}
         />
         {invalid && <span className="base-visually-hidden" role="alert">{text('invalidNumber')}</span>}
+        {links.popup}
       </>
     )
   const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? String(value) : JSON.stringify(value)
@@ -357,8 +430,10 @@ function ListEditor({ widget, value, label, readonly, actions, onSave, editing, 
   const { error, commit } = useCommit(onSave)
   const items = (Array.isArray(value) ? value : value === null || value === undefined || value === '' ? [] : [value]).filter((item) => item !== null && item !== undefined)
   const [draft, setDraft] = React.useState('')
-  React.useEffect(() => { if (editing) setDraft(seed ?? '') }, [editing])
+  const field = React.useRef<HTMLInputElement>(null)
   const tags = widget === 'tags'
+  const links = useLinkSuggestions(tags ? { ...actions, suggestLinks: undefined } : actions, draft, setDraft, field)
+  React.useEffect(() => { if (editing) setDraft(seed ?? '') }, [editing])
   const save = (next: unknown[]): void => commit(next.length ? next : null)
   const add = (): void => {
     const entry = draft.trim().replace(tags ? /^#/ : /^$/, '')
@@ -385,21 +460,27 @@ function ListEditor({ widget, value, label, readonly, actions, onSave, editing, 
       ))}
       {editing && !readonly && (
         <input
+          ref={field}
           className="base-pill-input"
           autoFocus
           aria-label={label}
+          aria-controls={links.listId}
+          aria-expanded={links.listId ? true : undefined}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setDraft(event.target.value); links.track(event) }}
+          onSelect={links.track}
           onFocus={guard.rearm}
           onBlur={() => { if (guard.claim()) { add(); onEditingChange(false) } }}
           onKeyDown={(event) => {
             event.stopPropagation()
+            if (links.keyDown(event)) return
             if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); add() }
             if (event.key === 'Backspace' && !draft && items.length) save(items.slice(0, -1))
             if (event.key === 'Escape') { event.preventDefault(); setDraft(''); onEditingChange(false) }
           }}
         />
       )}
+      {editing && !readonly && links.popup}
     </span>
   )
 }
