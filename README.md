@@ -49,7 +49,7 @@ Each note appears on the day of its `startDate` property (`note.start`, a formul
 
 Dragging an event to another day (or to a time in week and day view, snapped to 15 minutes) writes the new start and moves the end by the same amount, keeping each value's date-only or date-time form, in one undoable edit. Dragging an event's trailing edge changes only `endDate`. Clicking an event opens its note, with Cmd or Ctrl in a new tab; clicking an empty day creates a note dated that day, and an empty time slot a note with that start and a one-hour end. Dates computed by a formula are shown but not dragged. `weekStartDay` sets the first column of month and week view to any weekday (**Week starts on** in the view options). Right-clicking an event opens the same file actions as a table cell (see below), with **Change date…** after the open actions when the start is a note property: it opens Valley's date picker (date and time for a timed event) at the event, writes the picked start and moves the end by the same amount, like a drag. Without `startDate` the view asks for a date property.
 
-Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels. When the base has no view of the embed's name, the embed says so, naming the missing view, and shows the first view until you pick another.
+Every layout works the same in a `.base` tab, in an embed (`![[Tasks.base]]`, `![[Tasks.base#Board]]`) and in a ```` ```base ```` block, whose edits are written back into the block. An embed takes a size after a pipe: `![[Tasks.base#Board|400]]` makes it 400 pixels tall and `![[Tasks.base|600x300]]` 600 wide and 300 tall (heights from 120 to 4000 pixels); without a size an embed grows with its content up to 600 pixels. The word `full` shows a view at its full height: `![[Tasks.base|full]]`, `![[Tasks.base#Board|full]]` or a block opened with ```` ```base full ```` lists every row with no scroller of its own, so the note scrolls through the whole base (a wide table still scrolls sideways, calendars and maps keep their own height, and a size beside `full` is ignored). A note embed needs a Valley version that lifts its 600-pixel cap for `full` (older versions keep the cap and scroll inside it), and a plugin view stops growing at 50 000 pixels, about 1 600 table rows. A block takes the same size words after `base` as an embed after its pipe (```` ```base 400 ````). When the base has no view of the embed's name, the embed says so, naming the missing view, and shows the first view until you pick another.
 
 ### Toolbar
 
@@ -96,7 +96,7 @@ Clicking a cell selects it and marks it with a ring in the accent colour; clicki
 
 A property's type (its header icon, filter operators and the editor for empty cells) is the one chosen under **Property type**. Chosen types apply to the property in every base of the realm and are stored in Bases' own data folder as `property-types.json` (`{ "version": 1, "types": { "<property>": "number" } }`); notes are not changed, and Valley's Properties editor in notes does not read these types yet. Without a chosen type it follows its values: it is the type of its first value; a property that holds numbers in some notes and text in others is typed as text. A formula column is typed by what it evaluates to in the base's rows (numbers, dates, true/false, lists or text; mixed results count as text), so its filter rows offer that type's operators. Each cell still shows its own value in its own form; a list or object in a property whose type holds a single value (text, number, checkbox, date) is shown in the warning colour, with a tooltip, in tables, cards and lists.
 
-Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text. Dates are shown with four-digit years, and years below 100 stay as written: `0001-01-01` is the first of January of year 1, never 1901.
+Text properties show wikilinks and web links as links, and recognize email addresses, phone numbers and dates written in the realm's date format as smart links (as set under Link actions). A machine timestamp such as `2026-05-14` or `2026-05-14T08:30:00` in a text property stays plain text. A property is a date and time when its first value is written `2026-05-14T08:30`, with or without seconds, fractions and an offset (`2026-12-20T13:05:00+01:00` is shown and edited in local time); a value with a space instead of the `T` counts as text, and a text column shows every text value as written. Dates are shown with four-digit years, and years below 100 stay as written: `0001-01-01` is the first of January of year 1, never 1901.
 
 On cards and kanban cards an empty value (a missing property, empty text or an empty list) shows as a muted dash, so every card keeps the same rows.
 
@@ -124,7 +124,7 @@ Limits: chains of any length (`1 + 1 + …` with tens of thousands of terms) eva
 
 Texts are written in double or single quotes. Inside them `\n`, `\r` and `\t` are a line break, carriage return and tab, `\uXXXX` (four hexadecimal digits) and `\u{X}` (one to six) are Unicode characters (`"\u00fc"` is `ü`), and a backslash before any other character keeps that character.
 
-Besides the functions below, the language keeps `if`, `date`, `duration`, `now`, `today`, `number`, `list`, `link`, `file`, `image`, `icon`, `html`, `escapeHTML`, `min`, `max`, `random`; `contains*`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `replace`, `split`, `slice`, `repeat`, `reverse` on text; `map`, `filter`, `reduce`, `join`, `unique`, `earliest`, `latest`, `sum`, `mean`, `median`, `stddev` on lists; `format`, `date`, `time`, `relative` on dates; `abs`, `ceil`, `floor`, `toFixed` on numbers; and the file, link, object, tag and regular-expression methods.
+Besides the functions below, the language keeps `if`, `date`, `duration`, `now`, `today`, `number`, `list`, `link`, `file`, `image`, `icon`, `html`, `escapeHTML`, `min`, `max`, `random`; `contains*`, `startsWith`, `endsWith`, `lower`, `title`, `trim`, `replace`, `split`, `slice`, `repeat`, `reverse` on text; `map`, `filter`, `reduce`, `join`, `unique`, `earliest`, `latest`, `sum`, `mean`, `median`, `stddev` on lists; `format`, `date`, `time`, `relative` on dates (see Dates); `abs`, `ceil`, `floor`, `toFixed` on numbers; and the file, link, object, tag and regular-expression methods.
 
 ### Math
 
@@ -191,16 +191,75 @@ List methods read the numbers in the list and skip everything else; an empty lis
 
 ### Dates
 
-Date arithmetic stays with durations: `date + "1d"`, `date - "2w"`, and `date - date` for a duration. Month and year steps keep the day of the month where it exists and otherwise land on the month's last day: `date("2026-01-31") + "1M"` is 28 February 2026, `date("2028-02-29") + "1y"` is 28 February 2029; days, hours and smaller units are added after that. `date()` reads `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm[:ss]` and the compact `YYYYMMDD[HHmm]`; a text in one of these shapes that names no real date (`date("2026-13-01")`) is an error, other text gives empty. A result beyond the representable range (about ±275 000 years) is the error `Invalid date: the result is out of range.`, and no cell ever shows an invalid date as digits.
+A date either has a time (`2026-05-14T08:30`) or is a whole day (`2026-05-14`). Both sort, compare and group on one time line: a whole day counts as its midnight, sorts before a time at that midnight, and stays its own group. A list's `earliest()` and `latest()` return the date as it is, so the earliest of two whole days is a whole day. Times are local to the realm's computer unless a formula names a time zone; `today()` is the current day and `now()` the current instant, the same in every row of one evaluation.
 
-| Signature | Returns | Edge behaviour |
+**Reading dates.** `date(text)` reads, and a date property accepts, these shapes; anything else is an error that names the text and the shapes, never a silent blank or a rolled-over day:
+
+| Text | Date |
+| --- | --- |
+| `2026-05-14`, `2026-5-4`, `20260514` | a whole day |
+| `2026-05-14T08:30`, `2026-05-14 08:30:15.250`, `202605140830` | a time on that day |
+| `2026-05-14T08:30:00Z`, `…+09:00`, `…+0200`, `…-05` | an instant given with its offset, shown in local time |
+| `2026-W20-4`, `2026W204`, `2026-W20` | ISO week date (Monday when the day is missing) |
+| `2026-134` | ISO ordinal date, day 134 of 2026 |
+| `14.05.2026`, `4. 5. 2026 18:45` | day.month.year |
+| `2026/05/14`, `14/05/2026`, `05/14/2026` | slashes; when day and month could swap (`03/04/2026`) the error asks for ISO or a pattern |
+| `May 14, 2026`, `14 May 2026`, `Thursday, May 14, 2026 8:30 pm`, `14th of May 2026`, `May 2026` | month names in English or the app language (`14. Mai 2026`), with an optional weekday, time and am/pm |
+| `today`, `tomorrow`, `yesterday`, `now` | relative to the evaluation |
+
+`date("2026-02-30")`, `date("2026-13-01")` and `date("2026-05-14T25:00")` are the error `Invalid argument in "date": expected a valid date such as "2026-05-14", given "2026-02-30".`; a date property holding such text stays text. `date("")` is empty. A result beyond the representable range (about ±275 000 years) is the error `Invalid date: the result is out of range.`; no cell ever shows an invalid date as digits.
+
+| Signature | Returns | Example → result |
 | --- | --- | --- |
-| `d.businessDaysUntil(other)` | Monday–Friday days from the earlier date (included) to the later one (excluded); negative when `other` is earlier | |
-| `d.addBusinessDays(n)` | date moved by `n` weekdays; a weekend start counts from the next (or previous) weekday | `n` must be a whole number up to ±1 000 000 |
-| `d.weekOfYear()`, `d.isoWeekYear()` | ISO 8601 week and its year (weeks start on Monday) | |
+| `date(text, pattern?)` | the text read as a date, in the shapes above or exactly in `pattern` (format tokens below) | `date("14/05/2026", "DD/MM/YYYY")` → `2026-05-14`; `date("1778740200", "X")` → `2026-05-14T08:30` |
+| `date(number)` | the date `number` milliseconds after 1970-01-01 UTC | `date(0)` → `1970-01-01T01:00` in Zurich |
+| `today()`, `now()` | the current day; the current date and time | |
+| `d.date()` | the day without its time | `date("2026-05-14T08:30").date()` → `2026-05-14` |
+| `d.time(timeZone?)` | the time of day as `HH:mm:ss`, optionally in another zone | `date("2026-05-14T08:30").time("Asia/Tokyo")` → `15:30:00` |
+| `d.format(pattern?, language?, timeZone?)` | text in `pattern`; without one as the cell shows the date (the realm's date and time format); `""` gives ISO 8601 with the offset | `d.format("dddd, D MMMM", "de")` → `Donnerstag, 14 Mai` |
+| `d.relative(language?)` | text relative to now in the app language: words for nearby days and seconds, then elapsed hours, days, weeks, months and years | `tomorrow`, `in 10 days`, `2 weeks ago`, `vor 3 Stunden` |
+| `d.year`, `d.month`, `d.day`, `d.hour`, `d.minute`, `d.second`, `d.millisecond` | the parts of the date (month 1–12) | |
+| `d.quarter`, `d.week`, `d.weekYear`, `d.weekday`, `d.dayOfYear`, `d.daysInMonth` | quarter 1–4, ISO week and its year, ISO weekday 1 (Monday) – 7 (Sunday), day of the year, days in the month | `date("2026-12-31").week` → `53`; `date("2028-02-10").daysInMonth` → `29` |
+| `d.weekOfYear()`, `d.isoWeekYear()` | ISO 8601 week and its year (weeks start on Monday) | `date("2027-01-01").isoWeekYear()` → `2026` |
+| `d.startOf(unit)`, `d.endOf(unit)` | first or last moment of the `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute` or `second` | a date without time stays date-only for day and longer units |
+| `d.isBefore(other, unit?)`, `d.isAfter(other, unit?)` | whether `d` is earlier or later, optionally compared by `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute` or `second` | `date("2026-05-14T07:00").isBefore(date("2026-05-14T08:30"), "day")` → `false` |
+| `d.isSame(other, unit?)` | same instant (a whole day is its midnight), or same unit | `date("2026-05-11").isSame(date("2026-05-17"), "week")` → `true` |
+| `d.isBetween(start, end, unit?)` | whether `d` lies between both ends, ends included, in either order | an unknown unit is an error naming the units |
+| `d.isToday()`, `d.isPast()`, `d.isFuture()` | compared with now; a whole day is past only from the next day and future from tomorrow | `today().isPast()` → `false` |
+| `d.isWeekend()` | Saturday or Sunday | |
+| `d.isBusinessDay(holidays?)` | Monday to Friday and not in `holidays` | |
+| `d.businessDaysUntil(other, holidays?)` | Monday–Friday days from the earlier date (included) to the later one (excluded), without the listed holidays; negative when `other` is earlier | `date("2026-12-21").businessDaysUntil(date("2027-01-04"), ["2026-12-24", "2026-12-25", "2026-12-31", "2027-01-01"])` → `6` |
+| `d.addBusinessDays(n, holidays?)` | date moved by `n` weekdays, each listed holiday on the way adding one more; a weekend start counts from the next (or previous) weekday, and a result on a holiday moves on to the next business day | `n` must be a whole number up to ±1 000 000; a holiday that is not a date is an error naming it |
 | `d.age()` | whole years from `d` until today | negative for a future date |
 | `d.diff(other, unit?)` | whole `years`, `months`, `weeks`, `days` (default), `hours`, `minutes` or `seconds` of `d − other`, truncated towards zero | months and years follow the calendar (Jan 31 → Feb 28 is one month); another unit is an error |
-| `d.startOf(unit)`, `d.endOf(unit)` | first or last moment of the `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute` or `second` | a date without time stays date-only for day and longer units |
+| `d.until(other)` | the duration from `d` to `other`, the same as `other - d` | `date("2026-05-14").until(date("2027-07-20"))` → `1 year 2 months 6 days` |
+
+`holidays` is a list of dates or date texts (`["2026-12-25", date("2026-12-26")]`); duplicates count once and their times are ignored.
+
+**Format tokens** for `format` and patterns: `YYYY` `YY` year, `Q` `Qo` quarter, `M` `MM` `Mo` `MMM` `MMMM` month, `D` `DD` `Do` day, `DDD` `DDDD` `DDDo` day of the year, `d` `do` `dd` `ddd` `dddd` weekday (`d` 0 = Sunday), `E` ISO weekday (1 = Monday), `e` 0 = Monday, `W` `WW` `Wo` `GGGG` `GG` ISO week and its year (`w` `ww` `wo` `gggg` `gg` the same), `H` `HH` `h` `hh` `k` `kk` hour (24, 12, 1–24), `m` `mm` minute, `s` `ss` second, `S` `SS` `SSS` fractions, `A` `a` AM/PM, `Z` `ZZ` offset (`+02:00`, `+0200`), `X` `x` Unix seconds and milliseconds, `L` `LL` `LLL` `LLLL` `l` `ll` `lll` `llll` the language's own date formats. Text in `[brackets]` is kept as written. Names, ordinals and `L` formats follow `language` or the app language (`"de"`, `"fr-CH"`, `"zh-CN"`); `timeZone` is an IANA zone such as `"Asia/Tokyo"` or `"UTC"`. An unknown language or zone is an error that names it.
+
+**Durations.** `"2d"`, `"3h 30m"`, `"2 weeks and 3 days"`, `"1y2M"`, `"1.5d"`, `"1,5 h"`, `"1:30"` (hours and minutes, `"1:30:15.5"` with seconds), ISO 8601 `"P1Y2M3DT4H5M6S"` and `"P2W"` are durations; a leading minus negates the whole text (`"-1d 2h"`). Units: `y`/`year(s)`, `M`/`month(s)`, `w`/`week(s)`, `d`/`day(s)`, `h`/`hr(s)`/`hour(s)`, `m`/`min(s)`/`minute(s)`, `s`/`sec(s)`/`second(s)`, `ms`/`millisecond(s)`; `M` is months and `m` minutes. Text that is not a duration is an error: `date + "1 fortnight"` says `Invalid duration "1 fortnight" after "+": …`, and so does `duration("abc")`; to join a date and text, start with the text (`"Due " + date`) or use `.toString()`.
+
+Adding a duration works on the calendar for years, months, weeks and days and on the clock for hours and smaller units:
+
+- Month and year steps keep the day of the month where it exists and otherwise land on the month's last day: `date("2026-01-31") + "1M"` is `2026-02-28`, `+ "1M" + "1M"` is `2026-03-28`, `date("2028-02-29") + "1y"` is `2029-02-28` and `- "1y"` is `2027-02-28`.
+- A day keeps the clock time across a daylight-saving change, 24 hours are 24 real hours: in Zurich `date("2026-03-28T12:00") + "1d"` is `2026-03-29T12:00` and `+ "24h"` is `2026-03-29T13:00`; on 25 October `+ "24h"` gives `11:00`.
+- Fractions spill into the next unit: `+ "1.5d"` adds one day and 12 hours.
+- A date plus a duration with a time part becomes a date with time; a date minus date text (`d - "2026-05-01"`) is their difference.
+
+`date − date` is a duration that reads in calendar terms and keeps its two ends: `date("2026-12-24") - date("2026-05-14")` shows `7 months 10 days`, `date("2026-12-21T08:40:00+09:00") - date("2026-12-20T13:05:00+01:00")` shows `11 hours 35 minutes`, an earlier minus a later date `-7 months 10 days`, and equal instants `0 seconds`. Adding it back to the first date gives exactly the second. Between two whole days the difference is whole calendar days (`.days` is `224`, also across a daylight-saving change); between times it is the elapsed time (`.hours` of 28 March 12:00 to 29 March 12:00 is `23`).
+
+| Signature | Returns | Example → result |
+| --- | --- | --- |
+| `duration(text)`, `duration(ms)` | a duration from text or milliseconds | `duration("36h")` → `1 day 12 hours` |
+| `du.years`, `du.months`, `du.weeks`, `du.days`, `du.hours`, `du.minutes`, `du.seconds`, `du.milliseconds` | the whole length in that unit, with fractions; months and years follow the calendar from the start of a difference (otherwise from now) | `duration("90m").hours` → `1.5` |
+| `du.format(pattern?, language?)` | readable text in the app language or `language`; with a pattern of `y`, `M`, `w`, `d`, `h`, `m`, `s`, `S` (doubled for two digits) where the largest unit takes the rest | `duration("26h 30m").format("h:mm")` → `26:30`; `.format("", "de")` → `1 Tag 2 Stunden 30 Minuten` |
+| `du.iso()` | ISO 8601 text | `duration("-90m").iso()` → `-PT1H30M` |
+| `du.abs()` | the duration without its minus sign | |
+| `du.isEmpty()` | whether it is zero | |
+| `number(du)` | its length in milliseconds | `number(duration("1m"))` → `60000` |
+
+Durations add and subtract (`duration("2h") + "30m"` → `2 hours 30 minutes`), multiply and divide by numbers (`duration("1d") / 2` → `12 hours`), divide by each other to a number (`duration("3h") / duration("1h")` → `3`), compare by length (`duration("1d") == "24h"` is `true`), and sort and group by length. A duration plus a plain number, or division by zero, is an error. A duration cell shows readable text with every unit down to seconds (milliseconds only below a minute) in the app language. Lists of durations have `sum`, `mean`, `median`, `min` and `max`, and a duration column offers the table summaries **Sum**, **Average**, **Min**, **Max** and **Median**.
 
 ### Number formatting
 

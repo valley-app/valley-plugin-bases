@@ -6,13 +6,15 @@ import {
   type ValleyPluginModule,
 } from '@valley/plugin-sdk'
 import { React, initRuntime } from './runtime'
-import BaseEditor from './BaseEditor'
+import BaseEditor, { fenceOptions } from './BaseEditor'
 import { createBase, EMPTY_BASE } from './files'
 import { stores } from './store'
 import css from './styles'
 import { registerEditorDetails } from './editorViews'
 import { registerActiveBaseCommands, registerBaseViewCommands } from './viewActions'
 import { initLocalization, uiText } from './localization'
+import { setDateSettings } from './engine/dates'
+import { displayDateValue } from './cells'
 
 export function register(api: ValleyPluginApi): () => Promise<void> {
   const failureMessage = (error: { message: string; localized?: { key: string; values?: Record<string, unknown> } }): string => {
@@ -22,6 +24,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
   const session = initRuntime(api)
   const documents = stores(session)
   initLocalization(api)
+  setDateSettings(() => ({ language: api.ui.language(), display: displayDateValue }))
   const style = document.createElement('style')
   style.textContent = css
   document.head.append(style)
@@ -85,7 +88,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
       (code, el, context) =>
         api.ui.renderReact(
           el,
-          <BaseEditor editableSource={Boolean(context.path)} relPath={context.path ?? 'Embedded.base'} thisPath={context.path ?? undefined} source={code} />,
+          <BaseEditor editableSource={Boolean(context.path)} relPath={context.path ?? 'Embedded.base'} thisPath={context.path ?? undefined} source={code} embedOptions={fenceOptions(context.meta)} />,
         ),
       {
         examples: [

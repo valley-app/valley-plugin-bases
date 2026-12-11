@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { createRoot } from 'react-dom/client'
-import BaseEditor, { embedSize } from '../src/BaseEditor'
+import BaseEditor, { embedFull, embedSize, fenceOptions } from '../src/BaseEditor'
 import { register } from '../src/index'
 
 const SOURCE = 'views:\n  - type: table\n    name: Table\n    order: [file.name]\n  - type: calendar\n    name: Schedule\n    startDate: note.start\n'
@@ -45,6 +45,46 @@ describe('embed size', () => {
     await waitFor(() => expect(tab.surface()).toBeTruthy())
     expect(tab.surface().classList.contains('is-embedded')).toBe(false)
     expect(tab.surface().getAttribute('style')).toBeNull()
+  })
+
+  it('reads the full token from embed options and fence words', () => {
+    expect(embedFull(['full'])).toBe(true)
+    expect(embedFull(['Alias', ' FULL '])).toBe(true)
+    expect(embedFull(['400'])).toBe(false)
+    expect(embedFull(undefined)).toBe(false)
+    expect(fenceOptions('full')).toEqual(['full'])
+    expect(fenceOptions('  full   400 ')).toEqual(['full', '400'])
+    expect(fenceOptions('')).toBeUndefined()
+    expect(fenceOptions(null)).toBeUndefined()
+  })
+
+  it('shows a full embed without a height cap or a vertical scroller, and ignores a size beside full', async () => {
+    const full = mount({ thisPath: 'Note.md', embedded: true, embedOptions: ['full', '400'] })
+    await waitFor(() => expect(full.surface().classList.contains('is-full')).toBe(true))
+    expect(full.surface().classList.contains('has-embed-size')).toBe(false)
+    expect(full.surface().getAttribute('style')).toBeNull()
+    full.unmount()
+    const tab = mount({ embedOptions: ['full'] })
+    await waitFor(() => expect(tab.surface()).toBeTruthy())
+    expect(tab.surface().classList.contains('is-full')).toBe(false)
+    const { default: css } = await import('../src/styles')
+    const text = String(css)
+    expect(text).toContain('.base-surface.is-embedded.is-full { max-height:none; }')
+    expect(text).toMatch(/\.base-surface\.is-full \.base-view:not\(\.base-calendar-view\) \{[^}]*overflow-y:hidden/)
+  })
+
+  it('passes the words after base in a fence to the block as embed options', async () => {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Note.md': '```base full\nviews: []\n```\n' }, indexEntries: [] })
+    let renderer: ((code: string, el: HTMLElement, context: { path: string | null; meta: string | null }) => unknown) | undefined
+    vi.spyOn(mock.api.markdown, 'registerCodeBlockRenderer').mockImplementation(((language: string, render: typeof renderer) => { if (language === 'base') renderer = render; return () => {} }) as never)
+    const renderReact = vi.spyOn(mock.api.ui, 'renderReact').mockImplementation((() => () => {}) as never)
+    register(mock.api)
+    const element = document.createElement('div')
+    renderer?.('views: []\n', element, { path: 'Note.md', meta: 'full' })
+    const node = renderReact.mock.lastCall?.[1] as React.ReactElement<{ embedOptions?: string[] }>
+    expect(node.props.embedOptions).toEqual(['full'])
+    renderer?.('views: []\n', element, { path: 'Note.md', meta: null })
+    expect((renderReact.mock.lastCall?.[1] as React.ReactElement<{ embedOptions?: string[] }>).props.embedOptions).toBeUndefined()
   })
 
   it('lets a sized calendar embed fill the requested height', async () => {

@@ -277,6 +277,25 @@ describe.each(PLACES)('wide table windowing (%s)', (place) => {
 })
 
 describe('windowing scroll contexts', () => {
+  it('measures the window of the frame the view renders in, not the window the plugin code runs in', async () => {
+    const real = window
+    const frame = new Proxy(real, { get: (target, key) => key === 'innerHeight' ? 768 : ((value) => typeof value === 'function' ? value.bind(target) : value)(Reflect.get(target, key)) })
+    vi.spyOn(document, 'defaultView', 'get').mockReturnValue(frame as Window & typeof globalThis)
+    const own = Object.getOwnPropertyDescriptor(real, 'innerHeight')
+    Object.defineProperty(real, 'innerHeight', { value: 0, configurable: true })
+    try {
+      const { container } = mount('standalone')
+      await ready(container)
+      scrollView(container, 150_000)
+      const ids = rowIds(container)
+      expect(ids).toContain('Notes/N5000.md')
+      expect(ids).not.toContain('Notes/N0.md')
+    } finally {
+      if (own) Object.defineProperty(real, 'innerHeight', own)
+      else delete (real as { innerHeight?: number }).innerHeight
+    }
+  }, 20_000)
+
   it('follows the note scroller around a code block that is only partly visible', async () => {
     const { container } = mount('code block')
     await ready(container)

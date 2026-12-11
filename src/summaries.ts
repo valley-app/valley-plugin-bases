@@ -23,6 +23,7 @@ export function summaryNamesFor(values: unknown[]): string[] {
   const sample = values.find((value) => value !== null && value !== undefined) as BaseCell | undefined
   if (typeof sample === 'number' || (sample && typeof sample === 'object' && sample.__baseValue === 'number')) return ['Average', 'Min', 'Max', 'Sum', 'Range', 'Median', 'Stddev', 'Variance', 'P25', 'P75', 'P90', ...ANY]
   if (sample && typeof sample === 'object' && sample.__baseValue === 'date') return ['Earliest', 'Latest', 'Range', ...ANY]
+  if (sample && typeof sample === 'object' && sample.__baseValue === 'duration') return ['Sum', 'Average', 'Min', 'Max', 'Median', ...ANY]
   if (typeof sample === 'boolean') return ['Checked', 'Unchecked', ...ANY]
   return ANY
 }

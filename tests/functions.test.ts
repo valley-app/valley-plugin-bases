@@ -572,7 +572,7 @@ describe('function descriptions', () => {
   })
 
   it('keeps German umlauts and every description on one line', () => {
-    expect(de['bases.fn.list.max']).toBe('Die größte Zahl der Liste.')
+    expect(de['bases.fn.list.max']).toBe('Die größte Zahl der Liste oder die längste Dauer.')
     for (const catalog of Object.values(catalogs)) {
       for (const [key, text] of Object.entries(catalog)) if (key.startsWith('bases.fn.')) expect(text).not.toMatch(/[\n\uFFFD]/)
     }

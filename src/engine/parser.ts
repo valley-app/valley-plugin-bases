@@ -122,7 +122,12 @@ class Parser {
   }
 
   private parseChain(minPrec: number): Node {
-    let left = this.parseUnary()
+    return this.continueChain(this.parseUnary(), minPrec)
+  }
+
+  /** Binary operators after `left`, down to `minPrec`. */
+  private continueChain(first: Node, minPrec: number): Node {
+    let left = first
     for (;;) {
       const tok = this.peek()
       if (!tok || tok.t !== 'op') break
@@ -134,14 +139,33 @@ class Parser {
     return left
   }
 
+  /**
+   * Signs and opening brackets in front of an operand are collected on a list instead of the call stack, so
+   * `((((1))))` and `----1` nest as deep as the limit allows whatever stack the host leaves; each still counts
+   * towards that limit.
+   */
   private parseUnary(): Node {
-    const tok = this.peek()
-    if (tok && tok.t === 'op' && (tok.v === '-' || tok.v === '+' || tok.v === '!')) {
-      this.next()
-      if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
-      try { return { k: 'unary', op: tok.v, arg: this.parseUnary() } } finally { this.depth-- }
-    }
-    return this.parsePostfix(this.parsePrimary())
+    const prefixes: string[] = []
+    const base = this.depth
+    try {
+      for (;;) {
+        const tok = this.peek()
+        if (!tok || tok.t !== 'op' || !['-', '+', '!', '('].includes(tok.v)) break
+        this.next()
+        if (++this.depth > MAX_NESTING) throw new FormulaSyntaxError('Expression is nested too deeply')
+        prefixes.push(tok.v)
+      }
+      let node = this.parsePostfix(this.parsePrimary())
+      for (let index = prefixes.length - 1; index >= 0; index--) {
+        const prefix = prefixes[index]
+        this.depth--
+        if (prefix !== '(') { node = { k: 'unary', op: prefix, arg: node }; continue }
+        node = this.continueChain(node, 0)
+        if (this.next()?.v !== ')') throw new Error('Expected )')
+        node = this.parsePostfix(node)
+      }
+      return node
+    } finally { this.depth = base }
   }
 
   private parsePrimary(): Node {
@@ -184,11 +208,6 @@ class Parser {
       }
       if (this.next()?.v !== ']') throw new Error('Expected ]')
       return { k: 'array', items }
-    }
-    if (tok.v === '(') {
-      const inner = this.parseExpr(0)
-      if (this.next()?.v !== ')') throw new Error('Expected )')
-      return inner
     }
     throw new Error(`Unexpected token ${tok.v}`)
   }

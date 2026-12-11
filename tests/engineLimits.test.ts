@@ -67,6 +67,18 @@ describe('formula engine limits', () => {
     expect(formulaProblem(nestIf(1000))).toBeNull()
   })
 
+  it('reads and evaluates deep brackets and signs with almost no stack left', async () => {
+    const { evaluateValue, NULL } = await import('../src/engine/values')
+    const scope = { realm: { resolve: () => null, backlinks: () => [] }, today: new Date(2026, 0, 1), identifier: () => NULL }
+    const sources = [`${'('.repeat(1400)}1${')'.repeat(1400)}`, `${'-'.repeat(1400)}1`, `${'(-'.repeat(700)}1${')'.repeat(700)}`, `(((2 + 3) * -(4)) - +(1)) + if(!(!(true)), 0, 1)`]
+    const near = <T,>(depth: number, run: () => T): T => (depth <= 0 ? run() : near(depth - 1, run))
+    const fits = (depth: number): boolean => { try { near(depth, () => 0); return true } catch { return false } }
+    let low = 0, high = 1 << 22
+    while (high - low > 1) { const mid = (low + high) >> 1; if (fits(mid)) low = mid; else high = mid }
+    // A thousand small frames short of this worker's limit: far less than one frame per bracket.
+    expect(near(low - 1000, () => sources.map((source) => evaluateValue(source, scope).toString()))).toEqual(['1', '1', '1', '-21'])
+  })
+
   it('reports absurd nesting as a clear error without a crash', () => {
     const formulas = { parens: `${'('.repeat(100000)}1${')'.repeat(100000)}`, negated: `${'-'.repeat(100000)}1`, calls: `${'abs('.repeat(100000)}1${')'.repeat(100000)}`, list: `${'['.repeat(100000)}1${']'.repeat(100000)}` }
     const result = cells(formulas)

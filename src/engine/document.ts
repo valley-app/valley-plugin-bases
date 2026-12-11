@@ -65,7 +65,7 @@ export const WIDGET_ICONS: Record<string, string> = {
   multitext: 'list', tags: 'tags', aliases: 'forward', file: 'file', folder: 'folder', unknown: 'file-question',
 }
 
-const DATETIME = /^\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d$/
+const DATETIME = /^\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d(:[0-5]\d(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/
 const DATE = /^\d{4}-[01]\d-[0-3]\d$/
 
 /** Type inferred from one raw frontmatter value. */
@@ -86,7 +86,7 @@ export function widgetAccepts(widget: string, value: unknown): boolean {
     case 'checkbox': return typeof value === 'boolean'
     case 'number': return typeof value === 'number'
     case 'date': return !value || (typeof value === 'string' && DATE.test(value))
-    case 'datetime': return !value || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(value))
+    case 'datetime': return !value || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(value))
     case 'multitext': case 'tags': case 'aliases':
       return typeof value === 'string' || (Array.isArray(value) && value.filter((v) => v != null).every((v) => typeof v === 'string'))
     case 'text': case 'file': case 'folder': return typeof value === 'string'
@@ -100,6 +100,7 @@ export function cellWidget(property: string, value: unknown, propertyWidget: str
   const fixed = assigned ?? RESERVED_WIDGETS[property.toLowerCase()]
   if (fixed && (value === null || value === undefined || widgetAccepts(fixed, value))) return fixed
   if (value === null || value === undefined) return propertyWidget
+  if (propertyWidget === 'text' && typeof value === 'string') return 'text'
   return valueWidget(value)
 }
 
@@ -678,7 +679,7 @@ export function* evaluationSteps(content: string, relPath: string, entries: read
       values.push(valueOf(row, id))
       if (values.length % STEP === 0) yield
     }
-    const sample = values.find((value) => !(value instanceof NullValue))
+    const sample = values.find((value) => !(value instanceof NullValue) && !(value instanceof ErrorValue))
     const formula = Object.hasOwn(summaryDefs, summaryName) ? summaryDefs[summaryName] : summaryFormulasFor(sample)[summaryName]
     if (!formula) return null
     return serializeValue(evaluateValue(formula, summaryScope(values, realm, today)), realm)

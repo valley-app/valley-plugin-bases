@@ -48,16 +48,36 @@ export function formatTime(date: Date): string {
   return `${hours}:${pad(date.getMinutes())} ${date.getHours() < 12 ? 'AM' : 'PM'}`
 }
 
-/** Parse `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm[:ss]` as a local date. */
+/** Parse `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm[:ss[.fff]]` as a local date; a time with `Z` or an offset is that instant in local time. */
 export function parseLocalDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(value)
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}(?::?\d{2})?)?)?/.exec(value)
   if (!match) return null
-  return calendarDate(+match[1], +match[2], +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
+  const local = calendarDate(+match[1], +match[2], +match[3], +(match[4] ?? 0), +(match[5] ?? 0), +(match[6] ?? 0))
+  const zone = match[7]
+  if (!local || !zone) return local
+  const digits = zone.replace(':', '')
+  const offset = zone === 'Z' ? 0 : (zone[0] === '-' ? -1 : 1) * (Number(digits.slice(1, 3)) * 60 + Number(digits.slice(3, 5) || 0))
+  const wall = Date.UTC(2000, 0, 1, local.getHours(), local.getMinutes(), local.getSeconds()) - Date.UTC(2000, 0, 1)
+  const utcDay = new Date(0)
+  utcDay.setUTCFullYear(+match[1], +match[2] - 1, +match[3])
+  return new Date(utcDay.getTime() + wall - offset * 60_000)
+}
+
+/** The local `YYYY-MM-DDTHH:mm` a date-and-time editor starts from. */
+export function editorDateTime(raw: string): string {
+  if (!/[T ]\d{2}:\d{2}.*(Z|[+-]\d{2}(:?\d{2})?)$/.test(raw)) return raw.replace(' ', 'T').slice(0, 16)
+  const date = parseLocalDate(raw)
+  if (!date) return raw.replace(' ', 'T').slice(0, 16)
+  return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 export function displayDate(value: string, time: boolean): string {
   const date = parseLocalDate(value)
-  if (!date) return value
+  return date ? displayDateValue(date, time) : value
+}
+
+/** A date as cells show it: Valley's date format, then the time in its 12- or 24-hour clock. */
+export function displayDateValue(date: Date, time: boolean): string {
   const day = formatDate(date, api.getState().dateFormat || 'yyyy-mm-dd')
   return time ? `${day} ${formatTime(date)}` : day
 }
@@ -401,7 +421,7 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
   const { error, commit } = useCommit(onSave)
   const time = widget === 'datetime'
   const raw = typeof value === 'string' ? value : ''
-  const inputValue = time ? raw.replace(' ', 'T').slice(0, 16) : raw.slice(0, 10)
+  const inputValue = time ? editorDateTime(raw) : raw.slice(0, 10)
   const anchor = React.useRef<HTMLSpanElement>(null)
   const picker = React.useRef<AbortController | null>(null)
   const latest = React.useRef({ raw, inputValue, editing, commit, onEditingChange })
@@ -428,7 +448,7 @@ function DateEditor({ widget, value, label, readonly, onSave, editing, onEditing
         const current = latest.current
         if (current.editing) current.onEditingChange(false)
         if (next === null) return
-        const picked = pickedDateValue(next, time, current.raw)
+        const picked = pickedDateValue(next, time, current.inputValue)
         if (picked !== start) current.commit(picked || null)
       })
     // The picker opens once per edit; the value it starts from is the one shown when editing began.
