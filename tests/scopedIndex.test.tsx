@@ -115,3 +115,13 @@ it('tells the user when the file-context New base cannot create a base', async (
   await act(async () => { await context.run('Grove') })
   expect(mock.api.ui.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Could not create the base', actions: [{ label: 'Close', value: 'close' }] }))
 })
+
+it('shows an index failure without offering to retry a save that never failed', async () => {
+  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Big.base': 'views:\n  - type: table\n    name: Big\n' } })
+  vi.spyOn(mock.api.index, 'observe').mockRejectedValue(new Error('Scoped index retention limit exceeded'))
+  cleanups.push(register(mock.api))
+  const mounted = render(<BaseEditor relPath="Big.base" />)
+  cleanups.push(mounted.unmount)
+  expect(await screen.findByText('Scoped index retention limit exceeded')).toBeTruthy()
+  expect(mounted.container.querySelector('.base-error button')).toBeNull()
+})

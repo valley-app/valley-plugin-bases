@@ -59,7 +59,7 @@ export function embedSize(options: readonly string[] | undefined): { width?: num
 export default function BaseEditor(props: BaseEditorProps) {
   const controller = useBaseController(props)
   const { relPath, source } = props
-  const { store, snapshot, doc, view, readonly, search, setSearch, searchOpen, setSearchOpen, error, rows } = controller
+  const { store, snapshot, doc, view, readonly, search, setSearch, searchOpen, setSearchOpen, error, saveFailed, rows } = controller
   const embedded = source !== undefined || Boolean(props.embedded) || Boolean(props.thisPath && props.thisPath !== relPath)
   const size = embedded ? embedSize(props.embedOptions) : null
   const sourceView = useSourceView(relPath, props.tab?.id, embedded, controller)
@@ -165,7 +165,7 @@ export default function BaseEditor(props: BaseEditorProps) {
       {(snapshot?.error || error) && (
         <div className="base-error" role="alert">
           <p>{snapshot?.error || error}</p>
-          {snapshot?.file && <button type="button" className="base-toolbar-button" onClick={() => void controller.flushSource()?.catch(() => {})}>{text('retry')}</button>}
+          {snapshot?.file && (snapshot.error || saveFailed) && <button type="button" className="base-toolbar-button" onClick={() => void controller.flushSource()?.catch(() => {})}>{text('retry')}</button>}
         </div>
       )}
       {sourceView && <div className="base-source-editor" data-plugin-widget-layout="fill"><CodeEditor value={snapshot?.content ?? ''} relPath={relPath} language="yaml" readOnly={readonly} ariaLabel={text('sourceEditor')} onChange={controller.editSource} onSave={async () => { if (!store || readonly) return false; try { await controller.flushSource(); return true } catch { return false } }} /></div>}
