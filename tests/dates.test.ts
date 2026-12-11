@@ -606,6 +606,16 @@ describe('dates and durations in bases', () => {
   })
 })
 
+describe('earliest and latest', () => {
+  it('keep a whole day a whole day', () => {
+    expect(value('[date("2026-05-14T08:30"), date("2026-05-14")].earliest()')).toBe('2026-05-14')
+    expect(value('[date("2026-05-14T08:30"), date("2026-05-14")].latest()')).toBe('2026-05-14T08:30:00')
+    expect(value('[date("2026-05-14T00:00"), date("2026-05-14")].latest()')).toBe('2026-05-14T00:00:00')
+    expect(value('["2026-01-02", date("2026-01-01T09:00"), 3].earliest()')).toBe('2026-01-01T09:00:00')
+    expect(value('[1, "x"].earliest()')).toBeNull()
+  })
+})
+
 describe('documented examples', () => {
   it.each([
     ['date(0)', '1970-01-01T01:00:00'],

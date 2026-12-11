@@ -104,10 +104,14 @@ export class ListValue extends ObjectLike {
     return out
   }
   dates(): Date[] {
-    const out: Date[] = []
+    return this.dateValues().map((value) => value.date)
+  }
+  /** The items that are dates or date texts, as dates that keep whether they have a time. */
+  dateValues(): DateValue[] {
+    const out: DateValue[] = []
     for (const item of this.data) {
       const date = typeof item === 'string' ? DateValue.parse(item) : item instanceof StringValue ? DateValue.parse(item.data) : item instanceof DateValue ? item : null
-      if (date) out.push(date.date)
+      if (date) out.push(date)
     }
     return out
   }
@@ -949,13 +953,15 @@ define(N, 'format', [p('self', N), opt('locale', S)], (_c, n, locale) =>
   formatNumber('format', (n as NumberValue).data, locale, { maximumFractionDigits: 20 }, () => invalidArgument('format', 'a locale such as "en" or "de-CH"', locale?.toString())))
 
 define(L, 'isEmpty', [p('self', L)], (_c, l) => bool((l as ListValue).length() === 0))
+// The earliest or latest date as it is: a whole day stays a whole day, and comes before a time at its midnight.
+const dateOrder = (a: DateValue, b: DateValue): number => a.date.getTime() - b.date.getTime() || Number(a.time) - Number(b.time)
 define(L, 'earliest', [p('self', L)], (_c, l) => {
-  const dates = (l as ListValue).dates()
-  return dates.length ? new DateValue(dates.reduce((a, b) => (b < a ? b : a))) : NULL
+  const dates = (l as ListValue).dateValues()
+  return dates.length ? dates.reduce((a, b) => (dateOrder(b, a) < 0 ? b : a)) : NULL
 })
 define(L, 'latest', [p('self', L)], (_c, l) => {
-  const dates = (l as ListValue).dates()
-  return dates.length ? new DateValue(dates.reduce((a, b) => (b > a ? b : a))) : NULL
+  const dates = (l as ListValue).dateValues()
+  return dates.length ? dates.reduce((a, b) => (dateOrder(b, a) > 0 ? b : a)) : NULL
 })
 define(L, 'median', [p('self', L)], (_c, l) => (l as ListValue).median())
 define(L, 'mean', [p('self', L)], (_c, l) => (l as ListValue).mean())

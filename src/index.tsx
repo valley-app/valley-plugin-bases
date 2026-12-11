@@ -6,7 +6,7 @@ import {
   type ValleyPluginModule,
 } from '@valley/plugin-sdk'
 import { React, initRuntime } from './runtime'
-import BaseEditor from './BaseEditor'
+import BaseEditor, { fenceOptions } from './BaseEditor'
 import { createBase, EMPTY_BASE } from './files'
 import { stores } from './store'
 import css from './styles'
@@ -88,7 +88,7 @@ export function register(api: ValleyPluginApi): () => Promise<void> {
       (code, el, context) =>
         api.ui.renderReact(
           el,
-          <BaseEditor editableSource={Boolean(context.path)} relPath={context.path ?? 'Embedded.base'} thisPath={context.path ?? undefined} source={code} />,
+          <BaseEditor editableSource={Boolean(context.path)} relPath={context.path ?? 'Embedded.base'} thisPath={context.path ?? undefined} source={code} embedOptions={fenceOptions(context.meta)} />,
         ),
       {
         examples: [

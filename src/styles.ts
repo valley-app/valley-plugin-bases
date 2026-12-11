@@ -4,6 +4,9 @@ const css = `
 .base-surface { --base-row-height: 30px; --base-cell-padding: 8px; --base-font-size: var(--small-font-size, 0.8125rem); --base-border: var(--border-light, var(--border-medium));
   position:relative; display:flex; flex-direction:column; min-height:0; height:100%; color:var(--text-color); background:var(--surface-color-alt); font-size:var(--base-font-size); container-type:inline-size; }
 .base-surface.is-embedded { height:auto; max-height:600px; box-sizing:border-box; border:1px solid var(--base-border); border-radius:var(--radius-sm); }
+/* A full embed grows with every row; its view keeps only a horizontal scroller for wide tables. */
+.base-surface.is-embedded.is-full { max-height:none; }
+.base-surface.is-full .base-view:not(.base-calendar-view) { flex:0 0 auto; overflow-y:hidden; scrollbar-gutter:auto; }
 .base-source-editor { flex:1; min-height:0; display:flex; overflow:hidden; }
 .base-source-editor > * { flex:1; min-width:0; min-height:0; }
 .base-icon { flex:0 0 auto; display:block; }

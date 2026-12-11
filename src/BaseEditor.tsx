@@ -56,12 +56,22 @@ export function embedSize(options: readonly string[] | undefined): { width?: num
   return null
 }
 
+/** The `full` embed token: the embed shows every row at its full height, without a scroller of its own. */
+export const embedFull = (options: readonly string[] | undefined): boolean => Boolean(options?.some((option) => option.trim().toLowerCase() === 'full'))
+
+/** Options of a ```` ```base ```` fence: the words after `base`, such as `full` or `400`. */
+export const fenceOptions = (meta: string | null | undefined): string[] | undefined => {
+  const options = meta?.split(/\s+/).filter(Boolean)
+  return options?.length ? options : undefined
+}
+
 export default function BaseEditor(props: BaseEditorProps) {
   const controller = useBaseController(props)
   const { relPath, source } = props
   const { store, snapshot, doc, view, readonly, search, setSearch, searchOpen, setSearchOpen, error, saveFailed, rows } = controller
   const embedded = source !== undefined || Boolean(props.embedded) || Boolean(props.thisPath && props.thisPath !== relPath)
-  const size = embedded ? embedSize(props.embedOptions) : null
+  const full = embedded && embedFull(props.embedOptions)
+  const size = embedded && !full ? embedSize(props.embedOptions) : null
   const sourceView = useSourceView(relPath, props.tab?.id, embedded, controller)
   const CodeEditor = api.ui.CodeEditor
   const popover = usePopover(controller.guardInput, controller.setPopoverDraft)
@@ -135,7 +145,7 @@ export default function BaseEditor(props: BaseEditorProps) {
   const filterActive = Boolean(view && view.filters !== undefined && view.filters !== null)
   const filterError = view?.filterError ? text('filterError', { expression: view.filterError.expression, message: view.filterError.message }) : undefined
   return (
-    <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}${size ? ' has-embed-size' : ''}`} style={size ? { height: size.height, maxHeight: size.height, width: size.width, maxWidth: size.width ? '100%' : undefined } : undefined} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
+    <div ref={controller.editorRoot} className={`base-surface${embedded ? ' is-embedded' : ''}${full ? ' is-full' : ''}${size ? ' has-embed-size' : ''}`} style={size ? { height: size.height, maxHeight: size.height, width: size.width, maxWidth: size.width ? '100%' : undefined } : undefined} data-base-path={relPath} onInputCapture={controller.guardInput} onChangeCapture={controller.guardInput} onFocusCapture={controller.guardInput} onBlurCapture={controller.guardInput} onPointerDownCapture={controller.guardInput} onKeyDownCapture={controller.guardInput}>
       {!sourceView && view && (
         <div className="base-header">
           <div ref={toolbarRef} className={`base-toolbar${compact ? ' is-compact' : ''}`}>
