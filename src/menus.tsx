@@ -9,6 +9,7 @@ import { useBaseViewActions, useLiveBaseController, noValue, stringValue } from 
 import { baseResultTable, controllerActions, csvTable, markdownTable, tabSeparatedTable } from './controllerActions'
 import { uiText } from './localization'
 import { FormulaInput } from './FormulaInput'
+import { WEEK_DAYS, weekStartIndex } from './calendarLayout'
 
 const VIEW_ICONS: Record<string, string> = { table: 'table', cards: 'layout-grid', list: 'list', map: 'map', kanban: 'square-kanban', calendar: 'calendar' }
 export const viewIcon = (type: string | undefined): string => VIEW_ICONS[type ?? 'table'] ?? 'file-question'
@@ -140,8 +141,8 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
           ))}
           <div className="base-option">
             <span className="base-option-label">{text('calendarWeekStart')}</span>
-            <Picker label={text('calendarWeekStart')} value={raw.weekStartDay === 'sunday' ? 'sunday' : 'monday'} disabled={readonly}
-              options={[{ value: 'monday', label: text('calendarMonday') }, { value: 'sunday', label: text('calendarSunday') }]}
+            <Picker label={text('calendarWeekStart')} value={WEEK_DAYS[weekStartIndex(raw.weekStartDay)]} disabled={readonly}
+              options={[...WEEK_DAYS.slice(1), WEEK_DAYS[0]].map((day) => ({ value: day, label: text(`calendar${day[0].toUpperCase()}${day.slice(1)}`) }))}
               onChange={(weekStartDay) => update({ weekStartDay })} />
           </div>
         </>

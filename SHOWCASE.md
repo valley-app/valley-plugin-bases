@@ -11,7 +11,7 @@ A `.base` file describes which notes to include and how to show them. Each note'
 - **Table**, **cards**, **list**, **map**, **kanban** and **calendar** layouts, each saved as a named view.
 - Cover images on cards come straight from a note property.
 - **Kanban boards** turn any property into columns: drag a card to change its status, drag columns to reorder them, and add a note straight into a column.
-- **Calendars** place notes by any date property in month, week or day view, each event showing the properties you choose, such as mood, sleep and a habit checkbox in a daily log: drag an event to reschedule it, drag its edge to change the end, and click an empty day to add a dated note.
+- **Calendars** place notes by any date property in month, week or day view, each event showing the properties you choose, such as mood, sleep and a habit checkbox in a daily log: drag an event to reschedule it, drag its edge to change the end, click an empty day to add a dated note, start the week on any day, reach every event of a busy day through **+n more**, and right-click an event for the same file actions as in the table.
 - **Formula editor** with suggestions for properties and functions, live signatures and clear error messages while you type.
 - Sort, group, filter and choose visible properties from the toolbar.
 - **Give a property a type** from its column header (text, list, number, checkbox, date, date and time); values that do not fit stay visible and are marked.
