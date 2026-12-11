@@ -235,7 +235,7 @@ const css = `
 .base-calendar-event { position:relative; z-index:1; display:flex; flex-direction:column; align-items:stretch; min-width:0; min-height:18px; margin:1px 3px; padding:1px 6px; box-sizing:border-box; border-radius:4px;
   font-size:var(--smaller-font-size, 0.75rem); line-height:16px; overflow:hidden; cursor:pointer; outline:none; color:var(--text-color); }
 .base-calendar-event.is-timed { background:var(--container-color-alt, var(--hover-bg)); }
-.base-calendar-event-line { display:flex; align-items:baseline; gap:4px; min-width:0; }
+.base-calendar-event-line { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 4px; min-width:0; }
 .base-calendar-event-line > .base-calendar-event-dot { align-self:center; }
 .base-calendar-event.is-bar { background:var(--accent-soft-bg, var(--container-color-alt)); color:var(--accent-text, var(--text-color)); box-shadow:inset 2px 0 0 var(--accent-color); }
 .base-calendar-event.is-bar.continues-before { border-top-left-radius:0; border-bottom-left-radius:0; margin-left:0; box-shadow:none; }
@@ -245,7 +245,7 @@ const css = `
 .base-calendar-event:focus-visible { box-shadow:0 0 0 2px var(--accent-color); }
 .base-calendar-event-dot { flex:0 0 6px; width:6px; height:6px; border-radius:3px; background:var(--accent-color); }
 .base-calendar-event-time { flex:0 0 auto; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
-.base-calendar-event-title { flex:1 1 auto; min-width:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow-wrap:anywhere; font-weight:var(--font-semi-bold, 600); }
+.base-calendar-event-title { flex:1 1 7em; min-width:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow-wrap:break-word; font-weight:var(--font-semi-bold, 600); }
 .base-calendar-event-detail { display:flex; align-items:center; min-width:0; min-height:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); }
 .base-calendar-event-detail .base-checkbox { width:12px; height:12px; margin:0; }
 .base-calendar-resize { position:absolute; z-index:2; }

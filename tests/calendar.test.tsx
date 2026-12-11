@@ -324,6 +324,18 @@ describe('calendar month overflow styles', () => {
   })
 })
 
+describe('calendar event width styles', () => {
+  it('moves a timed title under its time when the cell is too narrow for both, and breaks it only between words that fit', () => {
+    const rule = (selector: string): string => new RegExp(`${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(css)![1]
+    expect(rule('.base-calendar-event-line')).toContain('flex-wrap:wrap')
+    const title = rule('.base-calendar-event-title')
+    expect(Number(/flex:1 1 (\d+(?:\.\d+)?)em/.exec(title)![1])).toBeGreaterThanOrEqual(6)
+    expect(title).toContain('overflow-wrap:break-word')
+    expect(title).not.toContain('anywhere')
+    expect(rule('.base-calendar-event-time')).toContain('flex:0 0 auto')
+  })
+})
+
 describe.each(PLACES)('calendar month overflow (%s)', (place) => {
   it('counts multi-day bars as lanes and gives "+n more" its own row after the visible events', async () => {
     const { container } = mount(place, CALENDAR, BUSY)

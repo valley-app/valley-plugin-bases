@@ -45,6 +45,23 @@ describe('Base documents', () => {
     await dispose()
   })
 
+  it('resumes the view captured before a base loaded without asking the realm about a missing path', async () => {
+    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const dispose = register(mock.api)
+    try {
+      const provider = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
+      const info = vi.spyOn(mock.api.realm, 'fileInfo')
+      const open = vi.spyOn(mock.api.workspace, 'openFile')
+      for (const state of [provider.getSnapshot().view, { path: null }, { path: 'Note.md' }]) await provider.restore(state, 'Test.base', { background: true })
+      expect(info).not.toHaveBeenCalled()
+      expect(open).not.toHaveBeenCalled()
+      await provider.restore({ v: 1, path: 'Test.base', viewName: 'Table', search: '', source: false }, 'Test.base')
+      expect(info).toHaveBeenCalledWith('Test.base')
+      expect(open).toHaveBeenCalledWith('Test.base')
+      await expect(provider.restore({ v: 1, path: 'Gone.base', viewName: 'Table', search: '', source: false }, 'Gone.base')).rejects.toThrow('Base file is unavailable')
+    } finally { await dispose() }
+  })
+
   it('shares scoped file refreshes and ignores unrelated saves', async () => {
     const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
     initRuntime(mock.api)
