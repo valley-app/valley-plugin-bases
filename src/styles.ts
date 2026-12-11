@@ -207,12 +207,12 @@ const css = `
 .base-kanban-placeholder .base-picker { margin-top:6px; border:1px solid var(--base-border); }
 
 /* Calendar */
-.base-calendar-view { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; }
+.base-calendar-view { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; container:base-calendar / inline-size; }
 .base-calendar-view.is-embedded { height:560px; flex:0 0 auto; }
 .base-surface.has-embed-size .base-calendar-view.is-embedded { height:auto; flex:1 1 auto; min-height:0; }
 .base-calendar-toolbar { flex:0 0 auto; display:flex; align-items:center; gap:6px; height:37px; padding:0 12px; box-sizing:border-box; border-bottom:1px solid var(--base-border); overflow-x:auto; scrollbar-width:none; }
 .base-calendar-toolbar::-webkit-scrollbar { display:none; }
-.base-calendar-title { flex:none; margin:0 4px 0 2px; color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); font-weight:var(--font-semi-bold, 600); white-space:nowrap; }
+.base-calendar-title { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; margin:0 4px 0 2px; color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); font-weight:var(--font-semi-bold, 600); white-space:nowrap; }
 .base-calendar-count { flex:none; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .base-calendar-spacer { flex:1 1 auto; min-width:8px; }
 .base-calendar-modes { display:inline-flex; flex:none; gap:2px; }
@@ -221,6 +221,19 @@ const css = `
 .base-calendar-mode.is-active, .base-calendar-mode.is-active:hover { background:var(--accent-tint-bg, var(--accent-soft-bg, var(--hover-bg))); color:var(--title-color, var(--text-color)); }
 .base-calendar-divider { flex:none; width:1px; height:14px; margin:0 4px; background:var(--border-light, var(--base-border)); }
 .base-calendar-nav { display:flex; align-items:center; flex:none; gap:2px; }
+/* Narrow calendars give up the note count first, then fold the modes into a dropdown, then shorten the title (December 2026 → Dec 2026). */
+.base-calendar-title-short, .base-calendar-mode-menu { display:none; }
+.base-calendar-mode-menu { flex:none; }
+.base-calendar-mode-picker { flex:none; height:var(--shell-control-toolbar, 26px); color:var(--title-color, var(--text-color)); font-size:var(--small-font-size, 0.875rem); }
+@container base-calendar (max-width: 700px) { .base-calendar-count { display:none; } }
+@container base-calendar (max-width: 560px) { .base-calendar-modes { display:none; } .base-calendar-mode-menu { display:inline-flex; } }
+@container base-calendar (max-width: 420px) {
+  .base-calendar-title-long { display:none; }
+  .base-calendar-title-short { display:inline; }
+  .base-calendar-toolbar { gap:4px; padding:0 8px; }
+  .base-calendar-divider { display:none; }
+}
+@container base-calendar (max-width: 300px) { .base-calendar-today { display:none; } }
 .base-calendar-month.is-slide-next, .base-calendar-year.is-slide-next { animation:base-calendar-in-next .18s ease-out; }
 .base-calendar-month.is-slide-prev, .base-calendar-year.is-slide-prev { animation:base-calendar-in-prev .18s ease-out; }
 @keyframes base-calendar-in-next { from { transform:translateX(32px); opacity:.3; } to { transform:none; opacity:1; } }
