@@ -33,8 +33,9 @@ function firstStartingFrom(offsets: Float64Array, y: number): number {
 /** Ancestors that clip their content: the view's own scroller, an embed body, the note that scrolls a code block. */
 function clippersOf(anchor: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = []
+  const view = anchor.ownerDocument.defaultView ?? window
   for (let element = anchor.parentElement; element && element !== anchor.ownerDocument.documentElement; element = element.parentElement) {
-    const style = getComputedStyle(element)
+    const style = view.getComputedStyle(element)
     const overflow = style.overflowY || style.overflow
     if (overflow && overflow !== 'visible') out.push(element)
   }
@@ -65,7 +66,7 @@ export function useVirtualRows(rootRef: React.RefObject<HTMLElement>, items: Vir
     let top = 0, bottom = INITIAL
     if (anchor?.isConnected) {
       clippers.current ??= clippersOf(anchor)
-      let clipTop = 0, clipBottom = window.innerHeight
+      let clipTop = 0, clipBottom = (anchor.ownerDocument.defaultView ?? window).innerHeight
       for (const element of clippers.current) {
         const start = element.getBoundingClientRect().top + element.clientTop
         clipTop = Math.max(clipTop, start)
