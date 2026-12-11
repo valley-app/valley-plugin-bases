@@ -150,7 +150,24 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const contextMenu = (event: CalendarEvent, mouse: React.MouseEvent): void => {
     mouse.preventDefault()
     mouse.stopPropagation()
-    openMenuAt(fileMenuItems(event.row.id, mouse.currentTarget as HTMLElement, actions.openFile), mouse.clientX, mouse.clientY)
+    const anchor = mouse.currentTarget as HTMLElement
+    const edits = editableStart && event.row.hasFrontmatter ? [{ id: 'change-date', label: text('changeDate'), onSelect: () => changeDate(event, anchor) }] : []
+    openMenuAt(fileMenuItems(event.row.id, anchor, actions.openFile, edits), mouse.clientX, mouse.clientY)
+  }
+  // Moves the event to a picked start; its end moves by the same amount, so the event keeps its length.
+  const changeDate = (event: CalendarEvent, anchor: HTMLElement): void => {
+    const timed = !event.allDay && hasTime(event.row.raw[startKey])
+    const value = timed ? formatMoment(event.start, undefined, true).replace(' ', 'T').slice(0, 16) : dayKey(event.start)
+    const target = anchor.isConnected ? { anchor, align: 'start' as const, gap: 4 } : { x: 0, y: 0 }
+    void api.ui.pickDateTime({ mode: timed ? 'datetime' : 'date', value, ariaLabel: text('changeDate') }, target).catch(() => null).then((picked) => {
+      const match = picked ? /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(picked) : null
+      if (!match) return
+      const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+      if (!timed) { moveByDays(event, dayDifference(event.start, day)); return }
+      const start = addMinutes(day, match[4] === undefined ? event.start.getHours() * 60 + event.start.getMinutes() : Number(match[4]) * 60 + Number(match[5]))
+      const minutes = Math.round((start.getTime() - event.start.getTime()) / 60_000)
+      if (minutes) save(event, start, addMinutes(storedEnd(event), minutes))
+    })
   }
 
   const beginDrag = (kind: Drag['kind'], event: CalendarEvent, grab: Date, dom: React.DragEvent, grabMinutes = 0): void => {

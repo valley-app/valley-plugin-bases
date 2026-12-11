@@ -78,13 +78,15 @@ async function deleteFile(path: string): Promise<void> {
 }
 
 /** The actions a file offers wherever a base shows it: open it, rename it, copy its path, reveal it and move it to the trash. */
-export function fileMenuItems(path: string, anchor: HTMLElement, openFile: CellActions['openFile']): UiMenuItem[] {
+/** `edits` are view-specific changes to the file (a calendar's "Change date…"), shown before Rename. */
+export function fileMenuItems(path: string, anchor: HTMLElement, openFile: CellActions['openFile'], edits: UiMenuItem[] = []): UiMenuItem[] {
   const editable = TEXT_FILE.test(path)
   return [
     { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => openFile(path, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
     { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(path, undefined, { newTab: true }) },
     { id: 'open-right', label: text('openToTheRight'), onSelect: () => void api.workspace.openFile(path, undefined, { split: 'right' }) },
     { type: 'separator' },
+    ...edits,
     ...(editable ? [{ id: 'rename', label: text('renameFile'), onSelect: () => renameFile(path, anchor) }] : []),
     { id: 'copy-path', label: text('copyPath'), onSelect: () => void api.ui.writeClipboardText(path).catch(() => undefined) },
     { type: 'separator' },

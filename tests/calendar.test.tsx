@@ -366,11 +366,56 @@ describe.each(PLACES)('calendar month overflow (%s)', (place) => {
     await waitFor(() => expect(menu).toHaveBeenCalled())
     const items = menu.mock.calls.at(-1)![0] as Array<{ id?: string; onSelect?(context?: { newTab?: boolean }): void }>
     expect(menu.mock.calls.at(-1)![1]).toEqual({ x: 40, y: 60 })
-    expect(items.map((item) => item.id).filter(Boolean)).toEqual(['open', 'open-tab', 'open-right', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
+    expect(items.map((item) => item.id).filter(Boolean)).toEqual(['open', 'open-tab', 'open-right', 'change-date', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
     act(() => { items.find((item) => item.id === 'open-right')!.onSelect!() })
     expect(open).toHaveBeenCalledWith('Review.md', undefined, { split: 'right' })
     act(() => { items.find((item) => item.id === 'copy-path')!.onSelect!() })
     expect(clipboard).toHaveBeenCalledWith('Review.md')
+  })
+})
+
+describe.each(PLACES)('calendar change date (%s)', (place) => {
+  const menuOf = async (container: HTMLElement, mock: ReturnType<typeof mount>['mock'], path: string) => {
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    fireEvent.contextMenu(event(container, path), { clientX: 40, clientY: 60 })
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    return menu.mock.calls.at(-1)![0] as Array<{ id?: string; label?: string; onSelect?(): void }>
+  }
+
+  it('moves an all-day event to a picked day and shifts its end by the same days', async () => {
+    const { container, mock, frontmatter } = mount(place)
+    await screen.findByText('December 2026')
+    const pick = vi.spyOn(mock.api.ui, 'pickDateTime').mockResolvedValue('2026-12-21')
+    const item = (await menuOf(container, mock, 'Retreat.md')).find((entry) => entry.id === 'change-date')!
+    expect(item.label).toBe('Change date…')
+    act(() => { item.onSelect!() })
+    expect(pick.mock.calls[0][0]).toMatchObject({ mode: 'date', value: '2026-12-14' })
+    await waitFor(async () => expect(await frontmatter('Retreat.md')).toMatchObject({ start: '2026-12-21', end: '2026-12-23' }))
+  })
+
+  it('moves a timed event to a picked date and time and keeps its length', async () => {
+    const { container, mock, frontmatter } = mount(place)
+    await screen.findByText('December 2026')
+    const pick = vi.spyOn(mock.api.ui, 'pickDateTime').mockResolvedValue('2026-12-11T14:15')
+    const item = (await menuOf(container, mock, 'Standup.md')).find((entry) => entry.id === 'change-date')!
+    act(() => { item.onSelect!() })
+    expect(pick.mock.calls.at(-1)![0]).toMatchObject({ mode: 'datetime', value: '2026-12-10T09:00' })
+    await waitFor(async () => expect(await frontmatter('Standup.md')).toMatchObject({ start: '2026-12-11T14:15', end: '2026-12-11T14:45' }))
+  })
+
+  it('moves an event without an end and leaves the file alone when the picker is dismissed', async () => {
+    const { container, mock, frontmatter } = mount(place)
+    await screen.findByText('December 2026')
+    const pick = vi.spyOn(mock.api.ui, 'pickDateTime').mockResolvedValueOnce(null).mockResolvedValueOnce('2026-12-05')
+    const before = await mock.api.realm.readFile('Review.md')
+    const first = (await menuOf(container, mock, 'Review.md')).find((entry) => entry.id === 'change-date')!
+    act(() => { first.onSelect!() })
+    await waitFor(() => expect(pick).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await mock.api.realm.readFile('Review.md')).toBe(before)
+    const second = (await menuOf(container, mock, 'Review.md')).find((entry) => entry.id === 'change-date')!
+    act(() => { second.onSelect!() })
+    await waitFor(async () => expect(await frontmatter('Review.md')).toEqual({ start: '2026-12-05' }))
   })
 })
 

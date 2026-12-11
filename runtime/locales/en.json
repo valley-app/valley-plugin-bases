@@ -286,6 +286,7 @@
   "bases.calendarFriday": "Friday",
   "bases.calendarSaturday": "Saturday",
   "bases.calendarSunday": "Sunday",
+  "bases.changeDate": "Change date…",
   "bases.calendarNeedsDate": "Show notes on a calendar",
   "bases.calendarChooseDate": "Choose the date property that places each note",
   "bases.calendarToday": "Today",

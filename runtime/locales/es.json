@@ -286,6 +286,7 @@
   "bases.calendarFriday": "Viernes",
   "bases.calendarSaturday": "Sábado",
   "bases.calendarSunday": "Domingo",
+  "bases.changeDate": "Cambiar fecha…",
   "bases.calendarNeedsDate": "Mostrar notas en un calendario",
   "bases.calendarChooseDate": "Elige la propiedad de fecha que sitúa cada nota",
   "bases.calendarToday": "Hoy",

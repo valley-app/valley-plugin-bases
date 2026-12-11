@@ -286,6 +286,7 @@
   "bases.calendarFriday": "星期五",
   "bases.calendarSaturday": "星期六",
   "bases.calendarSunday": "星期日",
+  "bases.changeDate": "更改日期…",
   "bases.calendarNeedsDate": "在日历中显示笔记",
   "bases.calendarChooseDate": "选择用于放置每条笔记的日期属性",
   "bases.calendarToday": "今天",
