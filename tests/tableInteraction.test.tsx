@@ -243,7 +243,8 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     const clipboard = vi.spyOn(mock.api.ui, 'writeClipboardText').mockResolvedValue(undefined)
     fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'file.name'))
     await waitFor(() => expect(menu).toHaveBeenCalled())
-    expect(menuIds(menu).filter((id) => id !== '-')).toEqual(['open', 'open-tab', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
+    // Deliberately changed with F-39: the file menu also opens the file to the right.
+    expect(menuIds(menu).filter((id) => id !== '-')).toEqual(['open', 'open-tab', 'open-right', 'rename', 'copy-path', 'open-default', 'reveal-files', 'reveal-system', 'delete'])
     expect(lastMenu(menu).find((item) => item.id === 'reveal-system')!.label).toBe('Reveal in Finder')
     expect(lastMenu(menu).find((item) => item.id === 'delete')!.danger).toBe(true)
     choose(menu, 'copy-path')
@@ -256,6 +257,17 @@ describe.each(PLACES)('cell context menu (%s)', (place) => {
     const open = vi.spyOn(mock.api.workspace, 'openFile')
     choose(menu, 'open-tab')
     expect(open).toHaveBeenCalledWith('Alpha.md', undefined, { newTab: true })
+  })
+
+  it('opens the file of a file cell in a split pane to the right', async () => {
+    const { container, menu, mock } = mount(place, WITH_LINK)
+    await ready(container)
+    fireEvent.contextMenu(cellOf(container, 'Alpha.md', 'file.name'))
+    await waitFor(() => expect(menu).toHaveBeenCalled())
+    expect(lastMenu(menu).find((item) => item.id === 'open-right')!.label).toBe('Open to the right')
+    const open = vi.spyOn(mock.api.workspace, 'openFile')
+    choose(menu, 'open-right')
+    expect(open).toHaveBeenCalledWith('Alpha.md', undefined, { split: 'right' })
   })
 
   it('acts on the linked file from a link cell', async () => {

@@ -150,6 +150,7 @@
   "bases.opOnOrBefore": "在或早于",
   "bases.open": "打开",
   "bases.openInNewTab": "在新标签页中打开",
+  "bases.openToTheRight": "在右侧打开",
   "bases.renameFile": "重命名…",
   "bases.renameFileTitle": "重命名 {{name}}",
   "bases.fileName": "文件名",

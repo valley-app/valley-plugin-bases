@@ -83,6 +83,7 @@ export function fileMenuItems(path: string, anchor: HTMLElement, openFile: CellA
   return [
     { id: 'open', label: text('open'), onSelect: (context?: { newTab?: boolean }) => openFile(path, context?.newTab ? { metaKey: true, ctrlKey: true } : undefined) },
     { id: 'open-tab', label: text('openInNewTab'), onSelect: () => void api.workspace.openFile(path, undefined, { newTab: true }) },
+    { id: 'open-right', label: text('openToTheRight'), onSelect: () => void api.workspace.openFile(path, undefined, { split: 'right' }) },
     { type: 'separator' },
     ...(editable ? [{ id: 'rename', label: text('renameFile'), onSelect: () => renameFile(path, anchor) }] : []),
     { id: 'copy-path', label: text('copyPath'), onSelect: () => void api.ui.writeClipboardText(path).catch(() => undefined) },

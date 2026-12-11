@@ -150,6 +150,7 @@
   "bases.opOnOrBefore": "am oder vor",
   "bases.open": "Öffnen",
   "bases.openInNewTab": "In neuem Tab öffnen",
+  "bases.openToTheRight": "Rechts daneben öffnen",
   "bases.renameFile": "Umbenennen …",
   "bases.renameFileTitle": "{{name}} umbenennen",
   "bases.fileName": "Dateiname",
