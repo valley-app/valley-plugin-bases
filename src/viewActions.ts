@@ -189,10 +189,12 @@ export function useBaseSurface(surface: BaseSurface): void {
     const entry: SurfaceEntry = { surface: () => latest.current, focusedAt: 0 }
     const known = set
     known.add(entry)
-    const touch = (event: Event): void => { const root = latest.current.root(); if (root && event.target instanceof Node && root.contains(event.target)) entry.focusedAt = ++focusClock }
-    document.addEventListener('focusin', touch, true)
-    document.addEventListener('pointerdown', touch, true)
-    return () => { known.delete(entry); document.removeEventListener('focusin', touch, true); document.removeEventListener('pointerdown', touch, true) }
+    const touch = (event: Event): void => { const root = latest.current.root(); if (root && (event.target as Node | null)?.nodeType !== undefined && root.contains(event.target as Node)) entry.focusedAt = ++focusClock }
+    // Focus and pointer events of the view stay in its frame's document.
+    const owner = latest.current.root()?.ownerDocument ?? document
+    owner.addEventListener('focusin', touch, true)
+    owner.addEventListener('pointerdown', touch, true)
+    return () => { known.delete(entry); owner.removeEventListener('focusin', touch, true); owner.removeEventListener('pointerdown', touch, true) }
   }, [session])
 }
 
@@ -200,8 +202,10 @@ export function useBaseSurface(surface: BaseSurface): void {
 export function activeBaseSurface(session: BaseSession): BaseSurface | null {
   const entries = [...surfaces.get(session) ?? []].filter(entry => entry.surface().root()?.isConnected)
   const latest = (list: SurfaceEntry[]): BaseSurface | null => list.sort((a, b) => b.focusedAt - a.focusedAt)[0]?.surface() ?? null
-  const focused = document.activeElement
-  const inside = entries.find(entry => focused && focused !== document.body && entry.surface().root()!.contains(focused))
+  const inside = entries.find(entry => {
+    const root = entry.surface().root()!, focused = root.ownerDocument.activeElement
+    return focused && focused !== root.ownerDocument.body && root.contains(focused)
+  })
   if (inside) return inside.surface()
   const path = session.api.getState().activePath
   const tab = entries.filter(entry => path && entry.surface().controller().mountedView?.filePath === path)

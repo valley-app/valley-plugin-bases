@@ -30,7 +30,7 @@ const FRONTMATTER: Record<string, Record<string, unknown>> = {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTMATTER) {
+function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTMATTER, container?: HTMLElement) {
   const files: Record<string, string> = { ...notes }
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n`
   else files['Items.base'] = source
@@ -60,7 +60,7 @@ function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTM
     : place === 'embed'
       ? <BaseEditor relPath="Items.base" thisPath="Note.md" embedded />
       : <BaseEditor editableSource relPath="Note.md" thisPath="Note.md" source={source} />
-  return { mock, menu, popovers, savedBase, ...render(element) }
+  return { mock, menu, popovers, savedBase, ...render(element, container ? { container, baseElement: container } : undefined) }
 }
 
 type MenuSpy = { mock: { calls: unknown[][] } }
@@ -557,5 +557,74 @@ describe.each(PLACES)('links to notes that share a name (%s)', (place) => {
     await waitFor(() => expect(cellOf(container, 'b/Item A.md', 'note.owner').querySelector('[data-base-link]')).toBeTruthy())
     expect(cellOf(container, 'b/Item A.md', 'note.owner').querySelector<HTMLElement>('[data-base-link]')!.dataset.baseLink).toBe('b/Item B.md')
     expect(cellOf(container, 'a/Item C.md', 'note.owner').querySelector<HTMLElement>('[data-base-link]')!.dataset.baseLink).toBe('b/Item B.md')
+  })
+})
+
+describe.each(PLACES)('keyboard in a view drawn in another frame\'s document (%s)', (place) => {
+  // The plugin code runs in one window and draws the view into a separate frame, as the host does.
+  const key = (target: Element, init: KeyboardEventInit): void => { act(() => { fireEvent.keyDown(target, init) }) }
+  let frame: HTMLIFrameElement | null = null
+  afterEach(() => { frame?.remove(); frame = null })
+  function frameMount() {
+    frame = document.body.appendChild(document.createElement('iframe'))
+    const owner = frame.contentDocument!
+    const container = owner.body.appendChild(owner.createElement('div'))
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    vi.spyOn(owner, 'hasFocus').mockReturnValue(true)
+    vi.spyOn((owner.defaultView as unknown as typeof globalThis).HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    return { owner, ...mount(place, TABLE, NOTES, FRONTMATTER, container) }
+  }
+
+  it('moves left and right, tabs on and keeps the cell after Escape', async () => {
+    const { owner, container } = frameMount()
+    await ready(container)
+    const title = cellOf(container, 'Alpha.md', 'note.title')
+    expect(title instanceof HTMLElement).toBe(false)
+    act(() => { title.focus() })
+    expect(owner.activeElement).toBe(title)
+    key(title, { key: 'ArrowRight' })
+    expect(owner.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.when'))
+    key(owner.activeElement!, { key: 'ArrowLeft' })
+    expect(owner.activeElement).toBe(title)
+    key(title, { key: 'Tab' })
+    expect(owner.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.when'))
+    key(owner.activeElement!, { key: 'ArrowDown' })
+    expect(owner.activeElement).toBe(cellOf(container, 'Beta.md', 'note.when'))
+    act(() => { title.focus() })
+    key(title, { key: 'Enter' })
+    const input = await waitFor(() => title.querySelector('input')!)
+    act(() => { input.focus() })
+    key(input, { key: 'Escape' })
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    await waitFor(() => expect(owner.activeElement).toBe(title))
+    key(title, { key: 'ArrowRight' })
+    expect(owner.activeElement).toBe(cellOf(container, 'Alpha.md', 'note.when'))
+  })
+
+  it('returns focus to a cell after a mouse edit ends with Escape', async () => {
+    const { owner, container } = frameMount()
+    await ready(container)
+    const title = cellOf(container, 'Beta.md', 'note.title')
+    const View = owner.defaultView as unknown as typeof globalThis
+    act(() => { title.dispatchEvent(new View.MouseEvent('click', { bubbles: true, cancelable: true })) })
+    const input = await waitFor(() => title.querySelector('input')!)
+    act(() => { input.focus() })
+    key(input, { key: 'Escape' })
+    await waitFor(() => expect(title.querySelector('input')).toBeNull())
+    await waitFor(() => expect(owner.activeElement).toBe(title))
+  })
+
+  it('measures column widths with the fonts of the frame it is drawn in', async () => {
+    frame = document.body.appendChild(document.createElement('iframe'))
+    const owner = frame.contentDocument!
+    const View = owner.defaultView as unknown as typeof globalThis
+    const stub = (perCharacter: number) => (() => ({ font: '', measureText: (value: string) => ({ width: value.length * perCharacter }) })) as unknown as typeof HTMLCanvasElement.prototype.getContext
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(stub(1))
+    vi.spyOn(View.HTMLCanvasElement.prototype, 'getContext').mockImplementation(stub(20))
+    const container = owner.body.appendChild(owner.createElement('div'))
+    mount(place, TABLE, NOTES, FRONTMATTER, container)
+    await ready(container)
+    const widths = (): number[] => [...(container.querySelector('.base-thead') as HTMLElement).style.gridTemplateColumns.matchAll(/(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]))
+    await waitFor(() => expect(widths()[0]).toBeGreaterThanOrEqual(16 + 'Alpha'.length * 20))
   })
 })

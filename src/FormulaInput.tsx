@@ -160,7 +160,7 @@ export function FormulaInput({ value, onChange, onCommit, disabled, properties, 
 
   const track = (): void => {
     const node = area.current
-    if (node && document.activeElement === node) setCaret(node.selectionStart === node.selectionEnd ? node.selectionStart : null)
+    if (node && node.ownerDocument.activeElement === node) setCaret(node.selectionStart === node.selectionEnd ? node.selectionStart : null)
   }
   const accept = (item: Suggestion): void => {
     if (!context || caret === null) return

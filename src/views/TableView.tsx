@@ -13,6 +13,9 @@ import { SUMMARY_NAMES, summaryNamesFor } from '../summaries'
 import { PropertyOptions } from '../menus'
 import { VIRTUAL_CELL_BUDGET, VIRTUAL_THRESHOLD, VirtualSpacer, useVirtualRows, type VirtualItem } from '../useVirtualRows'
 
+/** An element of any document: `instanceof HTMLElement` fails for nodes of the view frame when this code runs in another window. */
+const isElement = (node: unknown): node is HTMLElement => typeof node === 'object' && node !== null && (node as Node).nodeType === 1
+
 const MIN_WIDTH = 40
 const MAX_WIDTH = 300
 /** Room the sort arrow and the faded edge in front of it take at the right of a sorted header. */
@@ -26,9 +29,11 @@ const HEIGHT_MULTIPLIER: Record<string, number> = { medium: 2, tall: 4, extra: 8
 /** Properties that cannot be grouped by (unique per file). */
 const UNGROUPABLE = new Set(['file.file', 'file.path', 'file.ctime', 'file.mtime', 'file.name', 'file.fullname', 'file.basename'])
 
-let canvas: HTMLCanvasElement | null = null
-function measureText(value: string, font: string): number {
-  canvas ??= document.createElement('canvas')
+// One canvas per document: text is measured with the fonts of the frame the view is drawn in, not of the window this code runs in.
+const canvases = new WeakMap<Document, HTMLCanvasElement>()
+function measureText(value: string, font: string, owner: Document): number {
+  let canvas = canvases.get(owner)
+  if (!canvas) { canvas = owner.createElement('canvas'); canvases.set(owner, canvas) }
   const context = canvas.getContext('2d')
   if (!context) return value.length * 7
   context.font = font
@@ -167,10 +172,12 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     if (seed.current && !(editing && seed.current.row === editing.row && seed.current.column === editing.column)) seed.current = null
     if (!previous || editing) return
     // The editor's blur can land after this commit (the input leaves focus only once it is gone): check again a frame later.
+    // The view renders into its frame's document, which need not be the document this code runs in.
     const restore = (): void => {
-      const active = document.activeElement
-      if (active && active !== document.body) return
-      if (document.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
+      const owner = rootRef.current?.ownerDocument ?? document
+      const active = owner.activeElement
+      if (active && active !== owner.body) return
+      if (owner.hasFocus()) cellElement(previous.row, previous.column)?.focus({ preventScroll: true })
     }
     restore()
     const frame = requestAnimationFrame(restore)
@@ -232,17 +239,18 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   }, [])
 
   const widths = React.useMemo(() => {
+    const owner = rootRef.current?.ownerDocument ?? document
     const out = view.columns.map((column) => {
       const size = (dragWidths ?? custom)[column.key] ?? custom[displayPropertyId(column.key)]
       if (typeof size === 'number' && size > 0) return Math.max(MIN_WIDTH, size)
-      const header = 16 + 14 + 4 + measureText(column.label, headerFont) + (view.sort.some((rule) => rule.property === column.key) ? SORT_ROOM : 0)
+      const header = 16 + 14 + 4 + measureText(column.label, headerFont, owner) + (view.sort.some((rule) => rule.property === column.key) ? SORT_ROOM : 0)
       let longest: BaseRow | null = null
       let longestLength = -1
       for (const row of view.rows.length > WIDTH_SAMPLE ? view.rows.slice(0, WIDTH_SAMPLE) : view.rows) {
         const length = contentText(column, row).length
         if (length > longestLength) { longestLength = length; longest = row }
       }
-      const content = longest ? 16 + measureText(contentText(column, longest), font) + contentExtra(column, longest) : 0
+      const content = longest ? 16 + measureText(contentText(column, longest), font, owner) + contentExtra(column, longest) : 0
       return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.ceil(Math.max(content, header)) + 1))
     })
     return out
@@ -357,7 +365,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         style={{ gridColumn: index + 1 }}
         tabIndex={-1}
         onClick={(event) => {
-          if (!event.currentTarget.contains(document.activeElement)) event.currentTarget.focus({ preventScroll: true })
+          if (!event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement)) event.currentTarget.focus({ preventScroll: true })
           if (column.kind === 'note' && row.hasFrontmatter && !readonly && widget !== 'checkbox' && widget !== 'unknown') setEditing({ row: row.id, column: column.key })
         }}
         onKeyDownCapture={(event) => {
@@ -412,7 +420,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
   /** The cell Tab (1) or Shift+Tab (-1) moves to: the next cell in the row, else the first or last cell of the next or previous row. */
   const adjacentCell = (cell: HTMLElement, step: 1 | -1): (() => void) | null => {
     const sibling = step === 1 ? cell.nextElementSibling : cell.previousElementSibling
-    if (sibling instanceof HTMLElement) return () => sibling.focus()
+    if (isElement(sibling)) return () => sibling.focus()
     return focusRowCell(cell, step, (row) => {
       const cells = row.querySelectorAll<HTMLElement>('[data-property]')
       return step === 1 ? cells[0] : cells[cells.length - 1]
@@ -421,14 +429,14 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
 
   const navigate = (event: React.KeyboardEvent, row: BaseRow, column: BaseColumn, widget: string | undefined): void => {
     // A checkbox keeps focus after a click; the arrow keys still move from it to the next cell.
-    const checkbox = event.target instanceof HTMLInputElement && event.target.type === 'checkbox' && /^Arrow/.test(event.key)
+    const checkbox = isElement(event.target) && event.target.tagName === 'INPUT' && (event.target as HTMLInputElement).type === 'checkbox' && /^Arrow/.test(event.key)
     if (event.target !== event.currentTarget && !checkbox) return
     const cell = event.currentTarget as HTMLElement
     const editableCell = column.kind === 'note' && row.hasFrontmatter && !readonly
     let move: (() => void) | null = null
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       const next = event.key === 'ArrowRight' ? cell.nextElementSibling : cell.previousElementSibling
-      if (next instanceof HTMLElement) move = () => next.focus()
+      if (isElement(next)) move = () => next.focus()
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       const property = `[data-property="${CSS.escape(column.key)}"]`
@@ -554,7 +562,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         setFocused(key)
         setPending((value) => value && value.done ? null : value)
       }}
-      onBlurCapture={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocused(null) }}>
+      onBlurCapture={(event) => { if (!(isElement(event.relatedTarget) && event.currentTarget.contains(event.relatedTarget))) setFocused(null) }}>
       <div className="base-table" style={{ width: `max(100%, ${totalWidth}px)` }}>
         <div className="base-thead base-tr" style={{ gridTemplateColumns: template, minWidth: totalWidth }}>
           {view.columns.map((column, index) => (

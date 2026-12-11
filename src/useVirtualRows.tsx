@@ -33,7 +33,7 @@ function firstStartingFrom(offsets: Float64Array, y: number): number {
 /** Ancestors that clip their content: the view's own scroller, an embed body, the note that scrolls a code block. */
 function clippersOf(anchor: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = []
-  for (let element = anchor.parentElement; element && element !== document.documentElement; element = element.parentElement) {
+  for (let element = anchor.parentElement; element && element !== anchor.ownerDocument.documentElement; element = element.parentElement) {
     const style = getComputedStyle(element)
     const overflow = style.overflowY || style.overflow
     if (overflow && overflow !== 'visible') out.push(element)
@@ -88,17 +88,18 @@ export function useVirtualRows(rootRef: React.RefObject<HTMLElement>, items: Vir
   React.useEffect(() => {
     if (!enabled) return
     const refresh = (): void => { clippers.current = null; update() }
-    window.addEventListener('scroll', update, { capture: true, passive: true })
-    window.addEventListener('resize', refresh)
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
     const anchor = anchorRef.current
+    const view = anchor?.ownerDocument.defaultView ?? window
+    view.addEventListener('scroll', update, { capture: true, passive: true })
+    view.addEventListener('resize', refresh)
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
     if (observer && anchor?.parentElement) {
       observer.observe(anchor.parentElement)
       clippersOf(anchor).forEach((element) => observer.observe(element))
     }
     return () => {
-      window.removeEventListener('scroll', update, { capture: true })
-      window.removeEventListener('resize', refresh)
+      view.removeEventListener('scroll', update, { capture: true })
+      view.removeEventListener('resize', refresh)
       observer?.disconnect()
       clippers.current = null
     }
