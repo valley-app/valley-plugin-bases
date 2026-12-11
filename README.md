@@ -37,6 +37,8 @@ Without a `columnSize` entry a table column is as wide as its longest value or i
 
 Without `center` and `defaultZoom` the map frames every marker of the view. It frames them again when the rows change (the realm index finishes loading, a filter changes) until you move the map yourself, and a map laid out without room (a collapsed embed, a hidden tab) frames its markers once it gets room. A changed `center` or `defaultZoom` always applies.
 
+The round buttons at the map's top right show every pin again (the crosshair, framing them as the first view did, after which new rows move the camera again), zoom in and out, and switch the map alone between its dark and light style (the moon on a dark map, the sun on a light one). The map follows the app's palette until you pick a style; the choice is kept for that view of that base in the plugin setting `mapThemes` (`{ "<base path>#<view name>": "dark" | "light" }`), the camera stays where it was, and picking the palette's own style again removes the entry. The view actions `map-fit`, `map-zoom-in`, `map-zoom-out` and `map-theme` (`dark` or `light`) do the same for automation.
+
 ### Kanban
 
 Columns come from `groupBy`. `groupOrder` lists column values in their saved order; listed values stay visible as empty columns, and values that are not listed follow in the group sort, with the empty value last. Dragging a card into another column writes that column's value into the card note's property (undoable); dragging a column header saves the new `groupOrder`. Each column's **New** button creates a note with that column's value. Cards show the properties in `order`, with `—` for an empty value. Card drags are offered only when the column property is a note property. Without `groupBy` the board asks for a property to group by.
@@ -71,6 +73,12 @@ Besides **Bases: Create new base**, the command palette has four commands that a
 - **Bases: Insert new base** puts a `base` code block with one table view named **View** at the cursor of the active note, replacing the selection, on lines of its own. It refuses when no Markdown note is being edited or the note is read-only, and needs a Valley version whose plugins can insert into notes.
 
 Add view and Add item refuse a read-only base.
+
+### Footer, Info and Filters
+
+A `.base` tab offers these footer details (choose and order them with the footer's details dropdown): **Active view**, a dropdown that switches the tab's view; **Results**, the number of rows after the filters and the toolbar search; **Filters**, how many filter rules the base and the view have together; **Group by** and **Sort by**, the view's grouping and sort rules with their direction (hidden while the view has none); and **View mode**, which switches between the layout and the base's source. Active view, Results and View mode are shown by default. All of them follow every change at once. The sidebar's Info tab lists the same items as rows after the file's own details, with the Active view dropdown working there too.
+
+The sidebar has a **Filters** tab for an open `.base`: the active view's picker and result count on top, then the filters of **All views** (the base's own `filters`) and of **This view**, each with its count and its full tree of nested *and*, *or* and *not* groups. The rules are edited as in the toolbar's Filter menu and written to the file. A base that is not open in a tab says so. For automation the tab's inspection lists the view, the result count and both filter trees as one line each.
 
 ### Table columns
 

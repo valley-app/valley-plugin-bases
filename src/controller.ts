@@ -308,6 +308,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     live,
     invokeViewAction: <T,>(run: () => T): T => { draft.strictAction = true; try { return run() } finally { draft.strictAction = false } },
     mountedView,
+    relPath,
     viewDraftRevision: draft.revision,
     assertViewCurrent: (allowError = false) => { session.assertActive(); if (!draft.active || !store || store.isFrozen() || !store.snapshot.loaded || !allowError && store.snapshot.error || store.snapshot.revision !== snapshot?.revision || pending || stale) throw Object.assign(new Error('The exact Base editor changed or is unavailable.'), { outcome: 'not-applied' }) },
     assertAutonomousInput: () => { for (const input of draft.typedInputs) if ((input as Node).nodeType === 1 && !(input as Node).isConnected) draft.typedInputs.delete(input); if (draft.typedInputs.size) throw Object.assign(new Error('Finish or cancel native typing in this Base before using autonomous actions.'), { outcome: 'not-applied' }) },

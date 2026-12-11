@@ -282,11 +282,12 @@ const css = `
 .base-map-view { overflow:hidden; min-height:200px; scrollbar-gutter:auto; }
 .base-map-view .base-map { position:absolute; inset:0; }
 .base-map-view .maplibregl-canvas { outline:none; }
-.base-map-controls { position:absolute; top:10px; right:10px; display:flex; flex-direction:column; border:1px solid var(--base-border); border-radius:var(--radius-sm);
-  overflow:hidden; background:var(--surface-color); box-shadow:var(--shadow-sm, none); z-index:2; }
-.base-map-control { display:flex; align-items:center; justify-content:center; padding:7px; border:0; background:var(--container-color); color:var(--text-secondary); cursor:pointer; }
-.base-map-control + .base-map-control { border-top:1px solid var(--base-border); }
-.base-map-control:hover { color:var(--text-color); background:var(--hover-bg); }
+.base-map-controls { position:absolute; top:12px; right:12px; display:flex; flex-direction:column; align-items:center; gap:8px; z-index:2; }
+.base-map-control { display:grid; place-items:center; flex:0 0 auto; width:34px; height:34px; padding:0; border:1px solid var(--border-medium); border-radius:50%;
+  background:var(--surface-color); color:var(--text-color); cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.18); }
+.base-map-control:hover { background:var(--container-color-light, var(--hover-bg)); }
+.base-map-control:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
+.base-map-control .base-icon { width:16px; height:16px; }
 .base-map-view .maplibregl-ctrl.maplibregl-ctrl-attrib { margin:0; padding:0 5px; background:var(--container-color); color:var(--text-secondary); font-size:var(--smaller-font-size, 0.75rem); }
 .base-map-view .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact { min-height:20px; margin:10px; padding:2px 24px 2px 0; display:flex; align-items:center; box-sizing:content-box;
   border-radius:12px; background:color-mix(in srgb, var(--container-color) 20%, transparent); color:var(--text-tertiary, var(--text-secondary)); }
@@ -425,6 +426,26 @@ const css = `
 .base-filter-advanced { font-family:var(--mono-font, monospace); font-size:var(--smaller-font-size, 0.75rem); }
 .base-filter-actions { display:flex; gap:4px; padding-left:48px; }
 .base-filter-actions .base-menu-item { flex:0 0 auto; color:var(--text-secondary); }
+
+/* Properties panel: Filters tab */
+.base-filter-panel { --base-border:var(--border-light, var(--border-medium)); display:flex; flex-direction:column; gap:8px; box-sizing:border-box; padding:8px 10px 12px;
+  color:var(--text-color); font-size:var(--small-font-size, 0.8125rem); }
+.base-filter-panel-header { display:flex; align-items:center; gap:8px; min-width:0; }
+.base-filter-panel-view { flex:0 1 auto; min-width:0; font-weight:var(--font-medium, 500); }
+.base-filter-panel-count { flex:0 0 auto; margin-left:auto; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); }
+.base-filter-panel-error { margin:0; color:var(--negative-color, var(--danger)); font-size:var(--smaller-font-size, 0.75rem); user-select:text; }
+.base-filter-panel-empty { margin:0; color:var(--text-secondary); }
+.base-filter-panel .base-filter-section { border-top:1px solid var(--base-border); padding-top:6px; }
+.base-filter-panel-title { display:flex; align-items:center; gap:6px; margin:0 0 2px; padding:0 4px; font-size:var(--smaller-font-size, 0.75rem); font-weight:var(--font-semi-bold, 600);
+  color:var(--text-secondary); text-transform:none; }
+.base-filter-panel .base-filter-group { padding:2px 0 4px; }
+.base-filter-panel .base-filter-row { flex-wrap:wrap; align-items:flex-start; }
+.base-filter-panel .base-filter-conjunction { flex:0 0 100%; text-align:left; padding:0 4px; font-size:var(--smaller-font-size, 0.75rem); }
+.base-filter-panel .base-filter-fields { flex:1 1 0; flex-wrap:wrap; height:auto; min-height:30px; }
+.base-filter-panel .base-filter-fields > * { min-height:28px; }
+.base-filter-panel .base-filter-fields > .base-filter-value { flex:1 1 100%; border-left:0 !important; border-top:1px solid var(--base-border); }
+.base-filter-panel .base-filter-advanced { min-height:28px; white-space:normal; }
+.base-filter-panel .base-filter-actions { flex-wrap:wrap; padding-left:0; }
 ` + maplibreCss
 
 export default css

@@ -24,6 +24,11 @@
       "version": "1.0.0"
     },
     {
+      "id": "metadataPanel.segment",
+      "kind": "extension",
+      "version": "1.0.0"
+    },
+    {
       "id": "workspace.bookmark",
       "kind": "service",
       "version": "1.0.0"

@@ -444,5 +444,15 @@
   "bases.type.number": "Número",
   "bases.type.checkbox": "Casilla",
   "bases.type.date": "Fecha",
-  "bases.type.datetime": "Fecha y hora"
+  "bases.type.datetime": "Fecha y hora",
+  "bases.detail.baseView": "Vista activa",
+  "bases.detail.results": "Resultados",
+  "bases.detail.filters": "Filtros",
+  "bases.filterCountOne": "{{count}} filtro",
+  "bases.filterCountMany": "{{count}} filtros",
+  "bases.filterPanelUnavailable": "Abre esta base en una pestaña para ver sus filtros.",
+  "bases.mapFit": "Mostrar todos los marcadores",
+  "bases.mapDark": "Cambiar al mapa oscuro",
+  "bases.mapLight": "Cambiar al mapa claro",
+  "bases.mapThemeError": "No se pudo guardar el estilo del mapa: {{message}}"
 }
