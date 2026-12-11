@@ -443,5 +443,13 @@
   "bases.fn.string.words": "Las palabras del texto como lista.",
   "bases.exportedTo": "Guardado en {{path}}",
   "bases.exportFailed": "No se pudo guardar el archivo CSV.",
-  "bases.dismiss": "Descartar"
+  "bases.dismiss": "Descartar",
+  "bases.propertyType": "Tipo de propiedad",
+  "bases.typeAutomatic": "Automático",
+  "bases.type.text": "Texto",
+  "bases.type.list": "Lista",
+  "bases.type.number": "Número",
+  "bases.type.checkbox": "Casilla",
+  "bases.type.date": "Fecha",
+  "bases.type.datetime": "Fecha y hora"
 }

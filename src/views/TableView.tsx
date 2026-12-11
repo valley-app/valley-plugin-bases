@@ -4,7 +4,8 @@ import { Icon } from '../icons'
 import { openMenuAt } from '../menuKit'
 import { CellValue, PropertyEditor, displayDate, mismatchesType, type CellActions } from '../cells'
 import { fileMenuItems } from '../fileMenu'
-import { cellText, displayPropertyId, rawCellText } from '../engine/document'
+import { RESERVED_WIDGETS, cellText, displayPropertyId, rawCellText } from '../engine/document'
+import { PROPERTY_TYPES, type PropertyTypeName } from '../propertyTypes'
 import type { BaseColumn, BaseEvaluatedView, BaseRow, BaseSummary } from '../engine/types'
 import type { BaseController } from '../controller'
 import { actionValue, stringValue, useBaseViewActions, useLiveBaseController } from '../viewActions'
@@ -258,6 +259,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
         ? { id: 'edit-formula', label: text('editFormulaMenu'), onSelect: () => editProperty(column, header) }
         : { id: 'edit-property', label: text('editPropertyMenu'), onSelect: () => editProperty(column, header) },
       { type: 'separator' as const },
+      ...(column.kind === 'note' && !RESERVED_WIDGETS[displayPropertyId(column.key).toLowerCase()] ? [{ id: 'property-type', label: text('propertyType'), submenu: propertyTypeMenu(column) }] : []),
       { id: 'hide', label: text('hideColumn'), onSelect: () => controller.setOrder(view.columns.filter((item) => item.key !== column.key).map((item) => item.key)) },
       { id: 'summarize', label: text('summarize'), submenu: summaryMenu(column.key, values) },
       ...(!UNGROUPABLE.has(column.key) && column.widget !== 'aliases' ? [{ id: 'group', label: text('groupByProperty'), onSelect: () => controller.setGroupBy({ property: column.key, direction: 'ASC' }) }] : []),
@@ -266,6 +268,19 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       { id: 'desc', label: text('sortZA'), type: 'checkbox' as const, checked: current?.direction === 'DESC', onSelect: () => controller.setSortProperty(column.key, 'DESC') },
       ...(current ? [{ id: 'clear', label: text('clearSort'), danger: true, onSelect: () => controller.setSortProperty(column.key, 'NONE') }] : []),
     ], event.clientX, event.clientY)
+  }
+  const propertyTypeMenu = (column: BaseColumn) => {
+    const property = displayPropertyId(column.key)
+    const assigned = Object.entries(controller.propertyTypes).find(([key]) => key.toLowerCase() === property.toLowerCase())
+    const choose = (type: PropertyTypeName | null): void => {
+      if (assigned && assigned[0] !== property) controller.setPropertyType(assigned[0], null)
+      controller.setPropertyType(property, type)
+    }
+    return [
+      { id: 'type-auto', label: text('typeAutomatic'), type: 'radio' as const, checked: !assigned, onSelect: () => choose(null) },
+      { type: 'separator' as const },
+      ...PROPERTY_TYPES.map((type) => ({ id: `type-${type}`, label: text(`type.${type}`), type: 'radio' as const, checked: assigned?.[1] === type, onSelect: () => choose(type) })),
+    ]
   }
   const editProperty = (column: BaseColumn, anchor: HTMLElement): void => {
     controller.setPopoverDraft(true)

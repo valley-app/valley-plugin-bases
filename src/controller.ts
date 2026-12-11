@@ -1,4 +1,5 @@
 import { React, currentSession } from './runtime'
+import type { PropertyTypeName } from './propertyTypes'
 import { baseStore } from './store'
 import { changeBase } from './files'
 import { parseBaseConfiguration, serializeBaseViews, viewSourceIndex, type BaseEditableView } from './configuration'
@@ -85,13 +86,6 @@ function useEvaluation(inputs: EvaluationInputs): { doc: BaseEvaluation; pending
   return { doc: outline!, pending: true, stale: false }
 }
 
-function propertyTypes(): Record<string, string> {
-  try {
-    const value = currentSession().api.settings.core.get('markdownPropertyTypes')
-    return value && typeof value === 'object' ? (value as Record<string, string>) : {}
-  } catch { return {} }
-}
-
 /** Rows whose visible cells contain `search` (case-insensitive). */
 export function searchRows(view: BaseEvaluatedView | undefined, search: string): BaseRow[] {
   if (!view) return []
@@ -153,7 +147,8 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const [search, setSearch] = React.useState('')
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [error, setError] = React.useState('')
-  const [types, setTypes] = React.useState(propertyTypes)
+  const typeStore = React.useMemo(() => session.propertyTypes, [session])
+  const [types, setTypes] = React.useState(typeStore.types)
   const content = snapshot?.loaded && snapshot.file ? snapshot.content : source ?? snapshot?.content ?? ''
   const raw = React.useMemo(() => parseBaseConfiguration(content), [content])
   const active = chosen ?? Math.max(0, viewName ? raw.views.findIndex((item) => item.name === viewName) : 0)
@@ -190,8 +185,9 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     return () => { live = false; off() }
   }, [indexOwner, session])
   React.useEffect(() => {
-    try { return api.settings.core.subscribe(() => setTypes(propertyTypes())) } catch { return undefined }
-  }, [api])
+    setTypes(typeStore.types())
+    return typeStore.subscribe(() => setTypes(typeStore.types()))
+  }, [typeStore])
   React.useEffect(() => { if (requestedView >= 0) setActive(requestedView) }, [viewName, requestedView])
 
   /** Merge keys into the active view (or the root with `root`); `undefined` removes a key. */
@@ -312,7 +308,9 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     flushSource: (beforeSave?: () => Promise<void>) => draft.active ? store?.flush(true, mountedView, beforeSave) : Promise.reject(new Error('The Base editor has closed.')),
     search, setSearch, searchOpen, setSearchOpen, error: error || indexError, saveFailed: Boolean(error), setActive,
     patch, patchAll, viewsPatch, setSortProperty, setOrder, setGroupBy, setSummary, setDisplayName,
-    notice, setNotice, rows, available: view?.available ?? [], baseProperties: view?.baseProperties, missingView, openFile, newNote, noteMatches, editProperty, editProperties,
+    notice, setNotice, propertyTypes: types,
+    setPropertyType: (property: string, type: PropertyTypeName | null) => { typeStore.set(property, type).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason))) },
+    rows, available: view?.available ?? [], baseProperties: view?.baseProperties, missingView, openFile, newNote, noteMatches, editProperty, editProperties,
   }
   React.useLayoutEffect(() => {
     live.controller = controller

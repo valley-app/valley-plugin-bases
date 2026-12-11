@@ -443,5 +443,13 @@
   "bases.fn.string.words": "文本中的单词列表。",
   "bases.exportedTo": "已保存到 {{path}}",
   "bases.exportFailed": "无法保存 CSV 文件。",
-  "bases.dismiss": "关闭"
+  "bases.dismiss": "关闭",
+  "bases.propertyType": "属性类型",
+  "bases.typeAutomatic": "自动",
+  "bases.type.text": "文本",
+  "bases.type.list": "列表",
+  "bases.type.number": "数字",
+  "bases.type.checkbox": "复选框",
+  "bases.type.date": "日期",
+  "bases.type.datetime": "日期和时间"
 }

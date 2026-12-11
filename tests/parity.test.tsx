@@ -28,7 +28,7 @@ function noteFile(frontmatter: Record<string, unknown>): string {
   return `---\n${Object.entries(frontmatter).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join('\n')}\n---\n# Body\n`
 }
 
-function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string, Record<string, unknown>> = {}, { olderHost = false } = {}) {
+function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string, Record<string, unknown>> = {}, { olderHost = false, propertyTypes }: { olderHost?: boolean; propertyTypes?: Record<string, string> } = {}) {
   const files: Record<string, string> = Object.fromEntries(Object.entries(notes).map(([path, frontmatter]) => [path, noteFile(frontmatter)]))
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n\nAfter äöü\n`
   else files['Plants.base'] = source
@@ -48,6 +48,7 @@ function mount(place: Place, source = TABLE, notes = NOTES, extra: Record<string
   }))
   const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null as never)
   if (olderHost) Reflect.deleteProperty(mock.api.workspace, 'insertMarkdown')
+  if (propertyTypes) void mock.api.data.files.writeTextGuarded('property-types.json', JSON.stringify({ version: 1, types: propertyTypes }), null)
   register(mock.api)
   const element = place === 'standalone'
     ? <BaseEditor relPath="Plants.base" />
@@ -373,6 +374,44 @@ describe.each(PLACES)('File times without seconds (%s)', (place) => {
     const { container } = mount(place, source, { 'Asphodel.md': { habitat: 'bog' } }, { 'Asphodel.md': { ctimeMs: ctime, mtimeMs: mtime } })
     await waitFor(() => expect(container.querySelectorAll('.base-value-date')).toHaveLength(2))
     expect([...container.querySelectorAll('.base-value-date')].map((node) => node.textContent)).toEqual(['01-12-2026 09:30', '02-12-2026 14:05'])
+  })
+})
+
+describe.each(PLACES)('Property type from the column header (%s)', (place) => {
+  const source = 'views:\n  - type: table\n    name: T\n    order: [file.name, measure]\n'
+  const notes = { 'A.md': { measure: '12' }, 'B.md': { measure: 'twelve' }, 'C.md': { other: 1 } }
+  const headerOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.base-th')].find((th) => th.textContent?.includes('measure'))!
+  type Item = { id?: string; checked?: boolean; submenu?: Item[]; onSelect?: (context: { newTab: boolean }) => unknown }
+
+  it('stores the chosen type in the plugin data folder and types the column, its empty cells and its icon by it', async () => {
+    const { container, mock, menu } = mount(place, source, notes)
+    await waitFor(() => expect(headerOf(container).querySelector('.base-table-header-icon')!.getAttribute('data-property-type')).toBe('text'))
+    fireEvent.contextMenu(headerOf(container), { clientX: 40, clientY: 20 })
+    const typeMenu = (menu.mock.calls.at(-1)![0] as Item[]).find((item) => item.id === 'property-type')!
+    expect(typeMenu.submenu!.find((item) => item.id === 'type-auto')!.checked).toBe(true)
+    await act(async () => { await typeMenu.submenu!.find((item) => item.id === 'type-number')!.onSelect!({ newTab: false }) })
+    await waitFor(async () => expect(JSON.parse((await mock.api.data.files.readText('property-types.json'))!)).toEqual({ version: 1, types: { measure: 'number' } }))
+    await waitFor(() => expect(headerOf(container).querySelector('.base-table-header-icon')!.getAttribute('data-property-type')).toBe('number'))
+    const typeIn = (path: string) => container.querySelector(`.base-row[data-row-path="${path}"] .base-table-cell[data-property-type]`)!.getAttribute('data-property-type')
+    expect(typeIn('C.md')).toBe('number')
+    expect(typeIn('B.md')).toBe('text')
+    fireEvent.contextMenu(headerOf(container), { clientX: 40, clientY: 20 })
+    const again = (menu.mock.calls.at(-1)![0] as Item[]).find((item) => item.id === 'property-type')!
+    expect(again.submenu!.find((item) => item.id === 'type-number')!.checked).toBe(true)
+    await act(async () => { await again.submenu!.find((item) => item.id === 'type-auto')!.onSelect!({ newTab: false }) })
+    await waitFor(async () => expect(JSON.parse((await mock.api.data.files.readText('property-types.json'))!)).toEqual({ version: 1, types: {} }))
+    await waitFor(() => expect(headerOf(container).querySelector('.base-table-header-icon')!.getAttribute('data-property-type')).toBe('text'))
+  })
+
+  it('reads types saved earlier and offers no type menu for file properties', async () => {
+    const { container, menu } = mount(place, 'views:\n  - type: table\n    name: T\n    order: [file.name, measure]\n', notes, {}, { propertyTypes: { Measure: 'date' } })
+    await waitFor(() => expect(headerOf(container).querySelector('.base-table-header-icon')!.getAttribute('data-property-type')).toBe('date'))
+    fireEvent.contextMenu(headerOf(container), { clientX: 40, clientY: 20 })
+    expect((menu.mock.calls.at(-1)![0] as Item[]).find((item) => item.id === 'property-type')!.submenu!.find((item) => item.id === 'type-date')!.checked).toBe(true)
+    const name = container.querySelector<HTMLElement>('.base-th')!
+    expect(name).not.toBe(headerOf(container))
+    fireEvent.contextMenu(name, { clientX: 10, clientY: 20 })
+    expect((menu.mock.calls.at(-1)![0] as Item[]).some((item) => item.id === 'property-type')).toBe(false)
   })
 })
 

@@ -443,5 +443,13 @@
   "bases.fn.string.words": "Les mots du texte sous forme de liste.",
   "bases.exportedTo": "Enregistré dans {{path}}",
   "bases.exportFailed": "Le fichier CSV n’a pas pu être enregistré.",
-  "bases.dismiss": "Fermer"
+  "bases.dismiss": "Fermer",
+  "bases.propertyType": "Type de propriété",
+  "bases.typeAutomatic": "Automatique",
+  "bases.type.text": "Texte",
+  "bases.type.list": "Liste",
+  "bases.type.number": "Nombre",
+  "bases.type.checkbox": "Case à cocher",
+  "bases.type.date": "Date",
+  "bases.type.datetime": "Date et heure"
 }

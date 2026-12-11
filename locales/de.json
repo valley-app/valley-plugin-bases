@@ -443,5 +443,13 @@
   "bases.fn.string.words": "Die Wörter des Texts als Liste.",
   "bases.exportedTo": "Gespeichert unter {{path}}",
   "bases.exportFailed": "Die CSV-Datei konnte nicht gespeichert werden.",
-  "bases.dismiss": "Schließen"
+  "bases.dismiss": "Schließen",
+  "bases.propertyType": "Eigenschaftstyp",
+  "bases.typeAutomatic": "Automatisch",
+  "bases.type.text": "Text",
+  "bases.type.list": "Liste",
+  "bases.type.number": "Zahl",
+  "bases.type.checkbox": "Kontrollkästchen",
+  "bases.type.date": "Datum",
+  "bases.type.datetime": "Datum und Uhrzeit"
 }
