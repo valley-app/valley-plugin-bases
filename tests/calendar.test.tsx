@@ -275,15 +275,34 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     const toolbar = container.querySelector('.base-calendar-toolbar') as HTMLElement
     expect(within(toolbar).getByText('4 notes found')).toBeTruthy()
     expect(within(toolbar).getAllByRole('radio').map((node) => node.textContent)).toEqual(['Day', 'Week', 'Month', 'Year'])
-    expect([...toolbar.children].map((node) => node.className)).toEqual(['base-calendar-title', 'base-calendar-count', 'base-calendar-spacer', 'base-calendar-modes', 'base-calendar-divider', 'base-calendar-nav'])
+    expect([...toolbar.children].map((node) => node.className)).toEqual(['base-calendar-title', 'base-calendar-count', 'base-calendar-spacer', 'base-calendar-modes', 'base-picker base-calendar-mode-picker', 'base-calendar-divider', 'base-calendar-nav'])
     expect([...toolbar.querySelectorAll('.base-calendar-nav button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['Previous', 'Today', 'Next'])
+  })
+
+  it('keeps a short title and a mode dropdown ready for narrow widths', async () => {
+    const { container, mock } = mount(place)
+    await screen.findByText('December 2026')
+    const title = container.querySelector('.base-calendar-title') as HTMLElement
+    expect(title.getAttribute('title')).toBe('December 2026')
+    expect(title.querySelector('.base-calendar-title-short')?.textContent).toBe('Dec 2026')
+    const picker = container.querySelector('.base-calendar-mode-picker') as HTMLElement
+    expect(picker.textContent).toBe('Month')
+    const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null)
+    fireEvent.click(picker)
+    const items = menu.mock.calls[0][0] as Array<{ label: string; checked: boolean; onSelect(): void }>
+    expect(items.map((item) => item.label)).toEqual(['Day', 'Week', 'Month', 'Year'])
+    expect(items.find((item) => item.checked)?.label).toBe('Month')
+    act(() => { items[0].onSelect() })
+    expect(screen.getByRole('radio', { name: 'Day' }).getAttribute('aria-checked')).toBe('true')
+    expect(container.querySelector('.base-calendar-title-long')?.textContent).toBe('Thursday, December 10, 2026')
+    expect(container.querySelector('.base-calendar-title-short')?.textContent).toBe('Thu, Dec 10, 2026')
   })
 
   it('shows a year of months with marked event days and opens a month or a day from it', async () => {
     const { container } = mount(place)
     await screen.findByText('December 2026')
     fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
-    expect(container.querySelector('.base-calendar-title')?.textContent).toBe('2026')
+    expect(container.querySelector('.base-calendar-title-long')?.textContent).toBe('2026')
     expect(container.querySelectorAll('.base-calendar-mini')).toHaveLength(12)
     const mini = (key: string) => container.querySelector(`.base-calendar-mini-day[data-day="${key}"]`) as HTMLElement
     expect(mini('2026-12-10').classList.contains('is-today')).toBe(true)
@@ -291,7 +310,7 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     expect(mini('2026-12-17').classList.contains('has-events')).toBe(false)
     expect(container.querySelectorAll('.base-calendar-mini-day.has-events')).toHaveLength(14)
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(container.querySelector('.base-calendar-title')?.textContent).toBe('2027')
+    expect(container.querySelector('.base-calendar-title-long')?.textContent).toBe('2027')
     expect((container.querySelector('.base-calendar-mini-day[data-day="2027-01-03"]') as HTMLElement).classList.contains('has-events')).toBe(true)
     expect(container.querySelectorAll('.base-calendar-mini-day.has-events')).toHaveLength(3)
     fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
@@ -390,6 +409,16 @@ const BUSY: Record<string, Record<string, string>> = {
   'Long.md': { start: '2026-12-07', end: '2026-12-13' },
   ...Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`Event ${index + 1}.md`, { start: '2026-12-09' }])),
 }
+
+describe('calendar toolbar width styles', () => {
+  it('hides the note count first, then folds the modes into a dropdown, then shortens the title', () => {
+    const rule = (width: number) => new RegExp(`@container base-calendar \\(max-width: ${width}px\\) \\{([^@]*)\\}`).exec(css)?.[1] ?? ''
+    expect(css).toContain('container:base-calendar / inline-size')
+    expect(rule(700)).toContain('.base-calendar-count { display:none; }')
+    expect(rule(560)).toMatch(/\.base-calendar-modes \{ display:none; \} \.base-calendar-mode-picker \{ display:inline-flex; \}/)
+    expect(rule(420)).toMatch(/\.base-calendar-title-long \{ display:none; \}[\s\S]*\.base-calendar-title-short \{ display:inline; \}/)
+  })
+})
 
 describe('calendar month overflow styles', () => {
   it('lets month rows grow to their events and keeps "+n more" above every event', () => {

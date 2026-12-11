@@ -400,13 +400,15 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   }
 
   const visibleDays = mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(anchor, weekStart), index))
-  const heading = mode === 'year'
+  const headingFor = (length: 'long' | 'short'): string => mode === 'year'
     ? String(anchor.getFullYear())
     : mode === 'month'
-      ? new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(anchor)
+      ? new Intl.DateTimeFormat(language, { month: length, year: 'numeric' }).format(anchor)
       : mode === 'day'
-        ? new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(anchor)
+        ? new Intl.DateTimeFormat(language, { weekday: length, day: 'numeric', month: length, year: 'numeric' }).format(anchor)
         : new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(visibleDays[0], visibleDays[6])
+  const heading = headingFor('long')
+  const shortHeading = headingFor('short')
   const step = (direction: 1 | -1): void => {
     const way = direction > 0 ? 'next' : 'prev'
     if (mode === 'year') setAnchor(new Date(anchor.getFullYear() + direction, anchor.getMonth(), 1), way)
@@ -475,7 +477,10 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   return (
     <div ref={rootRef} className={`base-view base-calendar-view is-${mode}${dragging ? ' is-dragging' : ''}${embedded ? ' is-embedded' : ''}`} onWheel={onWheel}>
       <div className="base-calendar-toolbar">
-        <div className="base-calendar-title" aria-live="polite">{heading}</div>
+        <div className="base-calendar-title" aria-live="polite" title={heading}>
+          <span className="base-calendar-title-long">{heading}</span>
+          <span className="base-calendar-title-short" aria-hidden="true">{shortHeading}</span>
+        </div>
         <span className="base-calendar-count">{text(count === 1 ? 'calendarNotesOne' : 'calendarNotesMany', { count })}</span>
         <span className="base-calendar-spacer" />
         <div className="base-calendar-modes" role="radiogroup" aria-label={text('layout')}>
@@ -485,6 +490,8 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
             </button>
           ))}
         </div>
+        <Picker className="base-calendar-mode-picker" label={text('layout')} value={mode} options={MODES.map((value) => ({ value, label: text(`calendar_${value}`) }))}
+          onChange={(value) => { if ((MODES as string[]).includes(value)) setMode(value as CalendarMode) }} />
         <span className="base-calendar-divider" />
         <div className="base-calendar-nav">
           <button type="button" className="base-icon-button" aria-label={text('calendarPrevious')} title={text('calendarPrevious')} onClick={() => step(-1)}><Icon name="chevron-left" size={16} /></button>
