@@ -29,6 +29,8 @@ export function registerEditorDetails(session: BaseSession): () => void {
     async restore(raw) {
       session.assertActive()
       const saved = raw as SavedView
+      // The host also resumes the view captured before the base loaded ({}): it names no file, so there is nothing to restore.
+      if (typeof saved.path !== 'string' || !saved.path.endsWith('.base')) return
       if (!(await session.api.realm.fileInfo(saved.path))) throw new Error('Base file is unavailable')
       session.assertActive()
       owned.pending.set(saved.path, saved)
