@@ -71,8 +71,9 @@ export function registerEditorDetails(session: BaseSession): () => void {
       session.assertActive()
       const view = [...owned.views].find(view => view.path === instanceId || view.instanceId === instanceId)
       const controller = view?.controller
-      if (!view || !controller?.snapshot?.loaded || !controller.view) return { title: 'Bases', view: {} }
-      return { title: view.path.split('/').pop() ?? view.path, view: { v: 1, path: view.path, viewName: controller.view.name, search: controller.search, source: view.source } }
+      // filePath keeps the sidebar describing the base file (Info, Filters) once the reader clicks into the base.
+      if (!view || !controller?.snapshot?.loaded || !controller.view) return { title: 'Bases', view: {}, ...(view ? { filePath: view.path } : {}) }
+      return { title: view.path.split('/').pop() ?? view.path, filePath: view.path, view: { v: 1, path: view.path, viewName: controller.view.name, search: controller.search, source: view.source } }
     },
     async restore(raw) {
       session.assertActive()

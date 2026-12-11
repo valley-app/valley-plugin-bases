@@ -346,21 +346,25 @@ describe('Base details in the footer, Info and the Filters tab', () => {
     const editor = render(<BaseEditor relPath="Plants.base" tab={{ id: 'tab-1' }} />)
     const details = mock.api.interop.extensions.providers(WORKSPACE_DETAILS_V1)[0].extension
     const segment = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)[0].extension
+    const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
     const pick = (label: string) => {
       const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect: () => void }>
       const item = items.find(entry => entry.label === label)
       if (!item) throw new Error(`No menu item ${label}`)
       act(() => { item.onSelect() })
     }
-    return { mock, dispose, editor, details, segment, pick }
+    return { mock, dispose, editor, details, segment, surface, pick }
   }
 
   it('describes the open view, its results, filters, grouping and sort and switches views from the footer', async () => {
-    const { dispose, editor, details } = mount()
+    const { dispose, editor, details, surface } = mount()
+    expect(surface.getSnapshot('Plants.base').filePath).toBe('Plants.base')
+    expect(surface.getSnapshot('Other.base').filePath).toBeUndefined()
     const context = { filePath: 'Plants.base', instanceId: 'tab-1', selectedItemIds: details.items.map(item => item.id) }
     expect(details.items.map(item => item.id)).toEqual(['base-view', 'results', 'filters', 'group', 'sort', 'view'])
     expect(details.defaultItems).toEqual(['base-view', 'results', 'view'])
     await waitFor(() => expect(details.getSnapshot(context).items.results).toMatchObject({ value: 1, text: '1 result' }))
+    expect(surface.getSnapshot('Plants.base')).toMatchObject({ title: 'Plants.base', filePath: 'Plants.base', view: { viewName: 'Cheap' } })
     const items = details.getSnapshot(context).items
     expect(items['base-view']).toEqual({ value: '0', text: 'Cheap', options: [{ value: '0', label: 'Cheap' }, { value: '1', label: 'Everything' }] })
     expect(items.filters).toMatchObject({ value: 4, text: '4 filters', visual: { kind: 'icon' } })
