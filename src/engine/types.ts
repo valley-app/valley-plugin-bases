@@ -12,7 +12,7 @@ export type BaseCell =
   | { __baseValue: 'icon'; value: string }
   | { __baseValue: 'tag'; value: string }
   | { __baseValue: 'number'; value: string; text: string }
-  | { __baseValue: 'list'; items: BaseCell[]; kind?: 'tags' }
+  | { __baseValue: 'list'; items: BaseCell[]; kind?: 'tags'; total?: number }
   | { __baseValue: 'date'; value: string; time: boolean }
   | { __baseValue: 'duration'; text: string; ms: number }
   | { __baseValue: 'relative'; text: string }

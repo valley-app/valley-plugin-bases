@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { register } from '../src/index'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
-import { evaluateBase, serializeValue } from '../src/engine/document'
+import { evaluateBase, rawCellText, serializeValue } from '../src/engine/document'
 import { DateValue } from '../src/engine/values'
 import type { BaseCell } from '../src/engine/types'
 import { formulaProblem } from '../src/FormulaInput'
@@ -57,6 +57,25 @@ describe('formula engine limits', () => {
     expect(() => cells({ deep, negated })).not.toThrow()
   })
 
+  it('evaluates hundreds of nested ifs and parentheses, and a thousand nested ifs, without a nesting error', () => {
+    const nestIf = (n: number): string => { let s = '"deep"'; for (let i = n; i >= 1; i--) s = `if(n > ${-i}, ${s}, "n${i}")`; return s }
+    const parens = (n: number): string => `${'('.repeat(n)}1${')'.repeat(n)}`
+    const started = performance.now()
+    const result = cells({ if200: nestIf(200), paren500: parens(500), if1000: nestIf(1000), paren1400: parens(1400), negated: `${'-'.repeat(1400)}1`, list: `${'['.repeat(1000)}1${']'.repeat(1000)}.flat().length` })
+    expect(performance.now() - started).toBeLessThan(5000)
+    expect(result).toEqual({ if200: 'deep', paren500: 1, if1000: 'deep', paren1400: 1, negated: 1, list: 1 })
+    expect(formulaProblem(nestIf(1000))).toBeNull()
+  })
+
+  it('reports absurd nesting as a clear error without a crash', () => {
+    const formulas = { parens: `${'('.repeat(100000)}1${')'.repeat(100000)}`, negated: `${'-'.repeat(100000)}1`, calls: `${'abs('.repeat(100000)}1${')'.repeat(100000)}`, list: `${'['.repeat(100000)}1${']'.repeat(100000)}` }
+    const result = cells(formulas)
+    for (const key of Object.keys(formulas) as Array<keyof typeof formulas>) {
+      expect(message(result[key])).toBe('Expression is nested too deeply')
+      expect(formulaProblem(formulas[key])).toBe('Expression is nested too deeply')
+    }
+  })
+
   it('names the circular reference when a formula refers to itself or through another formula', () => {
     const { self, a, b, user } = cells({ self: 'formula.self + 1', a: 'formula.b * 2', b: 'formula.a + 1', user: 'formula.self * 3' })
     expect(message(self)).toBe('Circular reference in formula "self"')
@@ -80,12 +99,60 @@ describe('formula engine limits', () => {
     expect(formulaProblem('/^a+!$/.matches(text)')).toBeNull()
   })
 
-  it('refuses a regular expression that repeats a repeating group, so a near match cannot freeze the base', () => {
+  it('answers a regular expression that repeats a repeating group in linear time, so a near match cannot freeze the base', () => {
     const started = performance.now()
     const result = cells({ nested: '/^(a+)+$/.matches(text)', starred: '/(x*)*y/.matches(text)', counted: '/(a{1,})+$/.matches(text)', classed: '/([a-z]+)*$/.matches(text)' })
     expect(performance.now() - started).toBeLessThan(2000)
-    for (const cell of Object.values(result)) expect(message(cell)).toMatch(/repeats a group that already repeats/)
-    expect(formulaProblem('/^(a+)+$/.matches(text)')).toMatch(/repeats a group that already repeats/)
+    expect(result).toEqual({ nested: false, starred: false, counted: false, classed: true })
+    expect(formulaProblem('/^(a+)+$/.matches(text)')).toBeNull()
+  })
+
+  it('answers catastrophic backtracking patterns quickly on near matches of 21, 25 and 28 characters', () => {
+    const near = (n: number): string => `"${'a'.repeat(n)}!"`
+    for (const [formula, expected] of [
+      [`/(a+)+$/.matches(${near(20)})`, false], [`/(a+)+$/.matches(${near(24)})`, false], [`/(a+)+$/.matches(${near(27)})`, false],
+      [`/((a+)+)+$/.matches(${near(27)})`, false], [`/(\\w+\\s?)+$/.matches(${near(27)})`, false], [`/(a*)*$/.matches(${near(27)})`, true],
+      [`/^(a+)+$/.matches("${'a'.repeat(27)}")`, true], [`/(a+)+$/.matches("${'a'.repeat(100000)}!")`, false],
+    ] as const) {
+      const started = performance.now()
+      expect(cells({ value: formula }).value, formula).toBe(expected)
+      expect(performance.now() - started, formula).toBeLessThan(100)
+    }
+  })
+
+  it('replaces and splits with a nested repetition like the native matcher, without freezing', () => {
+    const cases: Array<[string, string, string]> = [
+      ['(a+)+', 'g', 'xaaybaaaz'], ['(a+)+b', '', 'aab'], ['(\\w+\\s?)+', 'g', 'one two, three'], ['((ab)+c?)+', 'g', 'ababcabx ab'],
+      ['(?<w>[a-z]+\\d?)+', 'gi', 'Ab1 cd'], ['(x*)*', 'g', 'axxb'], ['(a+?)+?', 'g', 'aaa'], ['(?:(a)|b)+', '', 'ab'], ['([😀a]+)+', 'gu', '😀a😀!'], ['^(a+)+$', 'm', 'b\naa'],
+    ]
+    for (const [pattern, flags, subject] of cases) {
+      const native = new RegExp(pattern, flags)
+      const literal = `/${pattern}/${flags}`
+      const { replaced, split, limited, matched } = cells({
+        replaced: `${JSON.stringify(subject)}.replace(${literal}, "[$&|$1|$$]")`,
+        split: `${JSON.stringify(subject)}.split(${literal})`,
+        limited: `${JSON.stringify(subject)}.split(${literal}, 2)`,
+        matched: `${literal}.matches(${JSON.stringify(subject)})`,
+      })
+      const listOf = (items: Array<string | undefined>): BaseCell => ({ __baseValue: 'list', items: items.map((item) => item ?? null) })
+      expect(replaced, pattern).toBe(subject.replace(native, '[$&|$1|$$]'))
+      expect(split, pattern).toEqual(listOf(subject.split(native)))
+      expect(limited, pattern).toEqual(listOf(subject.split(native, 2)))
+      native.lastIndex = 0
+      expect(matched, pattern).toBe(native.test(subject))
+    }
+    const started = performance.now()
+    const { replaced, split } = cells({ replaced: `"${'a'.repeat(5000)}!".replace(/(a+)+$/, "x")`, split: `"${'a'.repeat(5000)}!".split(/(a+)+b/)` })
+    expect(performance.now() - started).toBeLessThan(500)
+    expect(replaced).toBe(`${'a'.repeat(5000)}!`)
+    expect(split).toEqual({ __baseValue: 'list', items: [`${'a'.repeat(5000)}!`] })
+  })
+
+  it('refuses a nested repetition only when it also needs a back-reference or lookaround', () => {
+    const { backref, lookahead } = cells({ backref: '/(a+)+\\1/.matches(text)', lookahead: '/(?=(a+)+)x/.matches(text)' })
+    expect(message(backref)).toMatch(/repeats a group that already repeats and also uses a back-reference/)
+    expect(message(lookahead)).toMatch(/repeats a group that already repeats and also uses a back-reference/)
+    expect(formulaProblem('/(a+)+\\1/.matches(text)')).toMatch(/back-reference/)
   })
 
   it('keeps ordinary repeated groups and bounded repetition working', () => {
@@ -147,8 +214,16 @@ describe('formula texts, operators and references at their limits', () => {
     expect(limit).toBe(1000000)
     expect(message(absurd)).toBe('Invalid argument in "repeat": the result has 3000000000 characters, more than the limit of 1000000.')
     expect(message(negative)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given -1.')
-    expect(message(fraction)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given 1.5.')
+    expect(fraction).toBe('a')
     expect(empty).toBe('')
+  })
+
+  it('truncates a fractional repeat count toward zero and refuses counts that are not finite', () => {
+    const { frac, small, nan, infinite, negative } = cells({ frac: '"ab".repeat(2.7)', small: '"ab".repeat(0.9)', nan: '"ab".repeat(0 / 0)', infinite: '"ab".repeat(1 / 0)', negative: '"ab".repeat(-0.5)' })
+    expect([frac, small]).toEqual(['abab', ''])
+    expect(message(nan)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given NaN.')
+    expect(message(infinite)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given ∞.')
+    expect(message(negative)).toBe('Invalid argument in "repeat": expected a whole number ≥ 0, given -0.5.')
   })
 
   it('reads \\u escapes in texts, with four digits or in braces', () => {
@@ -223,5 +298,56 @@ describe('formula texts, operators and references at their limits', () => {
     expect(dateText(result.timed)).toBe('2026-02-28T09:15:00')
     expect(dateText(result.days)).toBe('2026-03-01')
     expect(message(result.invalid)).toBe('Invalid argument in "date": expected a valid date such as "2026-05-14", given "2026-02-30".')
+  })
+})
+
+describe('frontmatter values the host marks as encoded', () => {
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+
+  const coded = (frontmatter: Record<string, unknown>, frontmatterCodec: unknown): IndexEntry => ({ ...note('Coded/Probe.md', frontmatter), frontmatterCodec }) as IndexEntry
+  const evaluate = (entry: IndexEntry, formulas: Record<string, string>, columns: string[] = []) => {
+    const lines = Object.entries(formulas).map(([key, value]) => `  ${key}: ${JSON.stringify(value)}`).join('\n')
+    const order = [...columns, ...Object.keys(formulas).map((key) => `formula.${key}`)].join(', ')
+    return evaluateBase(`formulas:\n${lines}\nviews:\n  - type: table\n    name: Coded\n    order: [${order}]\n`, 'Coded/Coded.base', [entry]).views[0].rows[0]
+  }
+
+  it('turns non-finite numbers sent as text back into numbers', () => {
+    const entry = coded(
+      { yinf: 'Infinity', yninf: '-Infinity', ynan: 'NaN', list: [1, 'Infinity', 'x'], nested: { deep: ['-Infinity'] }, plain: 'Infinity', wrong: 'text' },
+      { numbers: [{ path: ['yinf'], value: 'Infinity' }, { path: ['yninf'], value: '-Infinity' }, { path: ['ynan'], value: 'NaN' }, { path: ['list', 1], value: 'Infinity' }, { path: ['nested', 'deep', 0], value: '-Infinity' }, { path: ['wrong'], value: 'NaN' }, { path: ['missing', 3], value: 'NaN' }, { path: 'yinf', value: 'Infinity' }, null] },
+    )
+    const row = evaluate(entry, { plus: 'yinf + 1', minus: 'yninf * 2', nan: 'ynan + 1', item: 'list[1] + 1', deep: 'nested.deep[0]', plain: 'plain + 1', wrong: 'wrong' }, ['yinf', 'yninf', 'ynan'])
+    const inf = { __baseValue: 'number', value: 'Infinity', text: '∞' }
+    const ninf = { __baseValue: 'number', value: '-Infinity', text: '-∞' }
+    expect(row.cells['formula.plus']).toEqual(inf)
+    expect(row.cells['formula.minus']).toEqual(ninf)
+    expect(numberText(row.cells['formula.nan'])).toBe('NaN')
+    expect(row.cells['formula.item']).toEqual(inf)
+    expect(row.cells['formula.deep']).toEqual(ninf)
+    expect(row.cells['formula.plain']).toBe('Infinity1')
+    expect(row.cells['formula.wrong']).toBe('text')
+    expect([row.cells['note.yinf'], row.cells['note.yninf'], numberText(row.cells['note.ynan'])]).toEqual([inf, ninf, 'NaN'])
+    expect(row.raw['note.yinf']).toBe(Infinity)
+    expect(row.widgets['note.yinf']).toBe('number')
+    expect([rawCellText('number', Infinity), rawCellText('number', -Infinity), rawCellText('number', Number.NaN), rawCellText('number', 1.5)]).toEqual(['∞', '-∞', 'NaN', '1.5'])
+    expect(entry.frontmatter).toMatchObject({ yinf: 'Infinity', list: [1, 'Infinity', 'x'] })
+  })
+
+  it('keeps the full length of a list the host shortened and marks the cell', () => {
+    const entry = coded({ biglist: [0, 7919, 5831], tags: ['a'], short: [1, 2] }, { truncated: [{ path: ['biglist'], length: 10000 }, { path: ['short'], length: 1 }, { path: ['nope'], length: 5 }] })
+    const row = evaluate(entry, { length: 'biglist.length', kept: 'biglist.slice(0, 10).length', shown: 'biglist', short: 'short.length' }, ['biglist'])
+    expect(row.cells['formula.length']).toBe(10000)
+    expect(row.cells['formula.kept']).toBe(3)
+    expect(row.cells['formula.short']).toBe(2)
+    expect(row.cells['formula.shown']).toEqual({ __baseValue: 'list', items: [0, 7919, 5831], total: 10000 })
+    expect(row.cells['note.biglist']).toEqual({ __baseValue: 'list', items: [0, 7919, 5831], total: 10000 })
+    expect(row.raw['note.biglist']).toEqual([0, 7919, 5831])
+  })
+
+  it('ignores a missing or malformed marker', () => {
+    for (const codec of [undefined, null, 'x', { numbers: 'x', truncated: {} }]) {
+      const row = evaluate(coded({ yinf: 'Infinity', list: [1] }, codec), { plus: 'yinf + 1', length: 'list.length' })
+      expect([row.cells['formula.plus'], row.cells['formula.length']]).toEqual(['Infinity1', 1])
+    }
   })
 })

@@ -60,11 +60,28 @@ export function quantile(sorted: number[], q: number): number {
   return clean(sorted[low] + (sorted[high] - sorted[low]) * (rank - low))
 }
 
-export function variance(numbers: number[], sample: boolean): number | null {
+/** Variance as `[v, scale]` meaning v × scale²: finite numbers whose squares overflow are first divided by the largest magnitude. */
+function spread(numbers: number[], sample: boolean): [number, number] | null {
   const n = numbers.length
   if (n < (sample ? 2 : 1)) return null
-  const mean = numbers.reduce((a, b) => a + b, 0) / n
-  return clean(numbers.reduce((total, value) => total + (value - mean) ** 2, 0) / (sample ? n - 1 : n))
+  const plain = (values: number[]): number => {
+    const mean = values.reduce((a, b) => a + b, 0) / n
+    return values.reduce((total, value) => total + (value - mean) ** 2, 0) / (sample ? n - 1 : n)
+  }
+  const direct = plain(numbers)
+  if (Number.isFinite(direct) || !numbers.every(Number.isFinite)) return [direct, 1]
+  const scale = numbers.reduce((most, value) => Math.max(most, Math.abs(value)), 0)
+  return [plain(numbers.map((value) => value / scale)), scale]
+}
+
+export function variance(numbers: number[], sample: boolean): number | null {
+  const result = spread(numbers, sample)
+  return result === null ? null : clean(result[0] * result[1] * result[1])
+}
+
+export function deviation(numbers: number[], sample: boolean): number | null {
+  const result = spread(numbers, sample)
+  return result === null ? null : Math.sqrt(result[0]) * result[1]
 }
 
 /** Numbers from `start` towards `end` (exclusive) in steps of `step`. */

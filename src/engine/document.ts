@@ -10,6 +10,7 @@ import {
   evaluateValue,
   FileValue,
   fromJS,
+  listTotals,
   HtmlValue,
   IconValue,
   ImageValue,
@@ -130,6 +131,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // ---- Serialisation ------------------------------------------------------------
 
+/** A number as cells show it: infinities as ∞ and -∞. */
+export function numberDisplay(value: number): string {
+  return Number.isNaN(value) ? 'NaN' : value === Infinity ? '∞' : value === -Infinity ? '-∞' : String(value)
+}
+
 export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof NullValue) return null
   if (value instanceof ErrorValue) return { __baseValue: 'error', message: value.message }
@@ -147,10 +153,10 @@ export function serializeValue(value: Value, realm?: BaseRealm): BaseCell {
   if (value instanceof IconValue) return { __baseValue: 'icon', value: value.data }
   if (value instanceof TagValue) return { __baseValue: 'tag', value: value.data }
   if (value instanceof StringValue) return value.data
-  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: Number.isNaN(value.data) ? 'NaN' : value.data > 0 ? '∞' : '-∞' }
+  if (value instanceof NumberValue) return Number.isFinite(value.data) ? value.data : { __baseValue: 'number', value: String(value.data), text: numberDisplay(value.data) }
   if (value instanceof BooleanValue) return value.data
   if (value instanceof TagsValue) return { __baseValue: 'list', kind: 'tags', items: value.values().map((item) => serializeValue(item, realm)) }
-  if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)) }
+  if (value instanceof ListValue) return { __baseValue: 'list', items: value.values().map((item) => serializeValue(item, realm)), ...(value.total === undefined ? {} : { total: value.total }) }
   if (value instanceof DateValue) return value.isValid() ? { __baseValue: 'date', value: value.toString(), time: value.time } : { __baseValue: 'error', message: 'Invalid date' }
   if (value instanceof DurationValue) return { __baseValue: 'duration', text: value.toString(), ms: value.getMilliseconds() }
   if (value instanceof RelativeDateValue) return { __baseValue: 'relative', text: value.toString() }
@@ -206,8 +212,45 @@ export function fileSource(entry: IndexEntry): BaseFileSource {
   return source
 }
 
+type CodecPath = Array<string | number>
+/** Marks a host may add to an index entry for frontmatter values its transport cannot carry as they are. */
+interface FrontmatterCodec {
+  numbers?: Array<{ path: CodecPath; value: 'Infinity' | '-Infinity' | 'NaN' }>
+  truncated?: Array<{ path: CodecPath; length: number }>
+}
+const NON_FINITE: Record<string, number> = { Infinity, '-Infinity': -Infinity, NaN }
+
+/** The frontmatter with the codec marks applied: non-finite numbers sent as text are numbers again, shortened lists keep their full length. */
+function decodeFrontmatter(frontmatter: Record<string, unknown>, codec: FrontmatterCodec | undefined): Record<string, unknown> {
+  if (!isRecord(codec)) return frontmatter
+  const numbers = Array.isArray(codec.numbers) ? codec.numbers : []
+  const truncated = Array.isArray(codec.truncated) ? codec.truncated : []
+  if (!numbers.length && !truncated.length) return frontmatter
+  const decoded = structuredClone(frontmatter)
+  const at = (path: unknown): { parent: Record<string | number, unknown>; key: string | number } | null => {
+    if (!Array.isArray(path) || !path.length) return null
+    let parent: unknown = decoded
+    for (const key of path.slice(0, -1)) {
+      if (!parent || typeof parent !== 'object' || (typeof key !== 'string' && typeof key !== 'number')) return null
+      parent = (parent as Record<string | number, unknown>)[key]
+    }
+    const key = path[path.length - 1]
+    return parent && typeof parent === 'object' && (typeof key === 'string' || typeof key === 'number') ? { parent: parent as Record<string | number, unknown>, key } : null
+  }
+  for (const mark of numbers) {
+    const place = mark && Object.hasOwn(NON_FINITE, mark.value) ? at(mark.path) : null
+    if (place && place.parent[place.key] === mark.value) place.parent[place.key] = NON_FINITE[mark.value]
+  }
+  for (const mark of truncated) {
+    const place = mark && Number.isSafeInteger(mark.length) ? at(mark.path) : null
+    const list = place?.parent[place.key]
+    if (Array.isArray(list) && list.length < mark.length) listTotals.set(list, mark.length)
+  }
+  return decoded
+}
+
 function readFileSource(entry: IndexEntry): BaseFileSource {
-  const frontmatter = entry.frontmatter ?? {}
+  const frontmatter = decodeFrontmatter(entry.frontmatter ?? {}, (entry as IndexEntry & { frontmatterCodec?: FrontmatterCodec }).frontmatterCodec)
   const fmLinks = frontmatterLinks(frontmatter)
   // Hosts that send link occurrences give every link in document order with repeats; older ones only the distinct paths.
   const occurrences = entry as IndexEntry & { linkOccurrences?: string[]; embedOccurrences?: string[] }
@@ -816,7 +859,7 @@ export function rawCellText(widget: string, raw: unknown): string | string[] {
     case 'checkbox': return raw === true ? '[x]' : '[ ]'
     case 'multitext': case 'aliases': return (Array.isArray(raw) ? raw : [raw]).filter((item) => item != null).map(String)
     case 'tags': return (Array.isArray(raw) ? raw : [raw]).filter((item) => item != null).map((tag) => String(tag).replace(/^#/, ''))
-    case 'text': case 'number': case 'date': case 'datetime': return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : JSON.stringify(raw)
+    case 'text': case 'number': case 'date': case 'datetime': return typeof raw === 'string' ? raw : typeof raw === 'number' ? numberDisplay(raw) : JSON.stringify(raw)
   }
   return JSON.stringify(raw)
 }

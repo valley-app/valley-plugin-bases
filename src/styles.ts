@@ -58,6 +58,7 @@ const css = `
 .base-checkbox { width:14px; height:14px; margin:0; accent-color:var(--accent-color); cursor:pointer; }
 .base-checkbox:disabled { cursor:default; opacity:1; }
 .base-value-list { display:inline-flex; gap:6px; flex-wrap:nowrap; }
+.base-value-list-truncated { align-self:center; color:var(--text-tertiary, var(--text-secondary)); font-size:var(--smaller-font-size, 0.75rem); white-space:nowrap; }
 .base-value-number { font-variant-numeric:tabular-nums; }
 .base-value-image { max-height:calc(var(--base-body-row-height, var(--base-row-height)) - 6px); max-width:100%; object-fit:contain; vertical-align:middle; }
 .base-value-icon { display:inline-flex; color:var(--text-color); }
