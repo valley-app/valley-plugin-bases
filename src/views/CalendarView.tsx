@@ -12,7 +12,10 @@ import {
   monthWeeks, snapMinutes, SNAP_MINUTES, spansDays, startOfDay, startOfWeek, weekStartIndex, type CalendarEvent, type WeekSegment,
 } from '../calendarLayout'
 
-export type CalendarMode = 'month' | 'week' | 'day'
+export type CalendarMode = 'day' | 'week' | 'month' | 'year'
+const MODES: CalendarMode[] = ['day', 'week', 'month', 'year']
+const SWIPE_PX = 60
+const SWIPE_IDLE_MS = 180
 type Drag = { kind: 'move' | 'resize'; event: CalendarEvent; grab: Date; grabMinutes: number }
 
 export const HOUR_HEIGHT = 48
@@ -36,10 +39,32 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   const drag = React.useRef<Drag | null>(null)
   const monthRef = React.useRef<HTMLDivElement>(null)
   const gridRef = React.useRef<HTMLDivElement>(null)
-  const setMode = (next: CalendarMode): void => { setModeState(next); viewModes.set(stateKey, { mode: next, anchor: anchor.getTime() }) }
-  const setAnchor = (next: Date): void => { setAnchorState(next); viewModes.set(stateKey, { mode, anchor: next.getTime() }) }
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const swipe = React.useRef({ sum: 0, locked: false, timer: 0 })
+  const stepRef = React.useRef<(direction: 1 | -1) => void>(() => {})
+  const [slide, setSlide] = React.useState<'next' | 'prev' | null>(null)
+  const setMode = (next: CalendarMode, at: Date = anchor): void => { setSlide(null); setModeState(next); setAnchorState(at); viewModes.set(stateKey, { mode: next, anchor: at.getTime() }) }
+  const setAnchor = (next: Date, direction: 'next' | 'prev' | null = null): void => { setSlide(direction); setAnchorState(next); viewModes.set(stateKey, { mode, anchor: next.getTime() }) }
+  React.useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const doc = root.ownerDocument
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return
+      const inside = target !== null && root.contains(target)
+      if (!inside && (embedded || (target !== doc.body && target !== doc.documentElement))) return
+      event.preventDefault()
+      stepRef.current(event.key === 'ArrowLeft' ? -1 : 1)
+    }
+    doc.addEventListener('keydown', onKey)
+    const state = swipe.current
+    return () => { doc.removeEventListener('keydown', onKey); (doc.defaultView ?? window).clearTimeout(state.timer) }
+  }, [embedded])
   React.useLayoutEffect(() => {
-    if (mode !== 'month' && gridRef.current) gridRef.current.scrollTop = 8 * HOUR_HEIGHT
+    if ((mode === 'week' || mode === 'day') && gridRef.current) gridRef.current.scrollTop = 8 * HOUR_HEIGHT
   }, [mode])
 
   const startKey = typeof view.options.startDate === 'string' && view.options.startDate ? normalizePropertyId(view.options.startDate) : null
@@ -375,35 +400,100 @@ export function CalendarView({ controller, view, rows, actions, embedded, scope 
   }
 
   const visibleDays = mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(anchor, weekStart), index))
-  const heading = mode === 'month'
-    ? new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(anchor)
-    : mode === 'day'
-      ? new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(anchor)
-      : new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(visibleDays[0], visibleDays[6])
+  const heading = mode === 'year'
+    ? String(anchor.getFullYear())
+    : mode === 'month'
+      ? new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(anchor)
+      : mode === 'day'
+        ? new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(anchor)
+        : new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(visibleDays[0], visibleDays[6])
   const step = (direction: 1 | -1): void => {
-    if (mode === 'month') setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1))
-    else setAnchor(addDays(anchor, direction * (mode === 'week' ? 7 : 1)))
+    const way = direction > 0 ? 'next' : 'prev'
+    if (mode === 'year') setAnchor(new Date(anchor.getFullYear() + direction, anchor.getMonth(), 1), way)
+    else if (mode === 'month') setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1), way)
+    else setAnchor(addDays(anchor, direction * (mode === 'week' ? 7 : 1)), way)
   }
+  stepRef.current = step
+  // A horizontal two-finger swipe steps one period, once per gesture; a body that scrolls sideways keeps the gesture for itself.
+  const onWheel = (event: React.WheelEvent<HTMLDivElement>): void => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+    const scroller = (event.target as HTMLElement).closest?.('.base-calendar-timegrid-body, .base-calendar-weeks, .base-calendar-year') as HTMLElement | null
+    if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) return
+    const state = swipe.current
+    const view = event.currentTarget.ownerDocument.defaultView ?? window
+    view.clearTimeout(state.timer)
+    state.timer = view.setTimeout(() => { state.sum = 0; state.locked = false }, SWIPE_IDLE_MS)
+    if (state.locked) return
+    state.sum += event.deltaX
+    if (Math.abs(state.sum) < SWIPE_PX) return
+    state.locked = true
+    step(state.sum > 0 ? 1 : -1)
+  }
+  const count = rows.length
   const weeks = monthWeeks(anchor, weekStart)
+  const yearView = () => {
+    const counts = new Map<string, number>()
+    const first = new Date(anchor.getFullYear(), 0, 1)
+    const after = new Date(anchor.getFullYear() + 1, 0, 1)
+    for (const event of events) {
+      if (event.start >= after || lastDay(event) < first) continue
+      let day = event.start < first ? first : startOfDay(event.start)
+      const last = lastDay(event)
+      while (day <= last && day < after) { counts.set(dayKey(day), (counts.get(dayKey(day)) ?? 0) + 1); day = addDays(day, 1) }
+    }
+    const names = weekdayNames(monthWeeks(first, weekStart)[0]).map((name) => name.slice(0, 2))
+    return (
+      <div key={`year-${anchor.getFullYear()}`} className={`base-calendar-year${slide ? ` is-slide-${slide}` : ''}`}>
+        {Array.from({ length: 12 }, (_, month) => {
+          const start = new Date(anchor.getFullYear(), month, 1)
+          return (
+            <div key={month} className="base-calendar-mini" data-month={month + 1}>
+              <button type="button" className="base-calendar-mini-title" onClick={() => setMode('month', start)}>
+                {new Intl.DateTimeFormat(language, { month: 'long' }).format(start)}
+              </button>
+              <div className="base-calendar-mini-grid">
+                {names.map((name, index) => <span key={`h${index}`} className="base-calendar-mini-weekday">{name}</span>)}
+                {monthWeeks(start, weekStart).flat().map((day) => {
+                  const key = dayKey(day)
+                  const inside = day.getMonth() === month
+                  const hits = inside ? counts.get(key) ?? 0 : 0
+                  const label = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' }).format(day)
+                  return inside ? (
+                    <button key={key} type="button" data-day={key} title={hits ? `${label} · ${text(hits === 1 ? 'calendarNotesOne' : 'calendarNotesMany', { count: hits })}` : label}
+                      className={`base-calendar-mini-day${hits ? ' has-events' : ''}${key === dayKey(today) ? ' is-today' : ''}`} onClick={() => setMode('day', day)}>
+                      {day.getDate()}
+                    </button>
+                  ) : <span key={key} className="base-calendar-mini-day is-outside" />
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return (
-    <div className={`base-view base-calendar-view is-${mode}${dragging ? ' is-dragging' : ''}${embedded ? ' is-embedded' : ''}`}>
+    <div ref={rootRef} className={`base-view base-calendar-view is-${mode}${dragging ? ' is-dragging' : ''}${embedded ? ' is-embedded' : ''}`} onWheel={onWheel}>
       <div className="base-calendar-toolbar">
-        <div className="base-calendar-nav">
-          <button type="button" className="base-icon-button" aria-label={text('calendarPrevious')} title={text('calendarPrevious')} onClick={() => step(-1)}><Icon name="chevron-left" size={16} /></button>
-          <button type="button" className="base-icon-button" aria-label={text('calendarNext')} title={text('calendarNext')} onClick={() => step(1)}><Icon name="chevron-right" size={16} /></button>
-          <button type="button" className="base-calendar-today" onClick={() => setAnchor(today)}>{text('calendarToday')}</button>
-        </div>
         <div className="base-calendar-title" aria-live="polite">{heading}</div>
+        <span className="base-calendar-count">{text(count === 1 ? 'calendarNotesOne' : 'calendarNotesMany', { count })}</span>
+        <span className="base-calendar-spacer" />
         <div className="base-calendar-modes" role="radiogroup" aria-label={text('layout')}>
-          {(['month', 'week', 'day'] as const).map((value) => (
+          {MODES.map((value) => (
             <button key={value} type="button" role="radio" aria-checked={mode === value} className={`base-calendar-mode${mode === value ? ' is-active' : ''}`} onClick={() => setMode(value)}>
               {text(`calendar_${value}`)}
             </button>
           ))}
         </div>
+        <span className="base-calendar-divider" />
+        <div className="base-calendar-nav">
+          <button type="button" className="base-icon-button" aria-label={text('calendarPrevious')} title={text('calendarPrevious')} onClick={() => step(-1)}><Icon name="chevron-left" size={16} /></button>
+          <button type="button" className="base-calendar-today" onClick={() => setAnchor(today)}>{text('calendarToday')}</button>
+          <button type="button" className="base-icon-button" aria-label={text('calendarNext')} title={text('calendarNext')} onClick={() => step(1)}><Icon name="chevron-right" size={16} /></button>
+        </div>
       </div>
-      {mode === 'month' ? (
-        <div ref={monthRef} className="base-calendar-month">
+      {mode === 'year' ? yearView() : mode === 'month' ? (
+        <div key={`month-${dayKey(anchor)}`} ref={monthRef} className={`base-calendar-month${slide ? ` is-slide-${slide}` : ''}`}>
           <div className="base-calendar-weekdays">{weekdayNames(weeks[0]).map((name, index) => <div key={index} className="base-calendar-weekday">{name}</div>)}</div>
           <div className="base-calendar-weeks" style={{ gridTemplateRows: `repeat(${weeks.length}, max-content)` }}>
             {weeks.map((days, index) => weekRow(days, anchor.getMonth(), index))}

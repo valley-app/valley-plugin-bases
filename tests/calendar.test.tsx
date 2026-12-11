@@ -268,6 +268,79 @@ describe.each(PLACES)('calendar view (%s)', (place) => {
     fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
     expect(screen.getByText('November 2026')).toBeTruthy()
   })
+
+  it('shows the title, the number of notes found and the Day, Week, Month and Year modes in order', async () => {
+    const { container } = mount(place)
+    await screen.findByText('December 2026')
+    const toolbar = container.querySelector('.base-calendar-toolbar') as HTMLElement
+    expect(within(toolbar).getByText('4 notes found')).toBeTruthy()
+    expect(within(toolbar).getAllByRole('radio').map((node) => node.textContent)).toEqual(['Day', 'Week', 'Month', 'Year'])
+    expect([...toolbar.children].map((node) => node.className)).toEqual(['base-calendar-title', 'base-calendar-count', 'base-calendar-spacer', 'base-calendar-modes', 'base-calendar-divider', 'base-calendar-nav'])
+    expect([...toolbar.querySelectorAll('.base-calendar-nav button')].map((node) => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['Previous', 'Today', 'Next'])
+  })
+
+  it('shows a year of months with marked event days and opens a month or a day from it', async () => {
+    const { container } = mount(place)
+    await screen.findByText('December 2026')
+    fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
+    expect(container.querySelector('.base-calendar-title')?.textContent).toBe('2026')
+    expect(container.querySelectorAll('.base-calendar-mini')).toHaveLength(12)
+    const mini = (key: string) => container.querySelector(`.base-calendar-mini-day[data-day="${key}"]`) as HTMLElement
+    expect(mini('2026-12-10').classList.contains('is-today')).toBe(true)
+    expect(['2026-12-03', '2026-12-10', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-23', '2026-12-31'].every((key) => mini(key).classList.contains('has-events'))).toBe(true)
+    expect(mini('2026-12-17').classList.contains('has-events')).toBe(false)
+    expect(container.querySelectorAll('.base-calendar-mini-day.has-events')).toHaveLength(14)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(container.querySelector('.base-calendar-title')?.textContent).toBe('2027')
+    expect((container.querySelector('.base-calendar-mini-day[data-day="2027-01-03"]') as HTMLElement).classList.contains('has-events')).toBe(true)
+    expect(container.querySelectorAll('.base-calendar-mini-day.has-events')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    fireEvent.click(screen.getByRole('button', { name: 'March' }))
+    expect(screen.getByText('March 2026')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Month' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
+    fireEvent.click(mini('2026-12-14'))
+    expect(screen.getByRole('radio', { name: 'Day' }).getAttribute('aria-checked')).toBe('true')
+    expect(container.querySelector('.base-calendar-column[data-day="2026-12-14"]')).toBeTruthy()
+  })
+
+  it('steps one period per horizontal swipe and ignores vertical scrolling', async () => {
+    const { container } = mount(place)
+    await screen.findByText('December 2026')
+    const view = container.querySelector('.base-calendar-view') as HTMLElement
+    fireEvent.wheel(view, { deltaX: 0, deltaY: 200 })
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    fireEvent.wheel(view, { deltaX: 40, deltaY: 2 })
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    fireEvent.wheel(view, { deltaX: 40, deltaY: 2 })
+    expect(screen.getByText('January 2027')).toBeTruthy()
+    expect(container.querySelector('.base-calendar-month')?.classList.contains('is-slide-next')).toBe(true)
+    fireEvent.wheel(view, { deltaX: 120, deltaY: 0 })
+    expect(screen.getByText('January 2027')).toBeTruthy()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
+    fireEvent.wheel(view, { deltaX: -80, deltaY: 0 })
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    expect(container.querySelector('.base-calendar-month')?.classList.contains('is-slide-prev')).toBe(true)
+  })
+
+  it('steps with the arrow keys inside the calendar but not while typing', async () => {
+    const { container } = mount(place)
+    await screen.findByText('December 2026')
+    const today = screen.getByRole('button', { name: 'Today' })
+    fireEvent.keyDown(today, { key: 'ArrowRight' })
+    expect(screen.getByText('January 2027')).toBeTruthy()
+    fireEvent.keyDown(today, { key: 'ArrowLeft', metaKey: true })
+    expect(screen.getByText('January 2027')).toBeTruthy()
+    fireEvent.keyDown(container.querySelector('.base-calendar-month') as HTMLElement, { key: 'ArrowLeft' })
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    const input = container.querySelector('input')
+    if (input) {
+      fireEvent.keyDown(input, { key: 'ArrowLeft' })
+      expect(screen.getByText('December 2026')).toBeTruthy()
+    }
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(screen.queryByText('November 2026') !== null).toBe(place === 'standalone')
+  })
 })
 
 describe.each(PLACES)('calendar event content (%s)', (place) => {
