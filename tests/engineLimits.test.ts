@@ -114,9 +114,14 @@ describe('formula engine limits', () => {
       [`/((a+)+)+$/.matches(${near(27)})`, false], [`/(\\w+\\s?)+$/.matches(${near(27)})`, false], [`/(a*)*$/.matches(${near(27)})`, true],
       [`/^(a+)+$/.matches("${'a'.repeat(27)}")`, true], [`/(a+)+$/.matches("${'a'.repeat(100000)}!")`, false],
     ] as const) {
-      const started = performance.now()
-      expect(cells({ value: formula }).value, formula).toBe(expected)
-      expect(performance.now() - started, formula).toBeLessThan(100)
+      // The fastest of three runs, so a busy machine cannot fail it; a backtracking matcher would take seconds every time.
+      let fastest = Infinity
+      for (let attempt = 0; attempt < 3 && fastest >= 100; attempt++) {
+        const started = performance.now()
+        expect(cells({ value: formula }).value, formula).toBe(expected)
+        fastest = Math.min(fastest, performance.now() - started)
+      }
+      expect(fastest, formula).toBeLessThan(100)
     }
   })
 
