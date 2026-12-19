@@ -1,10 +1,122 @@
-# Bases
+<p align="center">
+  <img src="gallery/icon.svg" width="80" height="80" alt="">
+</p>
+
+<h1 align="center">Bases</h1>
+
+<p align="center">
+  Turn notes and their properties into live tables, card galleries, boards and calendars, with filters, formulas and summaries, saved as plain files in your realm.
+</p>
+
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://img.shields.io/badge/Valley-core%20plugin-4163e4" alt="Valley core plugin"></a>
+  <a href="manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fvalley-app%2Fvalley-plugin-bases%2Fmain%2Fmanifest.json&query=%24.version&label=version&color=4163e4" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/valley-app/valley-plugin-bases?color=4163e4" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/valley-app"><img src="https://github.com/valley-app.png?size=56" width="28" height="28" alt="" align="center"></a>&nbsp;
+  A plugin for <a href="https://github.com/valley-app">Valley</a> by <a href="https://github.com/valley-app">valley</a>
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/cards.png">
+  <img src="gallery/light/cards.png" alt="A studio's projects as cards with cover images, client, discipline and status">
+</picture>
+
+## Your notes as a database
+
+A base is a `.base` file that lists the notes you choose: everything in a folder, everything with a tag, or any rule you build in **Filter**. Any property in the notes' frontmatter can be a column you sort, group, filter by and edit in place.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/table.png">
+  <img src="gallery/light/table.png" alt="Tasks grouped by project, with summed hours per group and a progress formula">
+</picture>
+
+**Group** splits the rows by any property, and **Summarize…** on a column header adds a sum, average, count or another summary under each group and the whole table. Formulas compute new columns from the others, such as hours logged against the estimate as a percentage, and the formula editor suggests properties and functions as you type.
+
+## Boards and calendars
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/board.png">
+  <img src="gallery/light/board.png" alt="The same tasks on a kanban board with one column per status">
+</picture>
+
+One base can hold several views of the same notes. A board shows one column per value of a property: drag a card to another column and its note's property changes with it. Each column's **New** button creates a note that already has that value.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/calendar.png">
+  <img src="gallery/light/calendar.png" alt="A month calendar of planned journal posts, placed by their date property">
+</picture>
+
+A calendar places each note on the day of a date property, across several days when it has an end date. Switch between **Day**, **Week**, **Month** and **Year**, drag an event to move its dates, or click an empty day to create a note dated that day. Notes with coordinates can also be shown as pins on a map.
+
+## Inside your notes
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/embed.png">
+  <img src="gallery/light/embed.png" alt="A project note with a live task table and a list of posts embedded from two bases">
+</picture>
+
+Embed any view in a note with `![[Tasks.base#Release 2.0]]`, or write a base straight into a note as a `base` code block. Embedded views stay live: edit a cell, tick a checkbox or add a row without leaving the note.
+
+## Your data
+
+- **Plain files.** A base is a short YAML file in your realm that holds only the filters, formulas and views. The rows are your notes, and every edit in a base is written to the note's frontmatter.
+- **Property types.** A type you choose under **Property type** applies in every base of the realm and is kept in Bases' own data folder as `property-types.json`; your notes are not changed.
+- **Local.** Bases reads the realm's own index and makes no network requests, apart from loading map tiles from `tiles.openfreemap.org` when a map view is open.
+- **Export.** **Copy to clipboard** pastes into a spreadsheet as columns, **Copy as Markdown** gives a Markdown table, and **Export CSV…** saves a `.csv` file to your download folder.
+
+## Commands
+
+| Command | Shortcut | What it does |
+| --- | --- | --- |
+| **Bases: Create new base** | — | Creates `Untitled.base` in the folder of the active note and opens it. Also under **New base** in a new tab and in the Files sidebar's right-click menu. |
+| **Bases: Insert new base** | — | Puts a `base` code block with one table view at the cursor of the note you are editing. |
+| **Bases: Change view** | — | Opens the view picker of the active base. |
+| **Bases: Add view** | — | Adds a table view to the active base and switches to it. |
+| **Bases: Add item** | — | Creates a note that matches the active view and opens it in a popover over the base. |
+| **Bases: Copy table to clipboard** | — | Copies the visible rows of the active base as a Markdown table. |
+
+## A base in a note
+
+````markdown
+```base
+filters: file.inFolder("Studio/Tasks")
+views:
+  - type: table
+    name: Open tasks
+    filters: status != "Done"
+    order: [file.name, owner, due]
+    sort:
+      - property: due
+        direction: ASC
+```
+````
+
+A `base` block holds the same YAML as a `.base` file and shows it in place; changes made in the view are written back into the block. Add a size after `base` (```` ```base 400 ```` or ```` ```base full ````) to set its height.
+
+## Troubleshooting
+
+- **"No base is active."** The commands that act on a base need one in focus: click into a base, an embed or a `base` block, then run the command again.
+- **Filter turns red.** A filter expression cannot be evaluated, for example because of a typo or an unknown function. Its tooltip names the expression and the error; rows on which the filter fails are left out.
+- **"View … not found."** An embed names a view the base does not have, often after a rename. The embed shows the first view until you fix the name after `#`.
+
+---
+
+## About this repository
 
 Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 6.
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8.17.
 
 Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/bases/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/bases/`) keep their existing locations.
+
+## Installation
+
+Bases is a core plugin: it ships with Valley and is on in every realm. You can turn it off under Settings → **Plugins**, but not remove it.
 
 ## Package
 

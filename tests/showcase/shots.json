@@ -1,0 +1,32 @@
+{
+  "realm": "preview",
+  "viewport": { "width": 1600, "height": 1000, "deviceScaleFactor": 1 },
+  "themes": ["dark", "light"],
+  "shots": [
+    {
+      "name": "cards",
+      "alt": "A studio's projects as cards with cover images, client, discipline and status",
+      "steps": ["key:Escape", "close:", "cmd:file:open|{\"path\":\"Studio/Portfolio.base\"}", "wait:2000", "click:bases|.base-toolbar-views||file", "jsclick:bases|.base-menu-item|Gallery|popover", "wait:1500", "click:bases|.base-header||file", "wait:600"]
+    },
+    {
+      "name": "table",
+      "alt": "Tasks grouped by project, with summed hours per group and a progress formula",
+      "steps": ["key:Escape", "close:", "cmd:file:open|{\"path\":\"Studio/Tasks.base\"}", "wait:2000", "click:bases|.base-toolbar-views||file", "jsclick:bases|.base-menu-item|Hours|popover", "wait:1500", "click:bases|.base-header||file", "wait:600"]
+    },
+    {
+      "name": "board",
+      "alt": "The same tasks on a kanban board with one column per status",
+      "steps": ["key:Escape", "close:", "cmd:file:open|{\"path\":\"Studio/Tasks.base\"}", "wait:2000", "click:bases|.base-toolbar-views||file", "jsclick:bases|.base-menu-item|Board|popover", "wait:1500", "click:bases|.base-header||file", "wait:600"]
+    },
+    {
+      "name": "calendar",
+      "alt": "A month calendar of planned journal posts, placed by their date property",
+      "steps": ["key:Escape", "close:", "cmd:file:open|{\"path\":\"Studio/Journal plan.base\"}", "wait:2000", "click:bases|.base-toolbar-views||file", "jsclick:bases|.base-menu-item|Calendar|popover", "wait:1500", "click:bases|button|Today|file", "click:bases|button|Month|file", "click:bases|.base-header||file", "wait:800"]
+    },
+    {
+      "name": "embed",
+      "alt": "A project note with a live task table and a list of posts embedded from two bases",
+      "steps": ["key:Escape", "close:", "cmd:file:open|{\"path\":\"Studio/Release 2.0 plan.md\"}", "wait:4000"]
+    }
+  ]
+}
