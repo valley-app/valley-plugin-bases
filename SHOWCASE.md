@@ -1,5 +1,7 @@
 # Bases
 
+## Your notes as live tables and boards
+
 Turn notes and their properties into live tables, card galleries, boards and calendars, with filters, formulas and summaries, saved as plain files in your realm.
 
 ![A studio's projects as cards with cover images, client, discipline and status](gallery/dark/cards.png)
