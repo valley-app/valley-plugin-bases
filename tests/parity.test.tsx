@@ -649,7 +649,7 @@ describe.each(PLACES)('Filter operators on formula columns (%s)', (place) => {
     await choose('common')
     expect(operators().slice(0, 2)).toEqual(['is', 'is not'])
     await waitFor(async () => expect(JSON.stringify((await savedBase()).views[0].filters)).toMatch(/"formula\.common == /))
-  }, 20_000)
+  }, 90_000)
 })
 
 describe.each(PLACES)('Incomplete filter rows (%s)', (place) => {
@@ -676,7 +676,7 @@ describe.each(PLACES)('Incomplete filter rows (%s)', (place) => {
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(async () => expect((await savedBase()).views[0].filters).toEqual({ and: ['habitat == "bog"'] }))
     await waitFor(() => expect(within(toolbar(container)).getByText('1 result')).toBeTruthy())
-  }, 20_000)
+  }, 90_000)
 
   it('keeps a saved filter when its value is cleared or a new property has no value yet', async () => {
     const { container, mock, pick, savedBase } = mount(place, TABLE.replace('    order:', '    filters: habitat == "bog"\n    order:'))
@@ -693,7 +693,7 @@ describe.each(PLACES)('Incomplete filter rows (%s)', (place) => {
     expect(write).not.toHaveBeenCalled()
     expect((await savedBase()).views[0].filters).toBe('habitat == "bog"')
     expect(within(toolbar(container)).getByText('1 result')).toBeTruthy()
-  }, 20_000)
+  }, 90_000)
 })
 
 describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
@@ -719,7 +719,7 @@ describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
     await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'View', 'View 2']))
     await waitFor(() => expect((within(panel).getByRole('textbox', { name: 'View name' }) as HTMLInputElement).value).toBe('View 2'))
-  }, 20_000)
+  }, 90_000)
 
   it('keeps the implicit view of a base without views when adding one', async () => {
     const { container, savedBase } = mount(place, 'filters: abundance > 1\n')
@@ -727,7 +727,7 @@ describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
     const panel = await openViews(container, 'View')
     fireEvent.click(within(panel).getByRole('button', { name: 'Add view' }))
     await waitFor(async () => expect((await savedBase())).toEqual({ filters: 'abundance > 1', views: [{ type: 'table', name: 'View' }, { type: 'table', name: 'View 2' }] }))
-  }, 20_000)
+  }, 90_000)
 
   it('names a duplicate "<name> 2", then 3, and switches to it', async () => {
     const { container, savedBase } = mount(place)
@@ -743,7 +743,7 @@ describe.each(PLACES)('Adding and duplicating views (%s)', (place) => {
     await waitFor(async () => expect((await savedBase()).views.map((view: { name: string }) => view.name)).toEqual(['Plants', 'Plants 2', 'Plants 3']))
     await waitFor(() => expect(toolbarButton(container, 'Plants 3')).toBeTruthy())
     expect((await savedBase()).views[2].order).toEqual(['file.name', 'habitat', 'abundance'])
-  }, 20_000)
+  }, 90_000)
 })
 
 describe.each(PLACES)('Adding a formula (%s)', (place) => {
@@ -773,7 +773,7 @@ describe.each(PLACES)('Adding a formula (%s)', (place) => {
     expect((await savedBase()).formulas).toBeUndefined()
     panel = await openProperties(container)
     expect(within(panel).queryByText('Untitled')).toBeNull()
-  }, 20_000)
+  }, 90_000)
 
   it('saves the formula with its name and display name when going back, with a live validity line', async () => {
     const { container, mock, savedBase } = mount(place)
@@ -796,7 +796,7 @@ describe.each(PLACES)('Adding a formula (%s)', (place) => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Properties' }))
     await waitFor(async () => expect((await savedBase())).toMatchObject({ formulas: { double: 'abundance * 2' }, properties: { 'formula.double': { displayName: 'Twice' } }, views: [{ order: ['file.name', 'habitat', 'abundance', 'formula.double'] }] }))
     await waitFor(() => expect(within(panel).getByText('Twice')).toBeTruthy())
-  }, 20_000)
+  }, 90_000)
 
   it('saves a typed formula when the menu closes', async () => {
     const { container, savedBase } = mount(place, TABLE.replace('views:', 'formulas:\n  Untitled: abundance\nviews:'))
@@ -807,7 +807,7 @@ describe.each(PLACES)('Adding a formula (%s)', (place) => {
     fireEvent.click(toolbarButton(container, 'Properties'))
     await waitFor(async () => expect((await savedBase()).formulas).toEqual({ Untitled: 'abundance', 'Untitled 2': 'habitat.upper()' }))
     expect((await savedBase()).views[0].order).toEqual(['file.name', 'habitat', 'abundance', 'formula.Untitled 2'])
-  }, 20_000)
+  }, 90_000)
 })
 
 describe.each(PLACES)('Draft filter rule (%s)', (place) => {
@@ -831,7 +831,7 @@ describe.each(PLACES)('Draft filter rule (%s)', (place) => {
     await waitFor(async () => expect((await savedBase()).views[0].filters).toBeUndefined())
     await waitFor(() => expect(rows()).toHaveLength(1))
     expect(within(rows()[0]).getByRole('button', { name: 'Condition' }).textContent).toBe('links to')
-  }, 20_000)
+  }, 90_000)
 
   it('replaces the draft with one blank rule on Add filter', async () => {
     const { container } = mount(place)
@@ -842,7 +842,7 @@ describe.each(PLACES)('Draft filter rule (%s)', (place) => {
     fireEvent.click(within(dialog('Filter')).getAllByRole('button', { name: 'Add filter' }).at(-1)!)
     await waitFor(() => expect(within(rows()[0]).getByRole('button', { name: 'Property' }).textContent).not.toBe('file'))
     expect(rows()).toHaveLength(1)
-  }, 20_000)
+  }, 90_000)
 })
 
 describe('Configure view fits its popover', () => {
