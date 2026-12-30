@@ -327,10 +327,11 @@ describe('Base action effects', () => {
     try {
       await h.run('cell-focus', { ...selected, edit: true })
       expect(root.querySelector('.base-td.is-editing input')).not.toBeNull()
-      expect(h.inspect().actions.find(action => action.id === 'cell-focus')).toMatchObject({ state: selected })
+      const opened = h.inspect()
+      expect(JSON.stringify(opened)).not.toContain('Fern.md')
       await h.run('cell-focus', { row: 'Fern.md', column: 'note.done', edit: false })
       expect(root.querySelector('.base-td.is-editing')).toBeNull()
-      expect(h.inspect().actions.find(action => action.id === 'cell-focus')).toMatchObject({ state: null })
+      expect(h.inspect().revision).not.toBe(opened.revision)
       expect(document.activeElement).toHaveAttribute('data-property', 'note.done')
       await h.run('cell-focus', { ...selected, edit: true })
       await h.run('cell-focus', { ...selected, edit: false })

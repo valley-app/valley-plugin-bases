@@ -366,7 +366,8 @@ function TextEditor({ value, label, readonly, actions, onSave, onRefused, editin
     }
     if (current !== jsonText(value)) save(current === '' && (value === null || value === undefined) ? value : current)
   }
-  const guard = useFinish(editing && !readonly, closeRef, () => finish(draft))
+  // Not tied to `readonly`: a cell stays open while its base is being saved, and the tab can be left right then.
+  const guard = useFinish(editing, closeRef, () => finish(draft))
   if (editing && !readonly)
     return (
       <>
@@ -498,7 +499,7 @@ function ListEditor({ widget, value, label, readonly: locked, actions, onSave, e
     setDraft('')
     if (entry && !items.map(String).includes(entry)) save([...items, entry])
   }
-  const guard = useFinish(editing && !readonly, closeRef, () => { if (guard.claim()) { add(); onEditingChange(false) } })
+  const guard = useFinish(editing && total === undefined, closeRef, () => { if (guard.claim()) { add(); onEditingChange(false) } })
   return (
     <span className="base-pills" title={error || undefined}>
       {items.map((item, index) => (

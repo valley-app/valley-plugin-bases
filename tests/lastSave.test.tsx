@@ -64,7 +64,7 @@ describe('the last save of a base that is left', () => {
     await store.dispose()
   })
 
-  it('waits for a save that is under way, and saves what came after it', async () => {
+  it('waits for a save that is under way before it lets go of the editor', async () => {
     const { mock, store, order, text } = await setup()
     let release!: () => void
     const held = new Promise<void>(resolve => { release = resolve })
@@ -153,9 +153,109 @@ describe('a base drawn anew in the same tab', () => {
     expect(store.snapshot.error).toBe('')
     offAgain(); await store.dispose()
   })
+
+  it('shows no error for the refused save of the view it replaced in the same frame, and saves the draft itself', async () => {
+    const { mock, store } = await setup()
+    const write = mock.api.realm.writeFileGuarded
+    let refuse!: () => void
+    const refused = new Promise<void>(resolve => { refuse = resolve })
+    const save = vi.fn(async (target: MountedPluginView, content: string, expected: Parameters<typeof write>[2]) => {
+      if (target.generation === 1) { await refused; throw new Error('This mounted copy is no longer open.') }
+      return write('Plants.base', content, expected)
+    })
+    Object.assign(mock.api.realm, { editors: { register: () => () => {}, save } })
+    const errors: string[] = []
+    store.subscribe(() => { if (store.snapshot.error) errors.push(store.snapshot.error) })
+    const state = idle()
+    const off = store.attachEditor(view('tab'), () => state, () => {})
+    store.edit(base('Kept'), true, view('tab'))
+    state.active = false; off()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    const offAgain = store.attachEditor({ ...view('tab'), generation: 2 }, idle, () => {})
+    refuse()
+    await vi.waitFor(async () => expect(await mock.api.realm.readFile('Plants.base')).toBe(base('Kept')))
+    expect(errors).toEqual([])
+    offAgain(); await store.dispose()
+  })
 })
 
 describe('Discard in the question about a tab that is closed', () => {
+  async function two() {
+    const opened = await setup()
+    const { mock, store } = opened
+    const left = idle(), right = idle()
+    const offLeft = store.attachEditor(view('left'), () => left, () => {})
+    const offRight = store.attachEditor(view('right'), () => right, () => {})
+    const conflict = async () => {
+      store.edit(base('Unsaved'), true, view('left'))
+      vi.spyOn(mock.api.realm, 'writeFileGuarded').mockResolvedValueOnce({ ok: false } as never)
+      await expect(store.flush()).rejects.toThrow('changed elsewhere')
+    }
+    const leave = { left: () => { left.active = false; offLeft() }, right: () => { right.active = false; offRight() } }
+    const report = (id: string) => opened.providers.get(id)!.getSnapshot()
+    return { ...opened, conflict, leave, report }
+  }
+
+  it('leaves the unsaved edits, the message and the recovery entry to another tab that shows the base', async () => {
+    const { mock, store, providers, conflict, leave, report, text } = await two()
+    await conflict()
+    await providers.get('left')!.discard!()
+    expect(await report('left')).toMatchObject({ dirty: false, readiness: 'ready' })
+    leave.left()
+    await wait(400)
+    expect(store.snapshot.content).toBe(base('Unsaved'))
+    expect(store.snapshot.error).toContain('changed elsewhere')
+    expect(await report('right')).toMatchObject({ dirty: true })
+    expect(await mock.api.realm.drafts.read('Plants.base', 'editor')).not.toBeNull()
+    expect(await text()).toBe(base('Older'))
+    await store.flush(true, view('right'))
+    expect(await text()).toBe(base('Unsaved'))
+    leave.right(); await store.dispose()
+  })
+
+  it('lets the other tab save edits that were not saved yet, and saves nothing through the one that leaves', async () => {
+    const { store, order, providers, leave, text } = await two()
+    store.edit(base('Shared'), true, view('left'))
+    await providers.get('left')!.discard!()
+    leave.left()
+    await vi.waitFor(async () => expect(await text()).toBe(base('Shared')))
+    expect(order).toEqual(['unregister left', 'save right', 'answered right'])
+    leave.right(); await store.dispose()
+  })
+
+  it('drops the edits when every tab that shows the base is discarded', async () => {
+    const { mock, store, order, providers, conflict, leave, text } = await two()
+    await conflict()
+    order.length = 0
+    await providers.get('left')!.discard!()
+    await providers.get('right')!.discard!()
+    expect(store.snapshot).toMatchObject({ content: base('Older'), error: '' })
+    leave.left(); leave.right()
+    await wait(400)
+    expect(order).toEqual(['unregister left', 'unregister right'])
+    expect(await text()).toBe(base('Older'))
+    expect(await mock.api.realm.drafts.read('Plants.base', 'editor')).toBeNull()
+    await store.dispose()
+  })
+
+  it('waits for a save that is under way before it hands the edits over', async () => {
+    const { mock, store, order, providers, leave, text } = await two()
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    const write = mock.api.realm.writeFileGuarded
+    vi.spyOn(mock.api.realm, 'writeFileGuarded').mockImplementationOnce(async (...args) => { await held; return write(...args) })
+    store.edit(base('Shared'), true, view('left'))
+    const saving = store.flush()
+    await vi.waitFor(() => expect(order).toEqual(['save left']))
+    const discarded = providers.get('left')!.discard!()
+    release(); await saving; await discarded
+    leave.left()
+    await wait(400)
+    expect(order).toEqual(['save left', 'answered left', 'unregister left'])
+    expect(await text()).toBe(base('Shared'))
+    leave.right(); await store.dispose()
+  })
+
   it('drops the draft with its recovery entry, and saves nothing when the view leaves', async () => {
     const { mock, store, order, providers, text } = await setup()
     const state = idle()
@@ -224,6 +324,22 @@ describe('text still open in a cell when its tab is left', () => {
     return { mock, shown, cell, type, ...watched, title: async () => /title: (.*)/.exec(await mock.api.realm.readFile('Fern.md'))![1] }
   }
 
+  /** Holds the base as its own save does. */
+  async function holdBase(opened: Awaited<ReturnType<typeof open>>) {
+    const store = baseStore('Plants.base')
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    const write = opened.mock.api.realm.writeFileGuarded
+    vi.spyOn(opened.mock.api.realm, 'writeFileGuarded').mockImplementationOnce(async (...args) => { await held; return write(...args) })
+    let saving!: Promise<void>
+    await act(async () => {
+      store.edit(base('Renamed'), true, view('tab'))
+      saving = store.flush().catch(() => {})
+      await vi.waitFor(() => expect(store.isFrozen()).toBe(true))
+    })
+    return { release: async () => { release(); await saving } }
+  }
+
   it('writes it to the note and reports nothing unsaved', async () => {
     const opened = await open()
     await opened.type('Typed ä ö ü')
@@ -231,6 +347,29 @@ describe('text still open in a cell when its tab is left', () => {
     opened.shown.unmount()
     await vi.waitFor(async () => expect(await opened.title()).toBe('Typed ä ö ü'))
     expect(await opened.providers.get('tab')!.getSnapshot()).toMatchObject({ dirty: false, readiness: 'ready' })
+  })
+
+  it('writes it also when the tab is left while the base is being saved', async () => {
+    const opened = await open()
+    await opened.type('Typed ä ö ü')
+    const lease = await holdBase(opened)
+    expect(opened.cell().querySelector('input')).toBeNull()
+    opened.shown.unmount()
+    await lease.release()
+    await vi.waitFor(async () => expect(await opened.title()).toBe('Typed ä ö ü'))
+  })
+
+  it('writes an open cell nothing was typed into not at all when the tab is left while the base is being saved', async () => {
+    const opened = await open()
+    const writes = vi.spyOn(opened.mock.api.realm, 'writeTextDocumentGuarded')
+    act(() => opened.cell().focus())
+    fireEvent.keyDown(opened.cell(), { key: 'Enter' })
+    await waitFor(() => expect(opened.cell().querySelector('input')).toBeTruthy())
+    const lease = await holdBase(opened)
+    opened.shown.unmount()
+    await lease.release()
+    await wait(50)
+    expect(writes).not.toHaveBeenCalled()
   })
 
   it('writes nothing of it after Discard', async () => {

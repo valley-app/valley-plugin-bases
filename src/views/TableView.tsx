@@ -197,7 +197,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
     return target
   }
   useBaseViewActions(controller, {
-    'cell-focus': { effect: 'write', schema: actionValue({ ...cellSchema.properties, edit: { type: 'boolean' } }), state: editing, run: value => {
+    'cell-focus': { effect: 'write', schema: actionValue({ ...cellSchema.properties, edit: { type: 'boolean' } }), unseen: editing, run: value => {
       const target = value.edit ? editable(value) : cell(value)
       const apply = (rowElement: HTMLElement | undefined | null): void => {
         const element = [...(rowElement?.querySelectorAll<HTMLElement>('[data-property]') ?? [])].find(item => item.dataset.property === target.column.key)

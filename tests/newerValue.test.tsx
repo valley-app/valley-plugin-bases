@@ -7,6 +7,27 @@ import { changeOutside, createMockValleyApi } from './harness'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 
+vi.mock('maplibre-gl', () => ({
+  addProtocol: vi.fn(),
+  Map: class {
+    constructor(readonly options: { container: HTMLElement }) {}
+    on() { return this }
+    once() {}
+    getContainer() { return this.options.container }
+    getCanvas() { return this.options.container }
+    getZoom() { return 4 }
+    getCenter() { return { toArray: () => [8, 47] } }
+    setCenter() {}
+    setZoom() {}
+    setMinZoom() {}
+    setMaxZoom() {}
+    fitBounds() {}
+    resize() {}
+    remove() {}
+  },
+  LngLatBounds: class { extend() {} getCenter() { return [8, 47] } },
+}))
+
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 type Properties = Record<string, unknown>

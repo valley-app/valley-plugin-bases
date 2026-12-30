@@ -55,7 +55,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
   let pendingView: MountedPluginView | undefined
   let uncertain = false
   const editorLeases = new Set<symbol>()
-  const editors = new Map<string, { view: MountedPluginView; snapshot(): PluginEditorSnapshot; active(): boolean; freeze(value: boolean): void }>()
+  const editors = new Map<string, { view: MountedPluginView; snapshot(): PluginEditorSnapshot; active(): boolean; freeze(value: boolean): void; discarded?: number }>()
   const retain = (): void => {
     if (!hydrated && !edited) return
     if (edited || (store.snapshot.file && (store.snapshot.content !== store.snapshot.file.content || store.snapshot.error))) {
@@ -83,14 +83,22 @@ export function baseStore(path: string, inlineSource?: string, session = current
     await saving?.catch(() => {})
     if (unsaved()) await store.flush(false, view)
   }
+  /** Whether this very view is open: the same frame drawn anew has the same mount id. */
+  const open = (view: MountedPluginView): boolean => {
+    const editor = editors.get(view.mountId)
+    return editor?.view.generation === view.generation && editor.active()
+  }
   /** Saves the draft of a view that left before its save, through one that is open. */
   const resume = (): void => {
-    if (disposed || !session.isActive() || saving || !unsaved() || pendingView && editors.get(pendingView.mountId)?.active()) return
+    if (disposed || !session.isActive() || saving || !unsaved() || pendingView && open(pendingView)) return
     const editor = [...editors.values()].find((entry) => entry.active())
-    if (!editor) return
-    pendingView = editor.view
+    if (editor) handOver(editor.view)
+  }
+  const handOver = (view: MountedPluginView): void => {
+    pendingView = view
     // Valley hands the file over from the view that left once this one says that the draft is its own.
     emit()
+    if (!unsaved()) return
     clearTimeout(timer)
     timer = setTimeout(() => { void store.flush().catch(() => {}) }, 300)
   }
@@ -107,14 +115,16 @@ export function baseStore(path: string, inlineSource?: string, session = current
       const same = (candidate: MountedPluginView | undefined): boolean => candidate?.mountId === view.mountId && candidate.generation === view.generation
       const snapshot = (): PluginEditorSnapshot => {
         const current = local()
+        // Discarded here and kept by another open view: nothing of the draft is this view's any more, its error included.
+        const dropped = editor.discarded === draftRevision && pendingView !== undefined && !same(pendingView)
         return {
           revision: `base-draft:${view.mountId}:${view.generation}:${draftRevision}:${current.revision}`,
           dirty: current.dirty || (same(pendingView) || !pendingView) && (edited || store.snapshot.file !== null && store.snapshot.content !== store.snapshot.file.content),
-          readiness: store.snapshot.error ? 'uncertain' : !hydrated || !store.snapshot.loaded || !store.snapshot.file || loading ? 'loading' : same(pendingView) && saving ? 'saving' : 'ready'
+          readiness: store.snapshot.error && !dropped ? 'uncertain' : !hydrated || !store.snapshot.loaded || !store.snapshot.file || loading ? 'loading' : same(pendingView) && saving ? 'saving' : 'ready'
         }
       }
       let left = false
-      const editor = { view, snapshot, active: () => !left && local().active, freeze }
+      const editor: { view: MountedPluginView; snapshot(): PluginEditorSnapshot; active(): boolean; freeze(value: boolean): void; discarded?: number } = { view, snapshot, active: () => !left && local().active, freeze }
       editors.set(view.mountId, editor)
       const off = api.realm.editors.register(view, {
         getSnapshot: snapshot,
@@ -142,9 +152,17 @@ export function baseStore(path: string, inlineSource?: string, session = current
         },
         async discard() {
           dropOpenText?.()
-          clearTimeout(timer)
+          editor.discarded = draftRevision
+          // The draft belongs to every open view of the base: one that stays keeps it.
+          const staying = () => [...editors.values()].find((entry) => entry !== editor && entry.active() && entry.discarded !== draftRevision)
+          if (!staying()) clearTimeout(timer)
           await saving?.catch(() => {})
           if (disposed || !store.snapshot.file) return
+          const other = staying()
+          if (other) {
+            if (!pendingView || same(pendingView)) handOver(other.view)
+            return
+          }
           store.snapshot = { ...store.snapshot, content: store.snapshot.file.content, error: '', revision: store.snapshot.revision + 1 }
           edited = false
           uncertain = false
@@ -166,7 +184,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
         if (!same(pendingView) || !saving && !unsaved()) return letGo()
         clearTimeout(timer)
         // Valley takes the last save of a view that left only while its editor is registered.
-        void saveLast(view).catch(() => {}).finally(() => { letGo(); resume() })
+        void (editor.discarded === draftRevision ? Promise.resolve(saving) : saveLast(view)).catch(() => {}).finally(() => { letGo(); resume() })
       }
     },
     subscribe(listener) {
@@ -357,7 +375,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
       } catch (error) {
         uncertain = Boolean((error as { outcome?: string; outcomeUnknown?: boolean } | null)?.outcome === 'unknown' || (error as { outcomeUnknown?: boolean } | null)?.outcomeUnknown)
         // Of a view that left, a save that did not happen stays a draft: the next view of the base saves it.
-        const closed = !uncertain && pendingView !== undefined && !editors.get(pendingView.mountId)?.active()
+        const closed = !uncertain && pendingView !== undefined && !open(pendingView)
         if (!closed && !(error instanceof BaseSessionEndedError) && !(error instanceof BaseDocumentClosedError)) store.snapshot.error = String(error)
         retain()
         emit()

@@ -6,9 +6,9 @@
 - Needs Valley with plugin SDK 9.3.
 - A filter rule moved from a text property to a checkbox property no longer keeps the old text. It becomes "is not ticked", which is what the row shows. The same goes for a rule that had no value, such as "is empty".
 - A cell you opened and left without typing no longer writes its old value over one that changed in the note meanwhile.
-- Text you typed into a cell is not written over a value that changed in the note while you were typing. Bases says so, and your text stays in the cell: open the cell again to save it, or press Escape there to drop it.
+- Text you typed into a cell is not written over a value that changed in the note while you were typing. Bases says so and quotes your text, and the text stays in the cell as long as the cell is shown: open the cell again to save it, or press Escape there to drop it. When the tab is closed or the row leaves the view, that text is gone.
 - Text you typed into a cell is saved when its row leaves the view before you leave the cell.
-- **What you typed last is saved when you leave the tab.** A base that was left within a third of a second of the last change stayed unsaved until it was opened again, and a cell you typed into just before could be lost. When a closing tab asks and you choose not to save, the changes are dropped; before, they came back with the base.
+- **What you typed last is saved when you leave the tab.** A base that was left within a third of a second of the last change stayed unsaved until it was opened again, and a cell you typed into just before could be lost. When a closing tab asks and you choose not to save, what Bases has already saved stays. Text still open and edits not saved yet are dropped; before, they came back with the base. A second tab that shows the same base keeps its edits.
 - The fields of the view, limit, display name, formula, separator and map center save only what you typed, and the sort menu changes the rules as they are now. A base that changed on disk while its menu was open keeps the change.
 - **New base** in the file tree reports a failure the way every other command of Valley does, instead of in a dialog of its own.
 - Switching Bases off, reloading it or putting it to sleep shows no error.
