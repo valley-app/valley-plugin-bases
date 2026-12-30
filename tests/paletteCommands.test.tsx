@@ -184,6 +184,31 @@ describe('palette commands choose the active base', () => {
     expect((harness.panels.at(-1)!.target as { anchor?: Element }).anchor).toBe(block.querySelector('button.base-toolbar-views'))
   })
 
+  it('writes nothing into a base tab that only had the keyboard while a note is in front', async () => {
+    const { execute, mock } = setup('Note.md')
+    const keyboard = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const mounted = render(element('standalone'))
+    cleanups.push(mounted.unmount)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New' })).not.toBeDisabled())
+    keyboard.mockRestore()
+    fireEvent.focus(window)
+    for (const id of ['add-view', 'add-item', 'change-view', 'copy-table']) expect(await execute(id), id).toMatchObject({ ok: false, error: { message: en['bases.command.noActiveBase'] } })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+    expect(await mock.api.realm.readFile('Plan.base')).toBe(TABLE)
+  })
+
+  it('stays with the code block pressed last when a base tab had the keyboard after it', async () => {
+    const { execute, mock } = setup('Block.md')
+    const mounted = render(<>{element('standalone', 'tab')}{element('code block', 'block')}</>)
+    cleanups.push(mounted.unmount)
+    await waitFor(() => { const buttons = screen.getAllByRole('button', { name: 'New' }); expect(buttons).toHaveLength(2); for (const button of buttons) expect(button).not.toBeDisabled() })
+    fireEvent.pointerDown(mounted.container.querySelectorAll('.base-surface')[1])
+    fireEvent.focus(window)
+    expect(await execute('add-view')).toMatchObject({ ok: true, value: { view: 'View' } })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Block.md')).toContain('name: View'))
+    expect(await mock.api.realm.readFile('Plan.base')).toBe(TABLE)
+  })
+
   it('cycles to the next view when the base shows its source instead of a toolbar', async () => {
     const harness = setup('Plan.base')
     const mounted = render(element('standalone'))

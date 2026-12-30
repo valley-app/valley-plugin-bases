@@ -7,8 +7,7 @@ import { parse } from 'yaml'
 import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
 import { FiltersView, register } from '../src/index'
-import { currentSession, initRuntime } from '../src/runtime'
-import { activeBaseSurface } from '../src/viewActions'
+import { initRuntime } from '../src/runtime'
 import { baseStore } from '../src/store'
 import { changeBase, createBase, EMPTY_BASE, newNoteDefaults, replaceInlineBase } from '../src/files'
 import { evaluateBase } from '../src/engine/document'
@@ -325,7 +324,6 @@ describe('Base source editor', () => {
       for (const chosen of [0, 1, 0]) {
         fireEvent.pointerDown(roots[1 - chosen].querySelector('.base-surface')!)
         focus(chosen)
-        expect(activeBaseSurface(currentSession())!.root()).toBe(roots[chosen].querySelector('.base-surface'))
         await show('source')
         await waitFor(() => expect(shown()).toEqual(chosen ? ['preview', 'source'] : ['source', 'preview']))
         await show('preview')

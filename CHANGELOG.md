@@ -2,7 +2,7 @@
 
 ## 3.0.1
 
-- With one base open twice side by side, the view and the view mode in the footer change the copy whose tab you chose last or that you just opened. Before, they could change the other one. Bases' commands in the command palette follow the same copy.
+- With one base open twice side by side, the view and the view mode in the footer change the copy whose tab you chose last or that you just opened. Before, they could change the other one.
 
 ## 3.0.0
 

@@ -166,7 +166,8 @@ export interface BaseSurface {
   addView(): string
   addItem(): Promise<void>
 }
-type SurfaceEntry = { surface: () => BaseSurface; focusedAt: number }
+/** `focusedAt`: pressed or focused inside, what a palette command goes by. `usedAt`: that, or its window got the keyboard, what the footer goes by. */
+type SurfaceEntry = { surface: () => BaseSurface; focusedAt: number; usedAt: number }
 const surfaces = new WeakMap<BaseSession, Set<SurfaceEntry>>()
 let focusClock = 0
 
@@ -177,10 +178,10 @@ export function useBaseSurface(surface: BaseSurface): void {
   React.useLayoutEffect(() => {
     let set = surfaces.get(session)
     if (!set) { set = new Set(); surfaces.set(session, set) }
-    const entry: SurfaceEntry = { surface: () => latest.current, focusedAt: 0 }
+    const entry: SurfaceEntry = { surface: () => latest.current, focusedAt: 0, usedAt: 0 }
     const known = set
     known.add(entry)
-    const touch = (event: Event): void => { const root = latest.current.root(); if (root && (event.target as Node | null)?.nodeType !== undefined && root.contains(event.target as Node)) entry.focusedAt = ++focusClock }
+    const touch = (event: Event): void => { const root = latest.current.root(); if (root && (event.target as Node | null)?.nodeType !== undefined && root.contains(event.target as Node)) entry.focusedAt = entry.usedAt = ++focusClock }
     // Focus and pointer events of the view stay in its frame's document.
     const owner = latest.current.root()?.ownerDocument ?? document
     owner.addEventListener('focusin', touch, true)
@@ -191,11 +192,11 @@ export function useBaseSurface(surface: BaseSurface): void {
 
 /** When a rendered base was last used, later is larger; 0 when it never was. */
 export const baseFocus = (session: BaseSession, controller: BaseController | undefined): number =>
-  [...surfaces.get(session) ?? []].find(entry => entry.surface().controller() === controller)?.focusedAt ?? 0
+  [...surfaces.get(session) ?? []].find(entry => entry.surface().controller() === controller)?.usedAt ?? 0
 
-/** A rendered base is used now. */
+/** The window of a rendered base has the keyboard. */
 export function baseUsed(session: BaseSession, controller: BaseController | undefined): void {
-  for (const entry of surfaces.get(session) ?? []) if (entry.surface().controller() === controller) entry.focusedAt = ++focusClock
+  for (const entry of surfaces.get(session) ?? []) if (entry.surface().controller() === controller) entry.usedAt = ++focusClock
 }
 
 /** The base a palette command acts on: the focused surface, else the active standalone base tab, else the most recently focused mounted surface. */
