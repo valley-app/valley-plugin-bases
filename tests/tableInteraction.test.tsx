@@ -220,20 +220,45 @@ describe('typing by hand in a base of its own tab (30 Dec)', () => {
     expect(field.value).toBe('title + "?"')
   })
 
-  it.each([['nothing typed', null], ['typed text', 'Alphabet']])('closes on Save with a cell open: %s', async (_name, typed) => {
-    const { mock, container } = await open()
-    const before = await mock.api.realm.readFile('Alpha.md')
-    const cell = cellOf(container, 'Alpha.md', 'note.title')
+  it.each([
+    ['a number', 'count', '42', 'count: 42\n'],
+    ['a list', 'kinds', 'green', /kinds:.*red.*green/s],
+  ])('keeps what is typed into a cell with %s and saves it', async (_name, property, typed, saved) => {
+    const { mock, container } = mount('standalone', TABLE.replace('title, when, at', 'count, kinds'),
+      { 'Alpha.md': '---\ncount: 3\nkinds: [red]\n---\n# Alpha\n' }, { 'Alpha.md': { count: 3, kinds: ['red'] } }, undefined, VIEW)
+    await ready(container)
+    const cell = cellOf(container, 'Alpha.md', `note.${property}`)
     act(() => { cell.focus(); fireEvent.click(cell) })
     const field = await waitFor(() => { const input = cell.querySelector('input'); expect(input).not.toBeNull(); return input! })
-    if (typed) typeByHand(field, typed)
-    const editor = vi.mocked(mock.api.realm.editors.register).mock.calls.at(-1)![1]
-    expect(await editor.getSnapshot()).toMatchObject({ dirty: true })
-    let saved: boolean | undefined
-    await act(async () => { saved = await editor.save?.() })
-    expect(saved).toBe(true)
-    expect(await editor.getSnapshot()).toMatchObject({ dirty: false, readiness: 'ready' })
-    await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toBe(typed ? before.replace('title: Alpha\n', `title: ${typed}\n`) : before))
+    typeByHand(field, typed)
+    expect(field.value).toBe(typed)
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toMatch(saved))
+  })
+
+  it('keeps what is typed into the value of a filter', async () => {
+    const { savedBase } = await open(`${TABLE}    filters:\n      and:\n        - title == "Alpha"\n`)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const field = await waitFor(() => { const input = document.querySelector<HTMLInputElement>('input.base-filter-value'); expect(input).not.toBeNull(); return input! })
+    act(() => { field.focus() })
+    typeByHand(field, 'Beta')
+    expect(field.value).toBe('Beta')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(async () => expect(JSON.stringify((await savedBase()).views[0].filters)).toContain('Beta'))
+  })
+
+  it('takes no typed letter while the base is held', async () => {
+    const { mock, container } = await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const field = await waitFor(() => { const input = container.querySelector<HTMLInputElement>('.base-search-row input'); expect(input).not.toBeNull(); return input! })
+    act(() => { field.blur() })
+    const lease = await act(async () => mock.prepareFileEditors('Items.base'))
+    typeByHand(field, 'Beta')
+    await act(async () => { await lease.release() })
+    expect(field.value).toBe('')
+    expect(cellOf(container, 'Alpha.md', 'note.title')).not.toBeNull()
+    typeByHand(field, 'Beta')
+    await waitFor(() => expect(cellOf(container, 'Alpha.md', 'note.title')).toBeNull())
   })
 })
 

@@ -156,11 +156,6 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
       draft.discarded = true
       draft.inputs.clear(); draft.typedInputs.clear(); draft.popover = false
       draft.revision++
-    }, () => {
-      // An open field saves its text when it loses the focus, which a tab closed from outside the base does not take away.
-      for (const input of [...draft.inputs]) input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-      draft.popover = false
-      draft.revision++
     })
     return () => { draft.active = false; off() }
   }, [store, draft, mountedView?.mountId, mountedView?.generation])
