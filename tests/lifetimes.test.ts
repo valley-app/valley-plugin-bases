@@ -609,7 +609,7 @@ describe('property operation ownership', () => {
     hook.unmount()
   })
 
-  it('stops before writing when a property read finishes after its editor closes', async () => {
+  it('stops a command before writing when its property read finishes after its editor closes', async () => {
     const mock = fixture()
     const session = initRuntime(mock.api)
     const publish = vi.fn()
@@ -617,7 +617,8 @@ describe('property operation ownership', () => {
     const held = deferred()
     const read = mock.api.realm.readTextDocument
     vi.spyOn(mock.api.realm, 'readTextDocument').mockImplementationOnce(async (...args) => { const result = await read(...args); await held.promise; return result })
-    const operation = owner.editProperty('Note.md', 'price', 2).then(() => 'saved', () => 'closed')
+    const guard = { expectedRevision: (await read('Note.md'))!.revisionToken, beforeEffect: async () => {} }
+    const operation = owner.editProperty('Note.md', 'price', 2, guard).then(() => 'saved', () => 'closed')
     let drained = false
     const disposal = owner.dispose().then(() => { drained = true })
     await Promise.resolve()

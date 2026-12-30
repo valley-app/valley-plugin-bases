@@ -119,12 +119,13 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   const store = React.useMemo(() => (source === undefined || editableSource ? baseStore(relPath, source, session) : null), [relPath, source, editableSource, session])
   const snapshot = React.useSyncExternalStore(store?.subscribe ?? (() => () => {}), () => store?.snapshot ?? null)
   const editorRoot = React.useRef<HTMLDivElement>(null)
-  const draft = React.useMemo(() => ({ active: true, revision: 0, popover: false, inputs: new Set<EventTarget>(), typedInputs: new Set<EventTarget>(), strictAction: false }), [store, mountedView?.mountId, mountedView?.generation])
+  const draft = React.useMemo(() => ({ active: true, revision: 0, popover: false, inputs: new Set<EventTarget>(), typedInputs: new Set<EventTarget>(), strictAction: false, discarded: false }), [store, mountedView?.mountId, mountedView?.generation])
   const guardInput = React.useCallback((event: React.SyntheticEvent): void => {
     if (!draft.active || store?.isFrozen()) { event.preventDefault(); event.stopPropagation(); return }
     if (event.type === 'focus' && editableTarget(event.target)) draft.inputs.add(event.target)
     if (event.type === 'blur') { draft.inputs.delete(event.target); draft.typedInputs.delete(event.target) }
     if (['input', 'change'].includes(event.type)) draft.typedInputs.add(event.target)
+    if (!['focus', 'blur'].includes(event.type)) draft.discarded = false
     if (['focus', 'blur', 'input', 'change'].includes(event.type)) { draft.revision++; if (mountedView) store?.notifyEditor() }
   }, [store, draft, mountedView?.mountId, mountedView?.generation])
   const setPopoverDraft = React.useCallback((open: boolean): void => {
@@ -143,9 +144,13 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   React.useEffect(() => {
     draft.active = true
     if (!store || !mountedView) return () => { draft.active = false }
-    const off = store.attachEditor(mountedView, () => ({ revision: draft.revision, dirty: draft.popover || draft.inputs.size > 0, active: draft.active }), frozen => {
+    const off = store.attachEditor(mountedView, () => ({ revision: draft.revision, dirty: draft.active && (draft.popover || draft.inputs.size > 0), active: draft.active }), frozen => {
       if (editorRoot.current) editorRoot.current.inert = frozen
       store.notifyEditor()
+    }, () => {
+      draft.discarded = true
+      draft.inputs.clear(); draft.typedInputs.clear(); draft.popover = false
+      draft.revision++
     })
     return () => { draft.active = false; off() }
   }, [store, draft, mountedView?.mountId, mountedView?.generation])
@@ -202,6 +207,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
 
   /** Merge keys into the active view (or the root with `root`); `undefined` removes a key. */
   const patch = (value: Record<string, unknown>, root = false): void => {
+    if (draft.discarded && !draft.strictAction) return
     if (!store || readonly || !session.isActive() || mutations.current?.context !== context) { if (draft.strictAction) throw Object.assign(new Error('The exact Base mutation owner is unavailable.'), { outcome: 'not-applied' }); return }
     if (store.snapshot.revision !== snapshot!.revision) {
       setError(uiText('auto.7a6ec1ff4402'))
@@ -215,6 +221,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   }
   /** Apply a view patch and a root patch as one edit. */
   const patchAll = (viewValue: Record<string, unknown> | null, rootValue: Record<string, unknown> | null): void => {
+    if (draft.discarded && !draft.strictAction) return
     if (!store || readonly || !session.isActive() || mutations.current?.context !== context) { if (draft.strictAction) throw Object.assign(new Error('The exact Base mutation owner is unavailable.'), { outcome: 'not-applied' }); return }
     if (store.snapshot.revision !== snapshot!.revision) {
       setError(uiText('auto.7a6ec1ff4402'))
@@ -297,6 +304,7 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
   }
   const editProperty = (path: string, key: string, value: unknown, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => editProperties(path, { [key]: value }, guard)
   const editProperties = async (path: string, values: Record<string, unknown>, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> => {
+    if (draft.discarded && !guard) return
     const owner = mutations.current?.context === context ? mutations.current.owner : null
     if (!owner) throw new Error('The base editor has closed.')
     try { await owner.editProperties(path, values, guard) }

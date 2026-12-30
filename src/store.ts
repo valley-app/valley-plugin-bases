@@ -16,7 +16,7 @@ export interface BaseStore {
   edit(content: string, recordUndo?: boolean, view?: MountedPluginView): void
   isFrozen(): boolean
   notifyEditor(): void
-  attachEditor(view: MountedPluginView, local: () => { revision: number; dirty: boolean; active: boolean }, freeze: (value: boolean) => void): () => void
+  attachEditor(view: MountedPluginView, local: () => { revision: number; dirty: boolean; active: boolean }, freeze: (value: boolean) => void, dropOpenText?: () => void): () => void
   flush(retry?: boolean, view?: MountedPluginView, beforeSave?: () => Promise<void>): Promise<void>
   dispose(): Promise<void>
 }
@@ -78,6 +78,22 @@ export function baseStore(path: string, inlineSource?: string, session = current
     edited = true
     store.snapshot = { file: draft.file, content: draft.content, error: draft.error, revision: draft.revision, loaded: Boolean(draft.file) }
   }
+  const unsaved = (): boolean => !uncertain && !store.snapshot.error && store.snapshot.file !== null && store.snapshot.content !== store.snapshot.file.content
+  const saveLast = async (view: MountedPluginView): Promise<void> => {
+    await saving?.catch(() => {})
+    if (unsaved()) await store.flush(false, view)
+  }
+  /** Saves the draft of a view that left before its save, through one that is open. */
+  const resume = (): void => {
+    if (disposed || !session.isActive() || saving || !unsaved() || pendingView && editors.get(pendingView.mountId)?.active()) return
+    const editor = [...editors.values()].find((entry) => entry.active())
+    if (!editor) return
+    pendingView = editor.view
+    // Valley hands the file over from the view that left once this one says that the draft is its own.
+    emit()
+    clearTimeout(timer)
+    timer = setTimeout(() => { void store.flush().catch(() => {}) }, 300)
+  }
   const emit = (): void => {
     if (disposed || !session.isActive()) return
     store.snapshot = { ...store.snapshot }
@@ -87,7 +103,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
     snapshot: { file: null, content: '', error: '', loaded: false, revision: 0 },
     isFrozen: () => editorLeases.size > 0,
     notifyEditor: emit,
-    attachEditor(view, local, freeze) {
+    attachEditor(view, local, freeze, dropOpenText) {
       const same = (candidate: MountedPluginView | undefined): boolean => candidate?.mountId === view.mountId && candidate.generation === view.generation
       const snapshot = (): PluginEditorSnapshot => {
         const current = local()
@@ -97,7 +113,8 @@ export function baseStore(path: string, inlineSource?: string, session = current
           readiness: store.snapshot.error ? 'uncertain' : !hydrated || !store.snapshot.loaded || !store.snapshot.file || loading ? 'loading' : same(pendingView) && saving ? 'saving' : 'ready'
         }
       }
-      const editor = { view, snapshot, active: () => local().active, freeze }
+      let left = false
+      const editor = { view, snapshot, active: () => !left && local().active, freeze }
       editors.set(view.mountId, editor)
       const off = api.realm.editors.register(view, {
         getSnapshot: snapshot,
@@ -105,7 +122,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
         prepare(expectedRevision, request) {
           const assert = (): PluginEditorSnapshot => {
             const current = snapshot()
-            if (editors.get(view.mountId) !== editor || !local().active || current.revision !== expectedRevision || Date.now() >= request.deadline || current.readiness === 'loading' || current.readiness === 'uncertain' || !request.ownSave && (current.dirty || current.readiness !== 'ready') || request.ownSave && !same(pendingView)) throw new Error('The exact Base draft changed or is unavailable.')
+            if (editors.get(view.mountId) !== editor || !editor.active() && !request.ownSave || current.revision !== expectedRevision || Date.now() >= request.deadline || current.readiness === 'loading' || current.readiness === 'uncertain' || !request.ownSave && (current.dirty || current.readiness !== 'ready') || request.ownSave && !same(pendingView)) throw new Error('The exact Base draft changed or is unavailable.')
             return current
           }
           assert()
@@ -122,9 +139,35 @@ export function baseStore(path: string, inlineSource?: string, session = current
               if (!store.isFrozen()) { for (const entry of editors.values()) entry.freeze(false); void store.load() }
             }
           }
+        },
+        async discard() {
+          dropOpenText?.()
+          clearTimeout(timer)
+          await saving?.catch(() => {})
+          if (disposed || !store.snapshot.file) return
+          store.snapshot = { ...store.snapshot, content: store.snapshot.file.content, error: '', revision: store.snapshot.revision + 1 }
+          edited = false
+          uncertain = false
+          draftRevision++
+          retain()
+          emit()
+          await journal.checkpoint()
+          await store.load()
         }
       })
-      return () => { if (editors.get(view.mountId) === editor) editors.delete(view.mountId); off() }
+      queueMicrotask(resume)
+      return () => {
+        left = true
+        const letGo = (): void => {
+          if (editors.get(view.mountId) === editor) editors.delete(view.mountId)
+          if (same(pendingView)) pendingView = undefined
+          off()
+        }
+        if (!same(pendingView) || !saving && !unsaved()) return letGo()
+        clearTimeout(timer)
+        // Valley takes the last save of a view that left only while its editor is registered.
+        void saveLast(view).catch(() => {}).finally(() => { letGo(); resume() })
+      }
     },
     subscribe(listener) {
       listeners.add(listener)
@@ -313,7 +356,9 @@ export function baseStore(path: string, inlineSource?: string, session = current
         await saving
       } catch (error) {
         uncertain = Boolean((error as { outcome?: string; outcomeUnknown?: boolean } | null)?.outcome === 'unknown' || (error as { outcomeUnknown?: boolean } | null)?.outcomeUnknown)
-        if (!(error instanceof BaseSessionEndedError) && !(error instanceof BaseDocumentClosedError)) store.snapshot.error = String(error)
+        // Of a view that left, a save that did not happen stays a draft: the next view of the base saves it.
+        const closed = !uncertain && pendingView !== undefined && !editors.get(pendingView.mountId)?.active()
+        if (!closed && !(error instanceof BaseSessionEndedError) && !(error instanceof BaseDocumentClosedError)) store.snapshot.error = String(error)
         retain()
         emit()
         throw error

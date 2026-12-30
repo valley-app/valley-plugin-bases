@@ -69,10 +69,12 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
     editProperties(path: string, values: Record<string, unknown>, guard?: { expectedRevision: string; beforeEffect(): Promise<void> }): Promise<void> {
       const accepted = structuredClone(values)
       const key = Object.keys(accepted).join(', ')
+      // What a person typed is written also when its tab closes meanwhile; a command ends with the view it was asked for.
+      const assertWanted = guard ? assertActive : session.assertActive
       return accept(async () => {
         assertActive()
         const file = await api.realm.readTextDocument(path)
-        assertActive()
+        assertWanted()
         if (!file) throw new Error('The note no longer exists')
         const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(file.content)
         const metadata = parseDocument(match?.[1] ?? '{}')
@@ -80,7 +82,7 @@ export function createPropertyMutations(session: BaseSession, publish: (path: st
         for (const [name, value] of Object.entries(accepted)) metadata.set(name.replace(/^note\./, ''), value)
         const next = `---\n${metadata.toString({ flowCollectionPadding: false, lineWidth: 0 })}---\n${file.content.slice(match?.[0].length ?? 0)}`
         await guard?.beforeEffect()
-        assertActive()
+        assertWanted()
         const result = await api.realm.writeTextDocumentGuarded(path, next, guard?.expectedRevision ?? file.revisionToken)
         if (!result.ok) throw Object.assign(new Error(result.reason === 'error' ? 'The note save has no confirmed acknowledgement.' : 'The note changed. Your edit was not applied.'), { outcome: result.reason === 'error' ? 'unknown' : 'not-applied', retryable: false })
         let expectedRevision = result.revisionToken
