@@ -1,44 +1,6 @@
 {
   "icon": "icon.svg",
   "main": "runtime/index.js",
-  "indexState": "scoped",
-  "fileViews": {
-    ".base": {
-      "view": "bases.editor"
-    }
-  },
-  "provides": [
-    {
-      "id": "newTab.entry",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "fileTree.contextItem",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.details",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "metadataPanel.segment",
-      "kind": "extension",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.bookmark",
-      "kind": "service",
-      "version": "1.0.0"
-    },
-    {
-      "id": "workspace.surface",
-      "kind": "extension",
-      "version": "1.0.0"
-    }
-  ],
   "locales": {
     "en": "runtime/locales/en.json",
     "de": "runtime/locales/de.json",
@@ -46,392 +8,31 @@
     "fr": "runtime/locales/fr.json",
     "zh-CN": "runtime/locales/zh-CN.json"
   },
+  "permissions": {
+    "network": {
+      "hosts": [
+        "tiles.openfreemap.org"
+      ]
+    },
+    "storage": {
+      "realm": true
+    },
+    "largeData": true,
+    "realm": {
+      "read": "all",
+      "write": "none",
+      "index": false
+    }
+  },
+  "fileViews": {
+    ".base": {
+      "view": "valley.bases/editor"
+    }
+  },
   "runtime": {
     "ui": "runtime/index.js",
     "backend": "runtime/backend.js",
     "services": [
-      {
-        "id": "command.base.read",
-        "version": "1.0.0",
-        "method": "base.read",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "file.read",
-            "description": "Read a Base file and its revision baseline",
-            "effect": "read",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "minLength": 6,
-                  "maxLength": 4096,
-                  "pattern": "\\.base$"
-                }
-              },
-              "required": [
-                "path"
-              ],
-              "additionalProperties": false
-            },
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "content": {
-                  "type": "string"
-                },
-                "baseline": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "mtimeMs": {
-                          "type": "number"
-                        },
-                        "size": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "hash": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "mtimeMs",
-                        "size",
-                        "hash"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "path",
-                "content",
-                "baseline"
-              ],
-              "additionalProperties": false
-            },
-            "descriptionKey": "auto.fcc570f94cb3"
-          }
-        }
-      },
-      {
-        "id": "command.base.create",
-        "version": "1.0.0",
-        "method": "base.create",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "file.create",
-            "description": "Create a new Base file without replacing an existing file",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "minLength": 6,
-                  "maxLength": 4096,
-                  "pattern": "\\.base$"
-                },
-                "content": {
-                  "type": "string",
-                  "maxLength": 131072
-                }
-              },
-              "required": [
-                "path"
-              ],
-              "additionalProperties": false
-            },
-            "result": "driver",
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "baseline": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "mtimeMs": {
-                          "type": "number"
-                        },
-                        "size": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "hash": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "mtimeMs",
-                        "size",
-                        "hash"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "path",
-                "baseline"
-              ],
-              "additionalProperties": false
-            },
-            "descriptionKey": "auto.7d078e089b8e"
-          }
-        }
-      },
-      {
-        "id": "command.base.write",
-        "version": "1.0.0",
-        "method": "command.base.write",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "file.write",
-            "description": "Replace Base YAML only when its reviewed revision baseline matches",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "minLength": 6,
-                  "maxLength": 4096,
-                  "pattern": "\\.base$"
-                },
-                "content": {
-                  "type": "string",
-                  "maxLength": 131072
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "mtimeMs": {
-                      "type": "number"
-                    },
-                    "size": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "hash": {
-                      "type": "string",
-                      "maxLength": 128
-                    }
-                  },
-                  "required": [
-                    "mtimeMs",
-                    "size",
-                    "hash"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "path",
-                "content",
-                "expected"
-              ],
-              "additionalProperties": false
-            },
-            "result": "command",
-            "revisionMethod": "command.base.revision",
-            "undoMethod": "command.base.undo",
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "baseline": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "mtimeMs": {
-                          "type": "number"
-                        },
-                        "size": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "hash": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "mtimeMs",
-                        "size",
-                        "hash"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "path",
-                "baseline"
-              ],
-              "additionalProperties": false
-            },
-            "descriptionKey": "auto.3ea03e3dabdd"
-          }
-        }
-      },
-      {
-        "id": "command.base.patch",
-        "version": "1.0.0",
-        "method": "command.base.patch",
-        "operation": true,
-        "request": {
-          "type": "unknown"
-        },
-        "response": {
-          "type": "unknown"
-        },
-        "metadata": {
-          "command": {
-            "id": "file.patch",
-            "description": "Patch Base configuration or one view while preserving unrelated YAML",
-            "effect": "write",
-            "inputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "minLength": 6,
-                  "maxLength": 4096,
-                  "pattern": "\\.base$"
-                },
-                "view": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "minimum": 0
-                },
-                "patch": {
-                  "type": "object",
-                  "additionalProperties": true
-                },
-                "expected": {
-                  "type": "object",
-                  "properties": {
-                    "mtimeMs": {
-                      "type": "number"
-                    },
-                    "size": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "hash": {
-                      "type": "string",
-                      "maxLength": 128
-                    }
-                  },
-                  "required": [
-                    "mtimeMs",
-                    "size",
-                    "hash"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "required": [
-                "path",
-                "patch",
-                "expected"
-              ],
-              "additionalProperties": false
-            },
-            "result": "command",
-            "revisionMethod": "command.base.revision",
-            "undoMethod": "command.base.undo",
-            "outputSchema": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string"
-                },
-                "baseline": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "mtimeMs": {
-                          "type": "number"
-                        },
-                        "size": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "hash": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "mtimeMs",
-                        "size",
-                        "hash"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "path",
-                "baseline"
-              ],
-              "additionalProperties": false
-            },
-            "descriptionKey": "auto.2cbba9e4a4a9"
-          }
-        }
-      },
       {
         "id": "command.base.revision",
         "version": "1.0.0",
@@ -469,7 +70,7 @@
         },
         "metadata": {
           "workflow": {
-            "providerId": "bases",
+            "providerId": "valley.bases",
             "providerVersion": "1.0.0",
             "nodes": [
               {
@@ -1168,15 +769,1765 @@
       "workflow.execute"
     ]
   },
-  "permissions": {
-    "network": {
-      "hosts": [
-        "tiles.openfreemap.org"
-      ]
+  "provides": [
+    {
+      "id": "workspace.surface",
+      "kind": "extension",
+      "version": "1.0.0",
+      "whileOpen": true
+    }
+  ],
+  "ui": {
+    "views": {
+      "editor": {
+        "export": "EditorView"
+      },
+      "fence": {
+        "export": "FenceView"
+      },
+      "filters": {
+        "export": "FiltersView"
+      }
     },
-    "storage": {
-      "realm": true
-    },
-    "largeData": true
+    "commands": [
+      {
+        "id": "view-inspect",
+        "label": "Bases: inspect exact mounted actions",
+        "labelKey": "auto.3884241b1130",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mountId",
+                  "generation",
+                  "area",
+                  "paneId",
+                  "tabId",
+                  "filePath",
+                  "pluginId"
+                ],
+                "properties": {
+                  "mountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "generation": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "area": {
+                    "enum": [
+                      "main",
+                      "right"
+                    ]
+                  },
+                  "paneId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "tabId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32768
+                  },
+                  "pluginId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target",
+            "revision",
+            "contentRevision",
+            "view",
+            "search",
+            "source",
+            "sourceTruncated",
+            "error",
+            "actions"
+          ],
+          "properties": {
+            "target": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mountId",
+                "generation",
+                "area",
+                "paneId",
+                "tabId",
+                "filePath",
+                "pluginId"
+              ],
+              "properties": {
+                "mountId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "generation": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "area": {
+                  "enum": [
+                    "main",
+                    "right"
+                  ]
+                },
+                "paneId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "tabId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "filePath": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32768
+                },
+                "pluginId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              }
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "contentRevision": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "view": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "search": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "maxLength": 32768
+            },
+            "sourceTruncated": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 4096
+            },
+            "actions": {
+              "type": "array",
+              "maxItems": 1024,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "effect",
+                  "schema",
+                  "state"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "effect": {
+                    "enum": [
+                      "read",
+                      "write",
+                      "execute"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object"
+                  },
+                  "state": {}
+                }
+              }
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "viewInspectCommand"
+        },
+        "recovery": "observational",
+        "idempotent": true,
+        "limits": {
+          "requestBytes": 131072,
+          "responseBytes": 262144
+        }
+      },
+      {
+        "id": "view-read",
+        "label": "Bases: use exact mounted action",
+        "labelKey": "auto.e49d6a477f17",
+        "paletteSafe": false,
+        "sideEffect": "read",
+        "input": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target",
+              "expectedRevision",
+              "action",
+              "value"
+            ],
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mountId",
+                  "generation",
+                  "area",
+                  "paneId",
+                  "tabId",
+                  "filePath",
+                  "pluginId"
+                ],
+                "properties": {
+                  "mountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "generation": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "area": {
+                    "enum": [
+                      "main",
+                      "right"
+                    ]
+                  },
+                  "paneId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "tabId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32768
+                  },
+                  "pluginId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                }
+              },
+              "expectedRevision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "value": {}
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "state"
+          ],
+          "properties": {
+            "status": {
+              "const": "acknowledged"
+            },
+            "state": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target",
+                "revision",
+                "contentRevision",
+                "view",
+                "search",
+                "source",
+                "sourceTruncated",
+                "error",
+                "actions"
+              ],
+              "properties": {
+                "target": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mountId",
+                    "generation",
+                    "area",
+                    "paneId",
+                    "tabId",
+                    "filePath",
+                    "pluginId"
+                  ],
+                  "properties": {
+                    "mountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "generation": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "area": {
+                      "enum": [
+                        "main",
+                        "right"
+                      ]
+                    },
+                    "paneId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "tabId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "filePath": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    },
+                    "pluginId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "contentRevision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "view": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "search": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 32768
+                },
+                "sourceTruncated": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "actions": {
+                  "type": "array",
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "effect",
+                      "schema",
+                      "state"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "effect": {
+                        "enum": [
+                          "read",
+                          "write",
+                          "execute"
+                        ]
+                      },
+                      "schema": {
+                        "type": "object"
+                      },
+                      "state": {}
+                    }
+                  }
+                }
+              }
+            },
+            "result": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "rawRevision",
+                    "value"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "rawRevision": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "value": {}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "saved"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "saved": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "zoom"
+                  ],
+                  "properties": {
+                    "zoom": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 24
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "viewReadCommand"
+        },
+        "revisionRequirements": [
+          {
+            "argument": "expectedRevision",
+            "inspectionCommand": "valley.bases:view-inspect",
+            "description": "Exact mounted Base owner and current document/view state."
+          }
+        ],
+        "recovery": "observational",
+        "idempotent": true,
+        "limits": {
+          "requestBytes": 131072,
+          "responseBytes": 262144
+        },
+        "revisionMethod": "viewReadRevision",
+        "previewMethod": "viewReadPreview"
+      },
+      {
+        "id": "view-action",
+        "label": "Bases: use exact mounted action",
+        "labelKey": "auto.e49d6a477f17",
+        "paletteSafe": false,
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target",
+              "expectedRevision",
+              "action",
+              "value"
+            ],
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mountId",
+                  "generation",
+                  "area",
+                  "paneId",
+                  "tabId",
+                  "filePath",
+                  "pluginId"
+                ],
+                "properties": {
+                  "mountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "generation": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "area": {
+                    "enum": [
+                      "main",
+                      "right"
+                    ]
+                  },
+                  "paneId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "tabId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32768
+                  },
+                  "pluginId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                }
+              },
+              "expectedRevision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "value": {}
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "state"
+          ],
+          "properties": {
+            "status": {
+              "const": "acknowledged"
+            },
+            "state": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target",
+                "revision",
+                "contentRevision",
+                "view",
+                "search",
+                "source",
+                "sourceTruncated",
+                "error",
+                "actions"
+              ],
+              "properties": {
+                "target": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mountId",
+                    "generation",
+                    "area",
+                    "paneId",
+                    "tabId",
+                    "filePath",
+                    "pluginId"
+                  ],
+                  "properties": {
+                    "mountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "generation": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "area": {
+                      "enum": [
+                        "main",
+                        "right"
+                      ]
+                    },
+                    "paneId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "tabId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "filePath": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    },
+                    "pluginId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "contentRevision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "view": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "search": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 32768
+                },
+                "sourceTruncated": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "actions": {
+                  "type": "array",
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "effect",
+                      "schema",
+                      "state"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "effect": {
+                        "enum": [
+                          "read",
+                          "write",
+                          "execute"
+                        ]
+                      },
+                      "schema": {
+                        "type": "object"
+                      },
+                      "state": {}
+                    }
+                  }
+                }
+              }
+            },
+            "result": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "rawRevision",
+                    "value"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "rawRevision": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "value": {}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "saved"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "saved": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "zoom"
+                  ],
+                  "properties": {
+                    "zoom": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 24
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "viewActionCommand"
+        },
+        "revisionRequirements": [
+          {
+            "argument": "expectedRevision",
+            "inspectionCommand": "valley.bases:view-inspect",
+            "description": "Exact mounted Base owner and current document/view state."
+          }
+        ],
+        "recovery": "observational",
+        "idempotent": false,
+        "limits": {
+          "requestBytes": 131072,
+          "responseBytes": 262144
+        },
+        "revisionMethod": "viewActionRevision",
+        "previewMethod": "viewActionPreview"
+      },
+      {
+        "id": "view-execute",
+        "label": "Bases: use exact mounted action",
+        "labelKey": "auto.e49d6a477f17",
+        "paletteSafe": false,
+        "sideEffect": "execute",
+        "input": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target",
+              "expectedRevision",
+              "action",
+              "value"
+            ],
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mountId",
+                  "generation",
+                  "area",
+                  "paneId",
+                  "tabId",
+                  "filePath",
+                  "pluginId"
+                ],
+                "properties": {
+                  "mountId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "generation": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "area": {
+                    "enum": [
+                      "main",
+                      "right"
+                    ]
+                  },
+                  "paneId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "tabId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32768
+                  },
+                  "pluginId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                }
+              },
+              "expectedRevision": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "value": {}
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "state"
+          ],
+          "properties": {
+            "status": {
+              "const": "acknowledged"
+            },
+            "state": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "target",
+                "revision",
+                "contentRevision",
+                "view",
+                "search",
+                "source",
+                "sourceTruncated",
+                "error",
+                "actions"
+              ],
+              "properties": {
+                "target": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mountId",
+                    "generation",
+                    "area",
+                    "paneId",
+                    "tabId",
+                    "filePath",
+                    "pluginId"
+                  ],
+                  "properties": {
+                    "mountId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "generation": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "area": {
+                      "enum": [
+                        "main",
+                        "right"
+                      ]
+                    },
+                    "paneId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "tabId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "filePath": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    },
+                    "pluginId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "revision": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "contentRevision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "view": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "search": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 32768
+                },
+                "sourceTruncated": {
+                  "type": "boolean"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 4096
+                },
+                "actions": {
+                  "type": "array",
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "effect",
+                      "schema",
+                      "state"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "effect": {
+                        "enum": [
+                          "read",
+                          "write",
+                          "execute"
+                        ]
+                      },
+                      "schema": {
+                        "type": "object"
+                      },
+                      "state": {}
+                    }
+                  }
+                }
+              }
+            },
+            "result": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "rawRevision",
+                    "value"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "rawRevision": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "value": {}
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "row",
+                    "column",
+                    "saved"
+                  ],
+                  "properties": {
+                    "row": {
+                      "type": "string",
+                      "maxLength": 32768
+                    },
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "saved": {
+                      "const": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "zoom"
+                  ],
+                  "properties": {
+                    "zoom": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 24
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32768
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "viewExecuteCommand"
+        },
+        "revisionRequirements": [
+          {
+            "argument": "expectedRevision",
+            "inspectionCommand": "valley.bases:view-inspect",
+            "description": "Exact mounted Base owner and current document/view state."
+          }
+        ],
+        "recovery": "non-replayable",
+        "idempotent": false,
+        "limits": {
+          "requestBytes": 131072,
+          "responseBytes": 262144
+        },
+        "revisionMethod": "viewExecuteRevision",
+        "previewMethod": "viewExecutePreview"
+      },
+      {
+        "id": "copy-table",
+        "label": "Bases: Copy table to clipboard",
+        "labelKey": "bases.command.copyTable",
+        "paletteSafe": true,
+        "sideEffect": "execute",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rows"
+          ],
+          "properties": {
+            "rows": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "copyTableCommand"
+        },
+        "menu": {},
+        "revisionMethod": "copyTableRevision"
+      },
+      {
+        "id": "change-view",
+        "label": "Bases: Change view",
+        "labelKey": "bases.command.changeView",
+        "paletteSafe": true,
+        "sideEffect": "execute",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "view",
+            "menu"
+          ],
+          "properties": {
+            "view": {
+              "type": "string"
+            },
+            "menu": {
+              "type": "boolean"
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "changeViewCommand"
+        },
+        "menu": {},
+        "revisionMethod": "changeViewRevision"
+      },
+      {
+        "id": "add-view",
+        "label": "Bases: Add view",
+        "labelKey": "bases.command.addView",
+        "paletteSafe": true,
+        "sideEffect": "write",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "view"
+          ],
+          "properties": {
+            "view": {
+              "type": "string"
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "addViewCommand"
+        },
+        "menu": {},
+        "revisionMethod": "addViewRevision"
+      },
+      {
+        "id": "insert-base",
+        "label": "Bases: Insert new base",
+        "labelKey": "bases.command.insert",
+        "paletteSafe": true,
+        "sideEffect": "write",
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          }
+        },
+        "run": {
+          "kind": "view",
+          "handler": "insertBaseCommand"
+        },
+        "menu": {},
+        "revisionMethod": "insertBaseRevision"
+      },
+      {
+        "id": "add-item",
+        "label": "Bases: Add item",
+        "labelKey": "bases.command.addItem",
+        "paletteSafe": true,
+        "sideEffect": "write",
+        "outputSchema": {
+          "type": "null"
+        },
+        "run": {
+          "kind": "view",
+          "handler": "addItemCommand"
+        },
+        "menu": {},
+        "revisionMethod": "addItemRevision"
+      },
+      {
+        "id": "create",
+        "label": "Bases: Create new base",
+        "labelKey": "bases.command.create",
+        "sideEffect": "write",
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "folder": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "relPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "relPath"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "view",
+          "handler": "createCommand"
+        },
+        "menu": {
+          "group": "create",
+          "order": 10,
+          "label": "New Base",
+          "labelKey": "menu.newBase"
+        },
+        "revisionMethod": "createRevision",
+        "previewMethod": "createPreview"
+      },
+      {
+        "id": "file.read",
+        "label": "Read a Base file and its revision baseline",
+        "labelKey": "auto.fcc570f94cb3",
+        "description": "Read a Base file and its revision baseline",
+        "sideEffect": "read",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 6,
+                "maxLength": 4096,
+                "pattern": "\\.base$"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "baseline": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mtimeMs": {
+                      "type": "number"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hash": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mtimeMs",
+                    "size",
+                    "hash"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "content",
+            "baseline"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "backend",
+          "handler": "baseRead"
+        }
+      },
+      {
+        "id": "file.create",
+        "label": "Create a new Base file without replacing an existing file",
+        "labelKey": "auto.7d078e089b8e",
+        "description": "Create a new Base file without replacing an existing file",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 6,
+                "maxLength": 4096,
+                "pattern": "\\.base$"
+              },
+              "content": {
+                "type": "string",
+                "maxLength": 131072
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "baseline": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mtimeMs": {
+                      "type": "number"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hash": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mtimeMs",
+                    "size",
+                    "hash"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "baseline"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "backend",
+          "handler": "baseCreate"
+        },
+        "revisionMethod": "baseCreateRevision"
+      },
+      {
+        "id": "file.write",
+        "label": "Replace Base YAML only when its reviewed revision baseline matches",
+        "labelKey": "auto.3ea03e3dabdd",
+        "description": "Replace Base YAML only when its reviewed revision baseline matches",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 6,
+                "maxLength": 4096,
+                "pattern": "\\.base$"
+              },
+              "content": {
+                "type": "string",
+                "maxLength": 131072
+              },
+              "expected": {
+                "type": "object",
+                "properties": {
+                  "mtimeMs": {
+                    "type": "number"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "hash": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "mtimeMs",
+                  "size",
+                  "hash"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "path",
+              "content",
+              "expected"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "baseline": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mtimeMs": {
+                      "type": "number"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hash": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mtimeMs",
+                    "size",
+                    "hash"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "baseline"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "backend",
+          "handler": "commandBaseWrite"
+        },
+        "undoMethod": "commandBaseUndo",
+        "revisionMethod": "commandBaseRevision"
+      },
+      {
+        "id": "file.patch",
+        "label": "Patch Base configuration or one view while preserving unrelated YAML",
+        "labelKey": "auto.2cbba9e4a4a9",
+        "description": "Patch Base configuration or one view while preserving unrelated YAML",
+        "sideEffect": "write",
+        "paletteSafe": false,
+        "input": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 6,
+                "maxLength": 4096,
+                "pattern": "\\.base$"
+              },
+              "view": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "patch": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "expected": {
+                "type": "object",
+                "properties": {
+                  "mtimeMs": {
+                    "type": "number"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "hash": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "mtimeMs",
+                  "size",
+                  "hash"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "path",
+              "patch",
+              "expected"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "baseline": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mtimeMs": {
+                      "type": "number"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "hash": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mtimeMs",
+                    "size",
+                    "hash"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "baseline"
+          ],
+          "additionalProperties": false
+        },
+        "run": {
+          "kind": "backend",
+          "handler": "commandBasePatch"
+        },
+        "undoMethod": "commandBaseUndo",
+        "revisionMethod": "commandBaseRevision"
+      }
+    ],
+    "codeBlocks": [
+      {
+        "language": "base",
+        "view": "valley.bases/fence",
+        "examples": [
+          {
+            "label": "Table of realm files",
+            "source": "views:\n  - type: table\n    name: Table\n    order:\n      - file.name\n"
+          },
+          {
+            "label": "Files in the embedding note’s folder",
+            "source": "filters: file.folder == this.file.folder\nviews:\n  - type: table\n    name: Table\n    order:\n      - file.name\n"
+          }
+        ]
+      }
+    ],
+    "propertiesSegments": [
+      {
+        "id": "bases.filters",
+        "label": "Filters",
+        "labelKey": "bases.detail.filters",
+        "icon": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%206h18%22%2F%3E%3Cpath%20d%3D%22M7%2012h10%22%2F%3E%3Cpath%20d%3D%22M10%2018h4%22%2F%3E%3C%2Fsvg%3E",
+        "extensions": [
+          ".base"
+        ],
+        "pluginSurfaces": [
+          "main_workspace"
+        ],
+        "view": "valley.bases/filters"
+      }
+    ]
   }
 }

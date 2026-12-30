@@ -1,6 +1,6 @@
 {
-  "apiVersion": 5,
-  "id": "bases",
+  "apiVersion": 6,
+  "id": "valley.bases",
   "name": "Bases",
   "version": "2.1.4",
   "description": "Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.",
@@ -13,5 +13,10 @@
   "license": "MIT",
   "minAppVersion": "0.1.0",
   "isDesktopOnly": true,
-  "enabled": true
+  "enabled": true,
+  "publisher": "valley",
+  "replaces": [
+    "bases"
+  ],
+  "sdk": "^9.3.0"
 }
