@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1
+
+- With one base open twice side by side, the view and the view mode in the footer change the copy whose tab you chose last or that you just opened. Before, they could change the other one. Bases' commands in the command palette follow the same copy.
+
 ## 3.0.0
 
 - Bases' id is now `valley.bases`. Your `.base` files and the `base` blocks in your notes stay as they are.

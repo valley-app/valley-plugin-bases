@@ -1,7 +1,7 @@
 import { PLUGIN_SURFACE_V1, type MetadataPanelSegmentContext, type MountedPluginView, type PluginProperty, type PluginSurfaceSnapshot, type WorkspaceDetailValue } from '@valley/plugin-sdk'
 import { React, currentSession, text, type BaseSession } from './runtime'
 import type { BaseController } from './controller'
-import { baseFocus, baseRevision, useBaseViewActions } from './viewActions'
+import { baseFocus, baseRevision, baseUsed, useBaseViewActions } from './viewActions'
 import { publisher } from './published'
 import { FilterPanel, countFilters, formatFilter } from './menus'
 import { iconDataUri } from './icons'
@@ -193,6 +193,16 @@ export function useSourceView(path: string, instanceId: string | undefined, embe
     owned.listeners.forEach(listener => listener())
     return () => { owned.views.delete(view); owned.listeners.forEach(listener => listener()) }
   }, [session, view, embedded])
+  // A chosen tab gives the keyboard to the window of the base and to nothing inside it; a base can also open with it.
+  const drawn = Boolean(controller.snapshot?.loaded) && !controller.pending
+  React.useEffect(() => {
+    const window = embedded || !drawn ? null : controller.editorRoot.current?.ownerDocument.defaultView
+    if (!window) return
+    const used = (): void => { if (session.isActive()) baseUsed(session, view.controller) }
+    if (window.document.hasFocus()) used()
+    window.addEventListener('focus', used)
+    return () => window.removeEventListener('focus', used)
+  }, [session, view, embedded, drawn])
   const signature = JSON.stringify([source, controller.search, controller.snapshot?.loaded, detailSignature(controller)])
   React.useEffect(() => {
     view.source = source

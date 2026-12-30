@@ -193,6 +193,11 @@ export function useBaseSurface(surface: BaseSurface): void {
 export const baseFocus = (session: BaseSession, controller: BaseController | undefined): number =>
   [...surfaces.get(session) ?? []].find(entry => entry.surface().controller() === controller)?.focusedAt ?? 0
 
+/** A rendered base is used now. */
+export function baseUsed(session: BaseSession, controller: BaseController | undefined): void {
+  for (const entry of surfaces.get(session) ?? []) if (entry.surface().controller() === controller) entry.focusedAt = ++focusClock
+}
+
 /** The base a palette command acts on: the focused surface, else the active standalone base tab, else the most recently focused mounted surface. */
 export function activeBaseSurface(session: BaseSession): BaseSurface | null {
   const entries = [...surfaces.get(session) ?? []].filter(entry => entry.surface().root()?.isConnected)

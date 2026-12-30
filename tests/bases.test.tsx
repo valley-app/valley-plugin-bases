@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMockValleyApi } from './harness'
@@ -6,7 +7,8 @@ import { parse } from 'yaml'
 import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
 import { FiltersView, register } from '../src/index'
-import { initRuntime } from '../src/runtime'
+import { currentSession, initRuntime } from '../src/runtime'
+import { activeBaseSurface } from '../src/viewActions'
 import { baseStore } from '../src/store'
 import { changeBase, createBase, EMPTY_BASE, newNoteDefaults, replaceInlineBase } from '../src/files'
 import { evaluateBase } from '../src/engine/document'
@@ -293,6 +295,43 @@ describe('Base source editor', () => {
     rendered.unmount()
     expect(await mock.api.commands.execute('valley.bases:view-control', { item: 'view', value: 'preview' })).toMatchObject({ ok: false, error: { message: expect.stringContaining('Open the base') } })
     await dispose()
+  })
+
+  it('switches the copy whose tab was chosen last, or that opened with the keyboard, without a press on its base', async () => {
+    const mock = createMockValleyApi({ activePath: 'Test.base', files: { 'Test.base': EMPTY_BASE.replace('type: table', 'type: list') } })
+    const dispose = register(mock.api)
+    const frames = ['left', 'right'].map(() => document.body.appendChild(document.createElement('iframe')))
+    const windows = frames.map((frame) => frame.contentWindow as Window & typeof globalThis), roots = windows.map((win) => win.document.body.appendChild(win.document.createElement('div')))
+    const copy = (id: string, index: number) => createPortal(<BaseEditor relPath="Test.base" tab={{ id }} surfaceId={id} />, roots[index], id)
+    const shown = () => ['left', 'right'].map((id) => (mock.readPublished('details', id) as { items: { view: { value: string } } } | undefined)?.items.view.value)
+    const show = (value: string) => act(async () => { expect(await mock.api.commands.execute('valley.bases:view-control', { item: 'view', value })).toMatchObject({ ok: true }) })
+    const focus = (index: number) => windows[index].dispatchEvent(new windows[index].FocusEvent('focus'))
+    // The left copy opens before its file is read, the right one after it.
+    const rendered = render(copy('left', 0))
+    try {
+      await waitFor(() => expect(shown()[0]).toBe('preview'))
+      await waitFor(() => expect(roots[0].querySelector('.base-toolbar')).not.toBeNull())
+      focus(0)
+      // A copy opened beside it has the keyboard before its base is drawn: its window tells of no focus any more.
+      const opened = vi.spyOn(windows[1].document, 'hasFocus').mockReturnValue(true)
+      rendered.rerender(<>{copy('left', 0)}{copy('right', 1)}</>)
+      await waitFor(() => expect(roots[1].querySelector('.base-toolbar')).not.toBeNull())
+      opened.mockRestore()
+      await show('source')
+      await waitFor(() => expect(shown()).toEqual(['preview', 'source']))
+      await show('preview')
+      await waitFor(() => expect(shown()).toEqual(['preview', 'preview']))
+      // A chosen tab gives the focus to the window of its base, to nothing inside it.
+      for (const chosen of [0, 1, 0]) {
+        fireEvent.pointerDown(roots[1 - chosen].querySelector('.base-surface')!)
+        focus(chosen)
+        expect(activeBaseSurface(currentSession())!.root()).toBe(roots[chosen].querySelector('.base-surface'))
+        await show('source')
+        await waitFor(() => expect(shown()).toEqual(chosen ? ['preview', 'source'] : ['source', 'preview']))
+        await show('preview')
+        await waitFor(() => expect(shown()).toEqual(['preview', 'preview']))
+      }
+    } finally { rendered.unmount(); for (const frame of frames) frame.remove(); await dispose() }
   })
 })
 
