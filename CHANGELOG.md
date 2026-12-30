@@ -18,7 +18,7 @@
 - Command ids now start with `valley.bases:`. Valley still finds them under `bases:`.
 - `view-inspect` names in `command` which command runs each action.
 - `view-note-action` is new. It runs the two actions that change a note from a view, `cell-property-save` and `new-note`, and needs that note's path in `note`. `view-action` refuses them. That is how a question or a rule of Valley still sees which note changes.
-- If you blocked `view-action` for someone, block `view-note-action` too, unless Valley's id tool has done it: changes to notes from a view run through it now.
+- If you told Valley to block `view-action` or to ask before it, set the same for `view-note-action`: cell saves and new notes run through it now, and your setting does not move by itself.
 - `view-read` needs the note in `note` for `cell-inspect`. It answers an agent, a script or another plugin only the properties of that note, no longer formula and file columns: they can show what another note says.
 - `view-inspect` no longer lists the notes and coordinates on a map.
 - `create` also takes `path`: a folder, or a file to create the base beside.
