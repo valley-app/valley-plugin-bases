@@ -470,5 +470,6 @@
   "bases.mapFit": "Show all pins",
   "bases.mapDark": "Switch to dark map",
   "bases.mapLight": "Switch to light map",
-  "bases.mapThemeError": "Could not save the map style: {{message}}"
+  "bases.mapThemeError": "Could not save the map style: {{message}}",
+  "bases.cellNotSaved": "Not saved: “{{typed}}”. {{label}} changed in the note while you were editing it."
 }
