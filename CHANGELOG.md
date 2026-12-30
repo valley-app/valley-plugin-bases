@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.2
+
+- What you type into an open cell stays there and is saved. In a base opened in its own tab, every letter after the first one was dropped at once. The search and the text fields in the menus had the same fault.
+- When you close the tab of a base with a cell still open and choose Save, the text is saved and the tab closes. Before, Valley said that the base could not be saved.
+
 ## 3.0.1
 
 - With one base open twice side by side, the view and the view mode in the footer change the copy whose tab you chose last or that you just opened. Before, they could change the other one.

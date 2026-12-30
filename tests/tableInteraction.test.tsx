@@ -2,7 +2,8 @@ import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMockValleyApi } from './harness'
-import type { UiMenuItem } from '@valley/plugin-sdk'
+import { flushSync } from 'react-dom'
+import type { MountedPluginView, UiMenuItem } from '@valley/plugin-sdk'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import css from '../src/styles'
@@ -31,7 +32,9 @@ const FRONTMATTER: Record<string, Record<string, unknown>> = {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTMATTER, container?: HTMLElement) {
+const VIEW: MountedPluginView = { mountId: 'items-mount', generation: 1, area: 'main', paneId: 'pane', tabId: 'items-tab', filePath: 'Items.base', pluginId: 'valley.bases' }
+
+function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTMATTER, container?: HTMLElement, view?: MountedPluginView) {
   const files: Record<string, string> = { ...notes }
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n`
   else files['Items.base'] = source
@@ -57,7 +60,7 @@ function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTM
     return parse(place === 'code block' ? /```base\n([\s\S]*?)```/.exec(content)![1] : content)
   }
   const element = place === 'standalone'
-    ? <BaseEditor relPath="Items.base" />
+    ? <BaseEditor relPath="Items.base" {...(view ? { tab: { id: view.tabId }, mountedView: view } : {})} />
     : place === 'embed'
       ? <BaseEditor relPath="Items.base" thisPath="Note.md" embedded />
       : <BaseEditor editableSource relPath="Note.md" thisPath="Note.md" source={source} />
@@ -152,6 +155,85 @@ describe.each(PLACES)('date cell editing (%s)', (place) => {
     await act(async () => {})
     expect(await mock.api.realm.readFile('Alpha.md')).toBe(before)
     expect(cellOf(container, 'Alpha.md', 'note.title')).toHaveClass('is-editing')
+  })
+})
+
+/**
+ * Types as a keyboard does. The browser runs what waits between two listeners of a real key, so React draws between the
+ * capture and the bubble step; an event sent by a script leaves no such pause.
+ */
+function typeByHand(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  field.addEventListener('input', () => flushSync(() => {}), { once: true })
+  fireEvent.input(field, { target: { value } })
+}
+
+describe('typing by hand in a base of its own tab (30 Dec)', () => {
+  const open = async (source = TABLE) => {
+    const mounted = mount('standalone', source, NOTES, FRONTMATTER, undefined, VIEW)
+    await ready(mounted.container)
+    return mounted
+  }
+
+  it('keeps every letter typed into a cell and saves the text', async () => {
+    const { mock, container } = await open()
+    const cell = cellOf(container, 'Alpha.md', 'note.title')
+    act(() => { cell.focus(); fireEvent.click(cell) })
+    const field = await waitFor(() => { const input = cell.querySelector('input'); expect(input).not.toBeNull(); return input! })
+    typeByHand(field, 'Alphab')
+    expect(field.value).toBe('Alphab')
+    typeByHand(field, 'Alphabe')
+    expect(field.value).toBe('Alphabe')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toContain('title: Alphabe\n'))
+  })
+
+  it('keeps what is typed into the search row', async () => {
+    const { container } = await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const field = await waitFor(() => { const input = container.querySelector<HTMLInputElement>('.base-search-row input'); expect(input).not.toBeNull(); return input! })
+    typeByHand(field, 'Beta')
+    expect(field.value).toBe('Beta')
+    await waitFor(() => expect(cellOf(container, 'Alpha.md', 'note.title')).toBeNull())
+  })
+
+  it('keeps what is typed into a name in a popover', async () => {
+    const { container, menu, savedBase } = await open()
+    fireEvent.contextMenu(headerOf(container, 'title'))
+    await waitFor(() => expect(menuIds(menu)).toContain('edit-property'))
+    choose(menu, 'edit-property')
+    const field = await screen.findByRole('textbox', { name: 'Display name' }) as HTMLInputElement
+    act(() => { field.focus() })
+    typeByHand(field, 'Heading')
+    expect(field.value).toBe('Heading')
+    fireEvent.blur(field)
+    await waitFor(async () => expect((await savedBase()).properties).toEqual({ 'note.title': { displayName: 'Heading' } }))
+  })
+
+  it('keeps what is typed into a formula', async () => {
+    const { container, menu } = await open(WITH_FORMULA)
+    fireEvent.contextMenu(headerOf(container, 'shout'))
+    await waitFor(() => expect(menuIds(menu)).toContain('edit-formula'))
+    choose(menu, 'edit-formula')
+    const field = await screen.findByRole('combobox', { name: 'Formula' }) as HTMLTextAreaElement
+    act(() => { field.focus() })
+    typeByHand(field, 'title + "?"')
+    expect(field.value).toBe('title + "?"')
+  })
+
+  it.each([['nothing typed', null], ['typed text', 'Alphabet']])('closes on Save with a cell open: %s', async (_name, typed) => {
+    const { mock, container } = await open()
+    const before = await mock.api.realm.readFile('Alpha.md')
+    const cell = cellOf(container, 'Alpha.md', 'note.title')
+    act(() => { cell.focus(); fireEvent.click(cell) })
+    const field = await waitFor(() => { const input = cell.querySelector('input'); expect(input).not.toBeNull(); return input! })
+    if (typed) typeByHand(field, typed)
+    const editor = vi.mocked(mock.api.realm.editors.register).mock.calls.at(-1)![1]
+    expect(await editor.getSnapshot()).toMatchObject({ dirty: true })
+    let saved: boolean | undefined
+    await act(async () => { saved = await editor.save?.() })
+    expect(saved).toBe(true)
+    expect(await editor.getSnapshot()).toMatchObject({ dirty: false, readiness: 'ready' })
+    await waitFor(async () => expect(await mock.api.realm.readFile('Alpha.md')).toBe(typed ? before.replace('title: Alpha\n', `title: ${typed}\n`) : before))
   })
 })
 

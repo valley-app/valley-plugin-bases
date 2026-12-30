@@ -126,7 +126,12 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     if (event.type === 'blur') { draft.inputs.delete(event.target); draft.typedInputs.delete(event.target) }
     if (['input', 'change'].includes(event.type)) draft.typedInputs.add(event.target)
     if (!['focus', 'blur'].includes(event.type)) draft.discarded = false
-    if (['focus', 'blur', 'input', 'change'].includes(event.type)) { draft.revision++; if (mountedView) store?.notifyEditor() }
+    if (!['focus', 'blur', 'input', 'change'].includes(event.type)) return
+    draft.revision++
+    // React draws between the capture and the bubble step of a real key: a notice at `input` would draw the field with its
+    // old text before its own handler has read the new one. React's `change` follows in the same step as that handler.
+    if (event.type === 'input' && 'value' in event.target) return
+    if (mountedView) store?.notifyEditor()
   }, [store, draft, mountedView?.mountId, mountedView?.generation])
   const setPopoverDraft = React.useCallback((open: boolean): void => {
     if (!draft.active || store?.isFrozen()) return
@@ -150,6 +155,11 @@ export function useBaseController({ relPath, thisPath, viewName, source, editabl
     }, () => {
       draft.discarded = true
       draft.inputs.clear(); draft.typedInputs.clear(); draft.popover = false
+      draft.revision++
+    }, () => {
+      // An open field saves its text when it loses the focus, which a tab closed from outside the base does not take away.
+      for (const input of [...draft.inputs]) input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+      draft.popover = false
       draft.revision++
     })
     return () => { draft.active = false; off() }

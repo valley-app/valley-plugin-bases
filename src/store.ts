@@ -16,7 +16,7 @@ export interface BaseStore {
   edit(content: string, recordUndo?: boolean, view?: MountedPluginView): void
   isFrozen(): boolean
   notifyEditor(): void
-  attachEditor(view: MountedPluginView, local: () => { revision: number; dirty: boolean; active: boolean }, freeze: (value: boolean) => void, dropOpenText?: () => void): () => void
+  attachEditor(view: MountedPluginView, local: () => { revision: number; dirty: boolean; active: boolean }, freeze: (value: boolean) => void, dropOpenText?: () => void, finishOpenText?: () => void): () => void
   flush(retry?: boolean, view?: MountedPluginView, beforeSave?: () => Promise<void>): Promise<void>
   dispose(): Promise<void>
 }
@@ -111,7 +111,7 @@ export function baseStore(path: string, inlineSource?: string, session = current
     snapshot: { file: null, content: '', error: '', loaded: false, revision: 0 },
     isFrozen: () => editorLeases.size > 0,
     notifyEditor: emit,
-    attachEditor(view, local, freeze, dropOpenText) {
+    attachEditor(view, local, freeze, dropOpenText, finishOpenText) {
       const same = (candidate: MountedPluginView | undefined): boolean => candidate?.mountId === view.mountId && candidate.generation === view.generation
       const snapshot = (): PluginEditorSnapshot => {
         const current = local()
@@ -149,6 +149,12 @@ export function baseStore(path: string, inlineSource?: string, session = current
               if (!store.isFrozen()) { for (const entry of editors.values()) entry.freeze(false); void store.load() }
             }
           }
+        },
+        async save() {
+          finishOpenText?.()
+          await store.flush(false, view)
+          const { dirty, readiness } = snapshot()
+          return !dirty && readiness === 'ready'
         },
         async discard() {
           dropOpenText?.()
