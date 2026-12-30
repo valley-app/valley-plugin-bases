@@ -478,11 +478,14 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath, i
     const nextOperator = operatorsFor(nextKind).find((item) => item.value === next.operator)
     if (nextOperator?.noValue || next.value.trim()) onChange(buildSimple(next, nextKind))
   }
+  /** Keeps what the new property can show: a text it has no control for becomes the unchecked box the row draws. */
+  const choose = (property: string): void => {
+    const nextKind = kindOf(property, properties.find((item) => item.key === property)), nextOps = operatorsFor(nextKind)
+    const kept = nextKind !== 'checkbox' || !filter.value.trim() || filter.value === 'true' ? filter.value : 'false'
+    commit({ property, operator: nextOps.some((item) => item.value === filter.operator) ? filter.operator : nextOps[0].value, value: kept })
+  }
   useBaseViewActions(controller, {
-    [`filter:${actionPath}:property`]: { effect: 'write', schema: { enum: [...new Set(properties.map(item => item.key))] }, state: filter, run: property => {
-      const nextOps = operatorsFor(kindOf(property, properties.find(item => item.key === property)))
-      commit({ ...filter, property, operator: nextOps.some(item => item.value === filter.operator) ? filter.operator : nextOps[0].value })
-    } },
+    [`filter:${actionPath}:property`]: { effect: 'write', schema: { enum: [...new Set(properties.map(item => item.key))] }, state: filter, run: choose },
     [`filter:${actionPath}:operator`]: { effect: 'write', schema: { enum: operators.map(item => item.value) }, run: operator => commit({ ...filter, operator }) },
     [`filter:${actionPath}:value`]: { effect: 'write', schema: stringValue, run: value => commit({ ...filter, value }) },
     [`filter:${actionPath}:mode`]: { effect: 'write', schema: { enum: ['simple', 'advanced'] }, state: advanced, run: mode => { if (mode === 'simple') { const next = parseSimple(draft); if (!next) throw Object.assign(new Error('This expression cannot use the simple editor.'), { outcome: 'not-applied' }); setFilter(next); setAdvanced(false) } else { setDraft(value); setAdvanced(true) } } },
@@ -501,11 +504,7 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath, i
           <>
             <Picker label={text('property')} icon={column?.icon} value={filter.property} placeholder={text('property')} disabled={readonly}
               options={properties.map((item) => ({ value: item.key, label: item.label, icon: item.icon }))}
-              onChange={(property) => {
-                const nextKind = kindOf(property, properties.find((item) => item.key === property))
-                const nextOps = operatorsFor(nextKind)
-                commit({ property, operator: nextOps.some((item) => item.value === filter.operator) ? filter.operator : nextOps[0].value, value: filter.value })
-              }} />
+              onChange={choose} />
             <Picker label={text('operator')} value={operator.value} disabled={readonly || !filter.property} options={operators.map((item) => ({ value: item.value, label: item.label }))}
               onChange={(next) => commit({ ...filter, operator: next })} />
             {!operator.noValue && (

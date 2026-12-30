@@ -2,11 +2,11 @@ import * as React from 'react'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { initRuntime } from '../src/runtime'
 import { Icon, iconDataUri } from '../src/icons'
 
-beforeAll(() => { initRuntime(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+beforeAll(() => { initRuntime(createMockValleyApi({ manifest: { id: 'valley.bases' } }).api) })
 afterEach(cleanup)
 
 /** Every glyph Bases draws in its own UI; other names fall back to file-question. */

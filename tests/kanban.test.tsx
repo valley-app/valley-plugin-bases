@@ -2,7 +2,7 @@ import * as React from 'react'
 import css from '../src/styles'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -44,7 +44,7 @@ function mount(place: Place, source = BOARD) {
   else files['Board.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Board.base#Board]]\n'
   const mock = createMockValleyApi({
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     files,
     indexEntries: Object.entries(NOTES).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace('.md', ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
   })

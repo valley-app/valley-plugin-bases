@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -138,7 +138,7 @@ describe('large bases', () => {
   it('suggests link targets by name, title and path, best matches first, with the path when a name is taken twice', async () => {
     const people = Array.from({ length: 50_000 }, (_, index) => ({ relPath: `people/P${index}.md`, title: `Person ${index}`, kind: 'note', aliases: [], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry)
     const extra = [{ relPath: 'Plan.md', title: 'Plan' }, { relPath: 'work/Plan.md', title: 'Plan' }, { relPath: 'files/P7.pdf', title: '' }, { relPath: 'Deep/Topic.md', title: 'Overview of P7' }]
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {}, indexEntries: [...extra.map((entry) => ({ ...entry, kind: 'note', aliases: [], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry), ...people] })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: {}, indexEntries: [...extra.map((entry) => ({ ...entry, kind: 'note', aliases: [], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry), ...people] })
     const dispose = register(mock.api)
     const index = currentSession().index
     await index.ready()
@@ -158,7 +158,7 @@ describe('large bases', () => {
 
   it('resolves links by path, file name, title and alias in any case, preferring notes', async () => {
     const people = Array.from({ length: 5_000 }, (_, index) => ({ relPath: `people/P${index}.md`, title: `Person ${index}`, kind: 'note', aliases: [`Alias ${index}`], mtimeMs: 1, frontmatter: {} }) as unknown as IndexEntry)
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {}, indexEntries: [{ relPath: 'files/P7.pdf', title: '', kind: 'other', aliases: [], mtimeMs: 1, frontmatter: {} } as unknown as IndexEntry, ...people] })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: {}, indexEntries: [{ relPath: 'files/P7.pdf', title: '', kind: 'other', aliases: [], mtimeMs: 1, frontmatter: {} } as unknown as IndexEntry, ...people] })
     const dispose = register(mock.api)
     const index = currentSession().index
     await index.ready()
@@ -177,7 +177,7 @@ describe('large bases', () => {
 
   it(`shows the loading state first and evaluates a realm above ${PROGRESSIVE_ENTRIES} entries between tasks`, async () => {
     const entries = tasks(PROGRESSIVE_ENTRIES + 1_000)
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Tasks.base': tracker(true) }, indexEntries: entries })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Tasks.base': tracker(true) }, indexEntries: entries })
     register(mock.api)
     const single = vi.spyOn(documentModule, 'evaluateBase')
     const stepped = vi.spyOn(documentModule, 'evaluationSteps')
@@ -207,7 +207,7 @@ describe('large bases', () => {
       return { next: () => { steps++; const until = performance.now() + 30; while (performance.now() < until); const step = inner.next(); if (step.done) evaluating = false; return step }, [Symbol.iterator]() { return this } } as ReturnType<typeof evaluationSteps>
     })
     const entries = tasks(PROGRESSIVE_ENTRIES + 1_000)
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Tasks.base': tracker(true) }, indexEntries: entries })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Tasks.base': tracker(true) }, indexEntries: entries })
     register(mock.api)
     const started = performance.now()
     const { container } = render(<BaseEditor relPath="Tasks.base" />)

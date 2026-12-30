@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import * as React from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { FILE_TREE_CONTEXT_ITEM_V1, type PluginIndexPage } from '@valley/plugin-sdk'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import type { PluginIndexPage } from '@valley/plugin-sdk'
+import { createMockValleyApi } from './harness'
 import { register } from '../src/index'
 import { currentSession } from '../src/runtime'
 import { useBaseController } from '../src/controller'
@@ -15,7 +15,7 @@ const releases: (() => void)[] = []
 afterEach(async () => { for (const release of releases.splice(0)) release(); for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.restoreAllMocks() })
 
 it('opens linked properties and resolves cover assets without the legacy index snapshot', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: [
     { ...entry(0), frontmatter: { related: '[[Named target|Linked target]]', cover: 'Fern.png' } },
     { ...entry(1), aliases: ['Named target'] },
     { relPath: 'Images/Fern.png', title: 'Fern', kind: 'asset', mtimeMs: 1 }
@@ -49,19 +49,19 @@ function hold(mock: ReturnType<typeof createMockValleyApi>, offset: number) {
   return { release, captured: () => captured, disposed }
 }
 
-it('keeps queries behind complete scoped pages while file-context creation answers at once', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: Array.from({ length: 129 }, (_, index) => entry(index)), files: { 'Grove/128.md': 'Body' } })
+it('keeps queries behind complete scoped pages while New base in the file tree answers at once', async () => {
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: Array.from({ length: 129 }, (_, index) => entry(index)), files: { 'Grove/128.md': 'Body' } })
   const held = hold(mock, 128)
   cleanups.push(register(mock.api))
   const view = renderHook(() => useBaseController({ relPath: 'Query.base', source: EMPTY_BASE }))
   cleanups.push(view.unmount)
   await waitFor(() => expect(held.captured()).toBeDefined())
-  const context = mock.api.interop.extensions.providers(FILE_TREE_CONTEXT_ITEM_V1)[0].extension
-  await act(async () => { await context.run('Grove/128.md') })
+  const create = (path: string) => act(async () => { expect(await mock.api.commands.execute('valley.bases:create', { path })).toMatchObject({ ok: true }) })
+  await create('Grove/128.md')
   expect(view.result.current.rows).toEqual([])
   expect(mock.api.getState().indexEntries).toEqual([])
   expect(mock.api.realm.writeFileGuarded).toHaveBeenCalledWith('Grove/Untitled.base', expect.any(String), null)
-  await context.run('Other')
+  await create('Other')
   expect(mock.api.realm.writeFileGuarded).toHaveBeenCalledWith('Other/Untitled.base', expect.any(String), null)
   expect(mock.api.ui.confirm).not.toHaveBeenCalled()
   await act(async () => { held.release() })
@@ -75,7 +75,7 @@ it('keeps queries behind complete scoped pages while file-context creation answe
 })
 
 it('keeps committed property edits visible before their scoped index update arrives', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Grove/0.md': '---\nprice: 0\n---\nBody' } })
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Grove/0.md': '---\nprice: 0\n---\nBody' } })
   cleanups.push(register(mock.api))
   const source = 'views:\n  - type: table\n    name: Values\n    order: [file.name, price]\n'
   const view = renderHook(() => useBaseController({ relPath: 'Query.base', source }))
@@ -87,7 +87,7 @@ it('keeps committed property edits visible before their scoped index update arri
 })
 
 it('joins observation reads and releases once when its owning session closes', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)] })
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: [entry(0)] })
   const held = hold(mock, 0)
   const dispose = register(mock.api)
   cleanups.push(dispose)
@@ -107,17 +107,16 @@ it('joins observation reads and releases once when its owning session closes', a
   expect(index.entries()).toEqual([])
 })
 
-it('tells the user when the file-context New base cannot create a base', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)] })
+it('says why New base in the file tree could not create a base', async () => {
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: [entry(0)] })
   cleanups.push(register(mock.api))
   vi.mocked(mock.api.realm.writeFileGuarded).mockResolvedValue({ ok: false, reason: 'error' } as never)
-  const context = mock.api.interop.extensions.providers(FILE_TREE_CONTEXT_ITEM_V1)[0].extension
-  await act(async () => { await context.run('Grove') })
-  expect(mock.api.ui.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Could not create the base', actions: [{ label: 'Close', value: 'close' }] }))
+  await act(async () => { expect(await mock.api.commands.execute('valley.bases:create', { path: 'Grove' })).toMatchObject({ ok: false, error: { message: expect.any(String) } }) })
+  expect(mock.api.workspace.openFile).not.toHaveBeenCalled()
 })
 
 it('shows an index failure without offering to retry a save that never failed', async () => {
-  const mock = createMockValleyApi({ manifest: { id: 'bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Big.base': 'views:\n  - type: table\n    name: Big\n' } })
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases', indexState: 'scoped' }, indexEntries: [entry(0)], files: { 'Big.base': 'views:\n  - type: table\n    name: Big\n' } })
   vi.spyOn(mock.api.index, 'observe').mockRejectedValue(new Error('Scoped index retention limit exceeded'))
   cleanups.push(register(mock.api))
   const mounted = render(<BaseEditor relPath="Big.base" />)

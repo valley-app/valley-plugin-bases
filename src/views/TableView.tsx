@@ -211,7 +211,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       if (rowElement || index === undefined) return apply(rowElement)
       return new Promise<void>((resolve, reject) => reveal(index, (row) => { try { apply(row); resolve() } catch (error) { reject(error) } }))
     } },
-    'cell-inspect': { effect: 'read', schema: cellSchema, fileTargets: value => [{ kind: 'file', path: cell(value).row.id, fileOperation: 'read' }], run: async value => {
+    'cell-inspect': { effect: 'read', schema: cellSchema, note: value => cell(value).row.id, run: async value => {
       const target = cell(value), file = await controller.api.realm.readTextDocument(target.row.id)
       if (!file) throw Object.assign(new Error('The note is absent.'), { outcome: 'not-applied' })
       const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(file.content)
@@ -221,7 +221,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       const key = Object.keys(properties).find(key => key.toLowerCase() === displayPropertyId(target.column.key).toLowerCase())
       return { row: target.row.id, column: target.column.key, rawRevision: file.revisionToken, value: target.column.kind === 'note' ? key === undefined ? null : properties[key] : target.row.cells[target.column.key] ?? null }
     } },
-    'cell-property-save': { effect: 'write', schema: actionValue({ ...cellSchema.properties, expectedRawRevision: { ...stringValue, minLength: 1 }, value: { anyOf: [{ type: ['string', 'number', 'boolean', 'null'] }, { type: 'array', maxItems: 256, items: { type: ['string', 'number', 'boolean', 'null'] } }] } }), fileTargets: value => [{ kind: 'file', path: cell(value).row.id, fileOperation: 'write' }], run: async (value, invocation) => {
+    'cell-property-save': { effect: 'write', schema: actionValue({ ...cellSchema.properties, expectedRawRevision: { ...stringValue, minLength: 1 }, value: { anyOf: [{ type: ['string', 'number', 'boolean', 'null'] }, { type: 'array', maxItems: 256, items: { type: ['string', 'number', 'boolean', 'null'] } }] } }), note: value => cell(value).row.id, run: async (value, invocation) => {
       const { row, column } = cell(value)
       if (readonly || column.kind !== 'note' || !row.hasFrontmatter || (row.widgets[column.key] ?? column.widget) === 'unknown') throw Object.assign(new Error('This Base property is read-only.'), { outcome: 'not-applied' })
       await controller.editProperty(row.id, displayPropertyId(column.key), value.value, { expectedRevision: value.expectedRawRevision, beforeEffect: invocation.validateBeforeEffect })

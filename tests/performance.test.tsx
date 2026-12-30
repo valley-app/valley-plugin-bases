@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -58,7 +58,7 @@ describe('evaluating one view', () => {
 describe('mounted bases evaluate the shown view only', () => {
   const mount = (element: React.ReactElement) => {
     const entries = Array.from({ length: 30 }, (_, index) => note(index))
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Plan.base': SOURCE, 'Note.md': '![[Plan.base#Grouped]]\n' }, indexEntries: entries })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Plan.base': SOURCE, 'Note.md': '![[Plan.base#Grouped]]\n' }, indexEntries: entries })
     vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, _target, options) => new Promise((resolve) => {
       const panel = render(<div role="dialog" aria-label={options?.ariaLabel}>{content({ close })}</div>)
       function close() { queueMicrotask(() => panel.unmount()); resolve() }

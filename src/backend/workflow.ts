@@ -6,25 +6,24 @@ type Handler = (input: unknown, context: PluginBackendOperationContext) => unkno
 type Binding = { method: string; constants?: Record<string, unknown>; inputProperty?: string; result?: string; wrap: boolean; effect: string }
 const bindings: Record<string, Binding> = {
   "file.read": {
-    "method": "base.read",
+    "method": "baseRead",
     "wrap": false,
     "effect": "read"
   },
   "file.create": {
-    "method": "base.create",
+    "method": "baseCreate",
     "wrap": false,
-    "effect": "write",
-    "result": "driver"
+    "effect": "write"
   },
   "file.write": {
-    "method": "command.base.write",
+    "method": "commandBaseWrite",
     "wrap": false,
     "effect": "write",
     "result": "command",
     "inputProperty": "input"
   },
   "file.patch": {
-    "method": "command.base.patch",
+    "method": "commandBasePatch",
     "wrap": false,
     "effect": "write",
     "result": "command",

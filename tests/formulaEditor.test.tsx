@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -23,7 +23,7 @@ describe('function catalog', () => {
 
 describe('formula editor', () => {
   const setup = (initial = '', properties: FormulaProperty[] = PROPERTIES) => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' } })
     vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
       vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
       return () => {}
@@ -160,7 +160,7 @@ describe.each(['standalone', 'embed', 'code block'] as const)('formula editor in
     if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n\nAfter äöü\n`
     else files['Plan.base'] = source
     if (place === 'embed') files['Note.md'] = '![[Plan.base#Table]]\n'
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files, indexEntries: [{ relPath: 'A.md', title: 'A', kind: 'note' as const, mtimeMs: 1, frontmatter: { price: 3 } }] })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files, indexEntries: [{ relPath: 'A.md', title: 'A', kind: 'note' as const, mtimeMs: 1, frontmatter: { price: 3 } }] })
     vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
       vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String((params as Record<string, unknown> | undefined)?.[name] ?? '')))
       return () => {}

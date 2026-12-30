@@ -2,7 +2,7 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { changeOutside, createMockValleyApi } from './harness'
 import type { MarkdownEditorOptions, UiMenuTarget, UiPopoverOptions } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
@@ -28,7 +28,7 @@ function mount(place: Place, source = TABLE, view = 'Grove') {
   else files['Plan.base'] = source
   if (place === 'embed') files['Note.md'] = `# Plan\n\n![[Plan.base#${view}]]\n`
   const mock = createMockValleyApi({
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     files,
     indexEntries: [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: { status: 'Todo' } }],
   })
@@ -39,7 +39,7 @@ function mount(place: Place, source = TABLE, view = 'Grove') {
   vi.spyOn(mock.api.ui, 'language').mockReturnValue('en')
   const editors: Editor[] = []
   vi.spyOn(mock.api.ui, 'createMarkdownEditor').mockImplementation((parent, options) => {
-    const editor = { options, parent, destroy: vi.fn(), focus: vi.fn() }
+    const editor = { options, parent, destroy: vi.fn(), focus: vi.fn(), saved: vi.fn() }
     editors.push(editor)
     return editor
   })
@@ -158,7 +158,7 @@ describe('new note popover title', () => {
 describe('new note popover writes', () => {
   it('stops writing after an external edit and says so inline', async () => {
     const { mock, editor } = await openNew()
-    await mock.api.realm.writeFile('Untitled.md', 'Edited elsewhere\n')
+    await changeOutside(mock, 'Untitled.md', 'Edited elsewhere\n')
     act(() => { editor.options.onChange('Mine') })
     expect(await screen.findByRole('alert')).toHaveTextContent('This note changed elsewhere.')
     const writes = vi.mocked(mock.api.realm.writeFileGuarded).mock.calls.length
@@ -265,7 +265,7 @@ describe('new note popover from views', () => {
 describe('new note popover after a save conflict', () => {
   async function conflicted() {
     const harness = await openNew()
-    await harness.mock.api.realm.writeFile('Untitled.md', '---\nstatus: Done\n---\nEdited elsewhere\n')
+    await changeOutside(harness.mock, 'Untitled.md', '---\nstatus: Done\n---\nEdited elsewhere\n')
     act(() => { harness.editor.options.onChange('Mine') })
     expect(await screen.findByRole('alert')).toHaveTextContent('This note changed elsewhere.')
     act(() => { harness.editor.options.onChange('Mine, more') })
@@ -342,7 +342,7 @@ describe('new note popover after a save conflict', () => {
 
   it('keeps a title that cannot be applied during a conflict from closing silently', async () => {
     const { mock, panel } = await openNew()
-    await mock.api.realm.writeFile('Untitled.md', 'Edited elsewhere\n')
+    await changeOutside(mock, 'Untitled.md', 'Edited elsewhere\n')
     fireEvent.change(title(), { target: { value: 'Bracken' } })
     fireEvent.keyDown(title(), { key: 'Enter' })
     expect(await screen.findByRole('alert')).toHaveTextContent('This note changed elsewhere.')

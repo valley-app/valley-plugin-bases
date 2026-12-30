@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { lastMenuItems, rowsWithoutIcons } from './menuIcons'
@@ -94,7 +94,7 @@ function mount(place: Place, source: string, settings: Record<string, unknown> =
   else files['Places.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Places.base]]\n'
   const mock = createMockValleyApi({
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     settings,
     files,
     indexEntries: Object.entries(NOTES).map(([relPath, text], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter: frontmatter(text) })),

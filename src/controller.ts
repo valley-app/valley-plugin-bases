@@ -20,6 +20,8 @@ export interface BaseEditorProps {
   source?: string
   editableSource?: boolean
   mountedView?: MountedPluginView
+  /** The mount Valley publishes for; absent where nothing outside the base is shown for it. */
+  surfaceId?: string
   embedded?: boolean
   /** Pipe-separated embed tokens from the note (`![[Plan.base|400]]` → `['400']`). */
   embedOptions?: readonly string[]

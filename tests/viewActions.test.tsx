@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor, fireEvent } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { BASES_ID, afterNextNoteRead, changeOutside, createMockValleyApi, declared, inspectView, runAction } from './harness'
 import { parse } from 'yaml'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -41,24 +41,23 @@ vi.mock('maplibre-gl', () => ({
 }))
 
 afterEach(cleanup)
-const target: MountedPluginView = { mountId: 'base-mount', generation: 1, area: 'main', paneId: 'canopy', tabId: 'base-tab', filePath: 'Canopy.base', pluginId: 'bases' }
+const target: MountedPluginView = { mountId: 'base-mount', generation: 1, area: 'main', paneId: 'canopy', tabId: 'base-tab', filePath: 'Canopy.base', pluginId: BASES_ID }
 const source = '# keep\ncustom: preserved\nviews:\n  - name: Table\n    type: table\n    order: [file.name]\n    extra: retained\n'
 async function fixture(content = source) {
-  const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Canopy.base': content, 'Fern.md': '---\nprice: 12\ndone: false\ncoordinates: [47, 8]\n---\n# Fern\n' }, indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 1000, frontmatter: { price: 12, done: false, coordinates: [47, 8] } }] })
+  const mock = createMockValleyApi({ files: { 'Canopy.base': content, 'Fern.md': '---\nprice: 12\ndone: false\ncoordinates: [47, 8]\n---\n# Fern\n' }, indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 1000, frontmatter: { price: 12, done: false, coordinates: [47, 8] } }] })
   vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, _target, options) => new Promise(resolve => { const element = document.body.appendChild(document.createElement('div')); const panel = createRoot(element); panel.render(<div role="dialog" aria-label={options?.ariaLabel}>{content({ close })}</div>); function close() { queueMicrotask(() => { panel.unmount(); element.remove() }); resolve() } }))
   const dispose = register(mock.api)
   const rendered = render(<><BaseEditor relPath={target.filePath} tab={{ id: target.tabId }} mountedView={target} /><BaseEditor relPath={target.filePath} tab={{ id: 'other' }} mountedView={{ ...target, mountId: 'other-mount', tabId: 'other' }} /></>)
   await waitFor(() => expect(baseStore(target.filePath).snapshot.loaded).toBe(true))
-  const command = (id: string) => { const entry = mock.commands.find(command => command.id === id || command.id === `bases:${id}`); if (!entry) throw new Error(`Missing ${id}`); return entry }
-  const inspect = (selected = target) => command('view-inspect').run(command('view-inspect').input!.parse({ target: selected }), { caller: 'agent' }) as { revision: string; search: string; source: string; actions: { id: string; schema: Record<string, unknown> }[] }
-  const run = async (action: string, value: unknown, expectedRevision = inspect().revision, context = {}, effect = 'write') => {
-    const entry = command(effect === 'read' ? 'view-read' : effect === 'execute' ? 'view-execute' : 'view-action')
-    let result: unknown
-    await act(async () => { result = await entry.run(entry.input!.parse({ target, expectedRevision, action, value }), { caller: 'agent', ...context }) })
-    return result
+  const inspect = (selected = target) => inspectView(selected)
+  const run = async (action: string, value: unknown, expectedRevision?: string, context?: { cancellation?: AbortSignal }, effect: 'read' | 'write' | 'execute' = 'write') => {
+    let result: any
+    await act(async () => { result = await runAction(target, action, value, expectedRevision, context) })
+    expect('revert' in result, action).toBe(effect === 'write')
+    return effect === 'write' ? result.value : result
   }
   await waitFor(() => expect(inspect().actions.length).toBeGreaterThan(30))
-  return { mock, dispose, rendered, command, inspect, run }
+  return { mock, dispose, rendered, inspect, run }
 }
 describe('exact mounted Base actions', () => {
   it('changes native configuration through the existing owner and preserves unknown source fields', async () => {
@@ -90,24 +89,58 @@ describe('exact mounted Base actions', () => {
   })
   it('names the host commands that return the exact mount target when a target is missing or stale', async () => {
     const h = await fixture()
-    await expect(Promise.resolve().then(() => h.command('view-inspect').run({ target: { mountId: 'base-mount' } }, { caller: 'agent' }))).rejects.toMatchObject({ outcome: 'not-applied', message: expect.stringContaining('tab:snapshot or viewer:inspect') })
-    await expect(Promise.resolve().then(() => h.command('view-inspect').run({ target: { ...target, generation: 9 } }, { caller: 'agent' }))).rejects.toMatchObject({ outcome: 'not-applied', message: expect.stringContaining('Inspect tab:snapshot or viewer:inspect again') })
+    const inspect = declared('view-inspect')
+    expect(() => inspect.parse({ target: { mountId: 'base-mount' } })).toThrow()
+    await expect(inspect.run(inspect.parse({ target: { ...target, generation: 9 } }))).rejects.toMatchObject({ outcome: 'not-applied', message: expect.stringContaining('Inspect tab:snapshot or viewer:inspect again') })
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
-  it('refuses invalid schemas and final cancellation or revocation without altering the draft', async () => {
+  it('refuses invalid schemas, a cancelled call and a closed base without altering the draft', async () => {
     const h = await fixture()
     for (const value of [0, 801, '260']) await expect(h.run('cards-size', value)).rejects.toMatchObject({ outcome: 'not-applied' })
-    for (const reason of ['cancel', 'deny', 'replace'] as const) {
-      const cancellation = new AbortController()
-      const before = h.inspect().source
-      await expect(h.run('cards-size', 280, h.inspect().revision, { cancellation: cancellation.signal, validateBeforeRun: async () => {
-        if (reason === 'cancel') cancellation.abort()
-        if (reason === 'replace') h.rendered.unmount()
-        return reason !== 'deny'
-      } })).rejects.toMatchObject({ outcome: 'not-applied' })
-      expect(baseStore(target.filePath).snapshot.content).toBe(before)
-    }
+    const { revision, source: before } = h.inspect()
+    await expect(h.run('cards-size', 280, revision, { cancellation: AbortSignal.abort() })).rejects.toMatchObject({ outcome: 'not-applied' })
+    expect(baseStore(target.filePath).snapshot.content).toBe(before)
+    h.rendered.unmount()
+    const action = declared('view-action')
+    await expect(action.run(action.parse({ target, expectedRevision: revision, action: 'cards-size', value: 280 }))).rejects.toMatchObject({ outcome: 'not-applied' })
+    expect(baseStore(target.filePath).snapshot.content).toBe(before)
     await h.dispose()
+  })
+  it('runs an action only through its own command, with the note it touches named', async () => {
+    const h = await fixture(configured)
+    const { revision, actions } = h.inspect(), call = { target, expectedRevision: revision }
+    expect(new Set(actions.map(action => action.command))).toEqual(new Set(['view-read', 'view-execute', 'view-action', 'view-note-action']))
+    expect(actions.filter(action => action.command === 'view-note-action').map(action => action.id).sort()).toEqual(['cell-property-save', 'new-note'])
+    const cell = { row: 'Fern.md', column: 'note.price' }, save = { ...cell, expectedRawRevision: 'any', value: 1 }
+    for (const [id, input, message] of [
+      ['view-action', { ...call, action: 'cell-property-save', value: save }, 'is run by view-note-action'],
+      ['view-note-action', { ...call, action: 'cards-size', note: 'Fern.md', value: 280 }, 'is run by view-action'],
+      ['view-read', { ...call, action: 'results-copy', value: null }, 'is run by view-execute'],
+      ['view-note-action', { ...call, action: 'cell-property-save', note: 'Oak.md', value: save }, 'in note: Fern.md'],
+      ['view-read', { ...call, action: 'cell-inspect', value: cell }, 'in note: Fern.md'],
+      ['view-note-action', { ...call, action: 'new-note', note: 'Fern.md', value: { path: 'Untitled.md', expectedRevision: null } }, 'in note: Untitled.md'],
+    ] as const) {
+      const command = declared(id)
+      await expect(command.run(command.parse(input)), `${id} ${input.action}`).rejects.toMatchObject({ outcome: 'not-applied', message: expect.stringContaining(message) })
+    }
+    expect(() => declared('view-note-action').parse({ ...call, action: 'new-note', value: null })).toThrow()
+    expect(() => declared('view-action').parse({ ...call, action: 'new-note', note: 'Untitled.md', value: null })).toThrow()
+    expect(h.inspect().revision).toBe(revision)
+    expect(await h.mock.api.realm.readFile('Fern.md')).toContain('price: 12')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
+  it('ties an approval to a short name of the mounted base, whatever the size of its file', async () => {
+    const h = await fixture(`description: ${'canopy '.repeat(3000)}\n${configured}`)
+    const input = { target, expectedRevision: h.inspect().revision, action: 'cards-size', value: 280 }
+    expect(new TextEncoder().encode(JSON.stringify(h.inspect())).byteLength).toBeGreaterThan(8192)
+    for (const id of ['view-read', 'view-action', 'view-note-action', 'view-execute']) {
+      expect(new TextEncoder().encode(JSON.stringify(await declared(id).revision(input))).byteLength, id).toBeLessThan(8192)
+      expect(await declared(id).revision(input)).toBe(h.inspect().revision)
+      expect(await declared(id).preview(input)).toEqual(input)
+    }
+    await h.run('cards-size', 280)
+    expect(await declared('view-action').revision(input)).not.toBe(input.expectedRevision)
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
   it('preserves false, zero, empty strings and empty property lists', async () => {
     const h = await fixture()
@@ -226,6 +259,17 @@ describe('Base action effects', () => {
     expect(parse(await h.mock.api.realm.readFile(target.filePath)).views[0].filters).toBeUndefined()
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
+  it('carries only a value the shown control can hold to another property of a filter rule', async () => {
+    const h = await fixture(configured.replace('    extra: retained\n', '    extra: retained\n    filters:\n      and:\n        - file.name == "Fern"\n'))
+    const rule = async () => { await h.run('source-save', null); return parse(await h.mock.api.realm.readFile(target.filePath)).views[0].filters.and[0] }
+    await h.run('menu-open', 'filter'); await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'filter:view.0:property')).toBe(true))
+    await h.run('filter:view.0:property', 'note.done')
+    expect(document.querySelector<HTMLInputElement>('.base-filter-row .base-checkbox')!.checked).toBe(false)
+    expect(await rule()).toBe('done == false')
+    await h.run('filter:view.0:value', 'true'); await h.run('filter:view.0:property', 'note.done')
+    expect(await rule()).toBe('done == true')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
   it('uses mounted property picker callbacks and observes opened row targets, clipboard and CSV export', async () => {
     const h = await fixture(configured)
     const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
@@ -234,7 +278,6 @@ describe('Base action effects', () => {
     await h.run('results-copy-markdown', null, undefined, {}, 'execute'); expect(clipboard.mock.calls[0][0]).toContain('|'); expect(clipboard.mock.calls[0][0]).toContain('Fern'); expect(h.mock.api.ui.writeClipboardText).toHaveBeenCalledWith(clipboard.mock.calls[0][0])
     const exported = await h.run('results-export-csv', null, undefined, {}, 'execute'); expect(download.mock.calls[0][1]).toContain('Fern')
     expect(exported).toMatchObject({ status: 'acknowledged', result: { path: 'Downloads/Canopy.csv' } })
-    expect(new Ajv({ strict: false, allowUnionTypes: true }).compile(h.command('view-execute').outputSchema!)(exported)).toBe(true)
     download.mockResolvedValueOnce(null)
     await expect(h.run('results-export-csv', null, undefined, {}, 'execute')).rejects.toMatchObject({ outcome: 'not-applied' })
     await h.run('menu-open', 'properties'); await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'properties-query')).toBe(true))
@@ -250,12 +293,14 @@ describe('Base action effects', () => {
     expect(copied).toContain('\t'); expect(copied).toContain('Fern'); expect(copied).not.toContain('| ')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
-  it('requires observed note bytes and rechecks authorization immediately before native cell saving', async () => {
+  it('requires observed note bytes and checks for a cancellation immediately before native cell saving', async () => {
     const h = await fixture(configured)
     const selected = { row: 'Fern.md', column: 'note.price' }
     const inspected = await h.run('cell-inspect', selected, undefined, {}, 'read') as { result: { rawRevision: string } }
-    let checks = 0
-    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 0 }, undefined, { validateBeforeRun: async () => ++checks === 1 })).rejects.toMatchObject({ outcome: 'not-applied' })
+    const cancellation = new AbortController()
+    afterNextNoteRead(h.mock, () => cancellation.abort())
+    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 0 }, undefined, { cancellation: cancellation.signal })).rejects.toMatchObject({ outcome: 'not-applied' })
+    expect(cancellation.signal.aborted).toBe(true)
     expect(await h.mock.api.realm.readFile('Fern.md')).toContain('price: 12')
     await h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 0 })
     expect(await h.mock.api.realm.readFile('Fern.md')).toContain('price: 0')
@@ -295,7 +340,7 @@ describe('Base action effects', () => {
 describe('Base media and guarded file effects', () => {
   it('pairs inspected raw property values with the same file revision while the index lags', async () => {
     const h = await fixture(configured)
-    await h.mock.api.realm.writeFile('Fern.md', '---\nprice: 74\n---\n# External fern\n')
+    await changeOutside(h.mock, 'Fern.md', '---\nprice: 74\n---\n# External fern\n')
     const inspected = await h.run('cell-inspect', { row: 'Fern.md', column: 'note.price' }, undefined, {}, 'read') as { result: { value: unknown; rawRevision: string } }
     expect(inspected.result.value).toBe(74)
     await h.run('cell-property-save', { row: 'Fern.md', column: 'note.price', expectedRawRevision: inspected.result.rawRevision, value: 75 })
@@ -335,7 +380,7 @@ describe('Base media and guarded file effects', () => {
     const owned = mapOwners.values[before], other = mapOwners.values[before + 1]
     await h.run('map-zoom-in', null); expect(owned.zoom).toBe(6); expect(other.zoom).toBe(5)
     await h.run('map-zoom-out', null); expect(owned.zoom).toBe(5)
-    await expect(h.run('map-zoom-in', null, undefined, { validateBeforeRun: async () => false })).rejects.toMatchObject({ outcome: 'not-applied' }); expect(owned.zoom).toBe(5)
+    await expect(h.run('map-zoom-in', null, undefined, { cancellation: AbortSignal.abort() })).rejects.toMatchObject({ outcome: 'not-applied' }); expect(owned.zoom).toBe(5)
     await h.run('map-zoom-in', null); await h.run('map-zoom-in', null); expect(owned.zoom).toBe(7)
     expect(JSON.stringify(await h.run('map-fit', null))).toContain('"zoom":5'); expect(owned.zoom).toBe(5); expect(other.zoom).toBe(5)
     await h.run('map-theme', 'dark')
@@ -350,19 +395,18 @@ describe('Base media and guarded file effects', () => {
     await h.run('map-copy-coordinates', 'Fern.md', undefined, {}, 'execute'); expect(clipboard).toHaveBeenCalledWith('47, 8'); expect(clipboard).toHaveBeenCalledTimes(1); expect(h.mock.api.ui.writeClipboardText).toHaveBeenCalledWith('47, 8')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
-  it('creates a note with native filter defaults and checks the concrete destination at the final boundary', async () => {
+  it('creates a note with native filter defaults at the destination its command declares', async () => {
     const h = await fixture(configured.replace('custom: preserved', 'custom: preserved\nfilters: price == 18'))
-    const checks: unknown[] = []
-    const value = { path: 'Untitled.md', expectedRevision: null }
-    const admission = h.command('view-action').fileTargets!({ target, expectedRevision: h.inspect().revision, action: 'new-note', value })
-    await h.run('new-note', value, undefined, { validateBeforeRun: async (files: unknown) => { checks.push(files); expect(files).toEqual(admission); return true } })
+    const create = vi.spyOn(h.mock.api.realm, 'writeFileGuarded')
+    await h.run('new-note', { path: 'Untitled.md', expectedRevision: null })
     expect(await h.mock.api.realm.readFile('Untitled.md')).toContain('price: 18')
-    expect(checks).toContainEqual(expect.arrayContaining([{ kind: 'file', path: 'Untitled.md', fileOperation: 'write' }]))
+    expect(create.mock.calls.map(([path]) => path)).toEqual(['Untitled.md'])
+    expect((declared('view-note-action').command as unknown as { files: unknown }).files).toEqual([{ argument: 'target.filePath', kind: 'read' }, { argument: 'note', kind: 'write' }])
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
   it('refuses an occupied exact new-note destination without silently selecting another path', async () => {
     const h = await fixture(configured)
-    await h.mock.api.realm.writeFile('Untitled.md', '# Existing fern\n')
+    await changeOutside(h.mock, 'Untitled.md', '# Existing fern\n')
     await expect(h.run('new-note', { path: 'Untitled.md', expectedRevision: null })).rejects.toMatchObject({ outcome: 'not-applied' })
     expect(await h.mock.api.realm.readFile('Untitled.md')).toBe('# Existing fern\n')
     expect((await h.mock.api.realm.readFileBaseline('Untitled 1.md'))?.baseline ?? null).toBeNull()
@@ -373,11 +417,9 @@ describe('Base media and guarded file effects', () => {
     const selected = { row: 'Fern.md', column: 'note.price' }
     const inspected = await h.run('cell-inspect', selected, undefined, {}, 'read') as { result: { rawRevision: string } }
     const write = vi.spyOn(h.mock.api.realm, 'writeTextDocumentGuarded')
-    let checks = 0
-    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 91 }, undefined, { validateBeforeRun: async () => {
-      if (++checks === 2) await act(async () => { baseStore(target.filePath).edit(configured.replace('name: Table', 'name: Changed'), true, target) })
-      return true
-    } })).rejects.toMatchObject({ outcome: 'not-applied' })
+    afterNextNoteRead(h.mock, () => act(async () => { baseStore(target.filePath).edit(configured.replace('name: Table', 'name: Changed'), true, target) }))
+    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 91 })).rejects.toMatchObject({ outcome: 'not-applied' })
+    expect(h.inspect().source).toContain('name: Changed')
     expect(write).not.toHaveBeenCalled()
     expect(await h.mock.api.realm.readFile('Fern.md')).toContain('price: 12')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
@@ -389,11 +431,8 @@ describe('Base media and guarded file effects', () => {
     const selected = { row: 'Fern.md', column: 'note.price' }
     const inspected = await h.run('cell-inspect', selected, undefined, {}, 'read') as { result: { rawRevision: string } }
     const write = vi.spyOn(h.mock.api.realm, 'writeTextDocumentGuarded')
-    let checks = 0
-    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 92 }, undefined, { validateBeforeRun: async () => {
-      if (++checks === 2) await act(async () => { fireEvent.click(document.querySelectorAll('.base-view-row .base-menu-item')[1]) })
-      return true
-    } })).rejects.toMatchObject({ outcome: 'not-applied' })
+    afterNextNoteRead(h.mock, () => act(async () => { fireEvent.click(document.querySelectorAll('.base-view-row .base-menu-item')[1]) }))
+    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 92 })).rejects.toMatchObject({ outcome: 'not-applied' })
     expect(write).not.toHaveBeenCalled()
     expect((h.inspect() as any).view).toBe(1)
     await act(async () => { h.rendered.unmount(); await h.dispose() })
@@ -401,22 +440,19 @@ describe('Base media and guarded file effects', () => {
   it('refuses old cell eligibility after the native index refresh changes its property widget', async () => {
     const h = await fixture(configured)
     const raw = '---\nprice: { shade: green }\n---\n# Fern\n'
-    await h.mock.api.realm.writeFile('Fern.md', raw)
+    await changeOutside(h.mock, 'Fern.md', raw)
     const selected = { row: 'Fern.md', column: 'note.price' }
     const inspected = await h.run('cell-inspect', selected, undefined, {}, 'read') as { result: { rawRevision: string; value: unknown } }
     expect(inspected.result.value).toEqual({ shade: 'green' })
     const write = vi.spyOn(h.mock.api.realm, 'writeTextDocumentGuarded')
-    let checks = 0
     const revision = h.inspect().revision
-    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 93 }, revision, { validateBeforeRun: async () => {
-      if (++checks === 2) {
-        await act(async () => { h.mock.emitState({ indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 2000, frontmatter: { price: { shade: 'green' } } }] }) })
-        await waitFor(() => expect(currentSession().index.entries()[0].frontmatter?.price).toEqual({ shade: 'green' }))
-        flushSync(() => {})
-        expect(h.rendered.container.querySelector('[data-row-path="Fern.md"] [data-property="note.price"] [data-property-type]')).toHaveAttribute('data-property-type', 'unknown')
-      }
-      return true
-    } })).rejects.toMatchObject({ outcome: 'not-applied' })
+    afterNextNoteRead(h.mock, async () => {
+      await act(async () => { h.mock.emitState({ indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 2000, frontmatter: { price: { shade: 'green' } } }] }) })
+      await waitFor(() => expect(currentSession().index.entries()[0].frontmatter?.price).toEqual({ shade: 'green' }))
+      flushSync(() => {})
+      expect(h.rendered.container.querySelector('[data-row-path="Fern.md"] [data-property="note.price"] [data-property-type]')).toHaveAttribute('data-property-type', 'unknown')
+    })
+    await expect(h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 93 }, revision)).rejects.toMatchObject({ outcome: 'not-applied' })
     expect(write).not.toHaveBeenCalled()
     expect(h.inspect().revision).not.toBe(revision)
     expect(await h.mock.api.realm.readFile('Fern.md')).toBe(raw)
@@ -433,17 +469,10 @@ describe('Base media and guarded file effects', () => {
   })
 })
 
-it('publishes valid bounded action schemas and validates actual typed response proofs', async () => {
+it('publishes valid bounded action schemas', async () => {
   const h = await fixture(configured)
-  const compile = new Ajv({ strict: false, allowUnionTypes: true }).compile.bind(new Ajv({ strict: false, allowUnionTypes: true }))
-  for (const action of h.inspect().actions) expect(() => compile(action.schema), action.id).not.toThrow()
-  for (const id of ['view-inspect', 'view-read', 'view-action', 'view-execute']) {
-    const command = h.command(id)
-    const output = compile(command.outputSchema!)
-    expect(output({ unrelated: true }), id).toBe(false)
-    if (id === 'view-inspect') expect(output(h.inspect())).toBe(true)
-    if (id === 'view-action') expect(output((await h.run('search-query', 'Fern') as { value: unknown }).value)).toBe(true)
-  }
+  const ajv = new Ajv({ strict: false, allowUnionTypes: true })
+  for (const action of h.inspect().actions) expect(() => ajv.compile(action.schema), action.id).not.toThrow()
   await act(async () => { h.rendered.unmount(); await h.dispose() })
 })
 
@@ -479,7 +508,7 @@ it('saves one property or view option without reformatting untouched YAML and ke
   const long = 'a canopy survey note that keeps going well beyond the default folding width of eighty characters'
   const h = await fixture(configured.replace('views:', `summary: ${long}\nviews:`))
   const editor = vi.mocked(h.mock.api.realm.editors.register).mock.calls.filter(call => call[0].mountId === target.mountId).map(call => call[1]).at(-1)!
-  await h.mock.api.realm.writeFile('Fern.md', `---\nprice: 12\ndone: false\ncoordinates: [47, 8]\nnote: ${long}\n---\n# Fern\n`)
+  await changeOutside(h.mock, 'Fern.md', `---\nprice: 12\ndone: false\ncoordinates: [47, 8]\nnote: ${long}\n---\n# Fern\n`)
   const selected = { row: 'Fern.md', column: 'note.price' }
   const inspected = await h.run('cell-inspect', selected, undefined, {}, 'read') as { result: { rawRevision: string } }
   await h.run('cell-property-save', { ...selected, expectedRawRevision: inspected.result.rawRevision, value: 13 })

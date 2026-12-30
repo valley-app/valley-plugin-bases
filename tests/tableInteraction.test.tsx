@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import type { UiMenuItem } from '@valley/plugin-sdk'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
@@ -37,7 +37,7 @@ function mount(place: Place, source = TABLE, notes = NOTES, frontmatter = FRONTM
   else files['Items.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Items.base]]\n'
   const mock = createMockValleyApi({
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     files,
     indexEntries: Object.entries(frontmatter).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
   })
@@ -157,8 +157,8 @@ describe.each(PLACES)('date cell editing (%s)', (place) => {
 
 describe('date picker across a frozen draft', () => {
   it('keeps the picker open and writes the pick when the base draft is prepared and released mid-pick', async () => {
-    const target = { mountId: 'items-mount', generation: 1, area: 'main' as const, paneId: 'pane', tabId: 'items-tab', filePath: 'Items.base', pluginId: 'bases' }
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { ...NOTES, 'Items.base': TABLE }, indexEntries: Object.entries(FRONTMATTER).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })) })
+    const target = { mountId: 'items-mount', generation: 1, area: 'main' as const, paneId: 'pane', tabId: 'items-tab', filePath: 'Items.base', pluginId: 'valley.bases' }
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { ...NOTES, 'Items.base': TABLE }, indexEntries: Object.entries(FRONTMATTER).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })) })
     register(mock.api)
     const { container } = render(<BaseEditor relPath="Items.base" tab={{ id: target.tabId }} mountedView={target} />)
     await ready(container)

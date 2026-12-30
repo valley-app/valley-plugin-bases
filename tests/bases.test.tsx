@@ -1,12 +1,11 @@
-import Ajv from 'ajv'
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { parse } from 'yaml'
-import { METADATA_PANEL_SEGMENT_V1, PLUGIN_SURFACE_V1, WORKSPACE_DETAILS_V1 } from '@valley/plugin-sdk'
+import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
-import { register } from '../src/index'
+import { FiltersView, register } from '../src/index'
 import { initRuntime } from '../src/runtime'
 import { baseStore } from '../src/store'
 import { changeBase, createBase, EMPTY_BASE, newNoteDefaults, replaceInlineBase } from '../src/files'
@@ -17,18 +16,11 @@ import { formatFilter } from '../src/menus'
 afterEach(() => vi.useRealTimers())
 
 describe('Base documents', () => {
-  it('declares the create result and observes its file and guarded restoration', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Untitled.base': 'keep' } })
-    const registrations = vi.spyOn(mock.api.commands, 'register')
+  it('creates a base beside what is there, and takes it back', async () => {
+    const mock = createMockValleyApi({ files: { 'Untitled.base': 'keep' } })
     const dispose = register(mock.api)
     try {
-      const command = registrations.mock.calls.map(([value]) => value as typeof value & { outputSchema: Record<string, unknown> }).find(value => value.id === 'create')!
-      const validate = new Ajv({ strict: false, strictSchema: true }).compile(command.outputSchema)
-      const result = await mock.api.commands.execute('bases:create', {})
-      expect(result.ok).toBe(true)
-      if (!result.ok) throw new Error(JSON.stringify(result))
-      expect(validate(result.value), JSON.stringify(validate.errors)).toBe(true)
-      expect(validate({ relPath: 'Untitled.base', unexpected: true })).toBe(false)
+      expect(await mock.api.commands.execute('valley.bases:create', {})).toEqual({ ok: true, value: { relPath: 'Untitled 1.base' } })
       expect(await mock.api.realm.readFile('Untitled 1.base')).toBe(EMPTY_BASE)
       await mock.busUndo.at(-1)!.undo()
       expect(await mock.api.realm.stat('Untitled 1.base')).toBeNull()
@@ -37,17 +29,15 @@ describe('Base documents', () => {
   })
 
   it('allows sandbox hydration before a file opens without exposing an incomplete bookmark', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' } })
     const dispose = register(mock.api)
     const provider = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
-    expect(provider.getSnapshot()).toMatchObject({ title: 'Bases', view: {} })
-    expect(provider.getSnapshot().bookmark).toBeUndefined()
-    expect(provider.getSnapshot().bookmarkView).toBeUndefined()
+    expect(provider.getSnapshot()).toEqual({ title: 'Bases', view: {} })
     await dispose()
   })
 
   it('resumes the view captured before a base loaded without asking the realm about a missing path', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE } })
     const dispose = register(mock.api)
     try {
       const provider = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
@@ -64,7 +54,7 @@ describe('Base documents', () => {
   })
 
   it('shares scoped file refreshes and ignores unrelated saves', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE } })
     initRuntime(mock.api)
     const store = baseStore('Test.base')
     expect(baseStore('Test.base')).toBe(store)
@@ -82,7 +72,7 @@ describe('Base documents', () => {
   })
 
   it('merges changes during a read and never publishes the older base', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE } })
     initRuntime(mock.api)
     const store = baseStore('Test.base')
     await waitFor(() => expect(store.snapshot.loaded).toBe(true))
@@ -104,7 +94,7 @@ describe('Base documents', () => {
   })
 
   it('retains an edit made during a pending file read and stops reading after disposal', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE } })
     initRuntime(mock.api)
     const store = baseStore('Test.base')
     await waitFor(() => expect(store.snapshot.loaded).toBe(true))
@@ -125,7 +115,7 @@ describe('Base documents', () => {
 
   it('creates a real base without replacing an existing file and has guarded undo', async () => {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: { 'Untitled.base': 'original' },
     })
     const result = await createBase(mock.api)
@@ -141,7 +131,7 @@ describe('Base documents', () => {
   it.each(['../escape', '/absolute', 'folder/../escape'])(
     'rejects invalid creation folder %s',
     async (folder) => {
-      const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+      const mock = createMockValleyApi({ manifest: { id: 'valley.bases' } })
       await expect(createBase(mock.api, folder)).rejects.toThrow('realm folder')
       expect(mock.api.realm.writeFileGuarded).not.toHaveBeenCalled()
     },
@@ -150,7 +140,7 @@ describe('Base documents', () => {
   it('edits an inline Base without changing the rest of its note and supports guarded undo', async () => {
     const fence = String.fromCharCode(96).repeat(3)
     const content = '# Review\n\n' + fence + 'base\n' + EMPTY_BASE + fence + '\n\nKeep the rest.\n'
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Review.md': content } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Review.md': content } })
     initRuntime(mock.api)
     const store = baseStore('Review.md', EMPTY_BASE)
     await waitFor(() => expect(store.snapshot.file).toBeTruthy())
@@ -200,7 +190,7 @@ describe('Base documents', () => {
 
   it('retains a conflicting draft and never overwrites newer disk content', async () => {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: { 'Test.base': EMPTY_BASE },
     })
     initRuntime(mock.api)
@@ -220,7 +210,7 @@ describe('Base documents', () => {
 
   it('undoes and redoes view edits and rejects undo after a newer change', async () => {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: { 'Test.base': EMPTY_BASE },
     })
     initRuntime(mock.api)
@@ -240,7 +230,7 @@ describe('Base documents', () => {
 
   it('flushes an edit arriving while the first write is in flight before unload completes', async () => {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: { 'Test.base': EMPTY_BASE },
     })
     const dispose = register(mock.api)
@@ -268,38 +258,40 @@ describe('Base documents', () => {
 })
 
 describe('Base source editor', () => {
-  it('switches the selected tab through footer details and preserves raw edits across views', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE } })
+  it('switches the tab used last from the footer and preserves raw edits across views', async () => {
+    const mock = createMockValleyApi({ activePath: 'Test.base', files: { 'Test.base': EMPTY_BASE } })
     vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
       vi.spyOn(mock.api.ui, 't').mockImplementation((key) => catalogs.en[key] ?? key)
       return () => {}
     })
     const dispose = register(mock.api)
-    const rendered = render(<><BaseEditor relPath="Test.base" tab={{ id: 'left' }} /><BaseEditor relPath="Test.base" tab={{ id: 'right' }} /></>)
+    const rendered = render(<><BaseEditor relPath="Test.base" tab={{ id: 'left' }} surfaceId="left" /><BaseEditor relPath="Test.base" tab={{ id: 'right' }} surfaceId="right" /></>)
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Table' })).toHaveLength(2))
-    const provider = mock.api.interop.extensions.providers(WORKSPACE_DETAILS_V1)[0].extension
-    const context = { filePath: 'Test.base', instanceId: 'left', selectedItemIds: ['view'] }
-    expect(provider.defaultItems).toContain('view')
-    expect(provider.getSnapshot(context).items.view.value).toBe('preview')
-    await act(async () => { await provider.invoke!(context, 'view', 'source') })
+    const shown = (surface: string) => (mock.readPublished('details', surface) as { items: { view: { value: string } } }).items.view.value
+    const show = (value: string) => act(async () => { expect(await mock.api.commands.execute('valley.bases:view-control', { item: 'view', value })).toMatchObject({ ok: true }) })
+    fireEvent.pointerDown(rendered.container.querySelectorAll('.base-surface')[1])
+    fireEvent.pointerDown(rendered.container.querySelectorAll('.base-surface')[0])
+    await waitFor(() => expect(shown('left')).toBe('preview'))
+    await show('source')
+    await waitFor(() => expect([shown('left'), shown('right')]).toEqual(['source', 'preview']))
     const editor = screen.getByRole('textbox', { name: 'Base source editor' })
     expect(screen.getAllByRole('button', { name: 'Table' })).toHaveLength(1)
     const content = '# Retain this comment\n' + EMPTY_BASE.replace('Table', 'Plants')
     fireEvent.change(editor, { target: { value: content } })
     await act(async () => { await baseStore('Test.base').flush() })
     expect(await mock.api.realm.readFile('Test.base')).toBe(content)
-    await act(async () => { await provider.invoke!(context, 'view', 'preview') })
+    await show('preview')
     expect(screen.getAllByRole('button', { name: 'Plants' })).toHaveLength(2)
-    await act(async () => { await provider.invoke!(context, 'view', 'source') })
+    await show('source')
     fireEvent.change(screen.getByRole('textbox', { name: 'Base source editor' }), { target: { value: 'views: [' } })
-    await act(async () => { await provider.invoke!(context, 'view', 'preview') })
+    await show('preview')
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
-    await act(async () => { await provider.invoke!(context, 'view', 'source') })
+    await show('source')
     expect(screen.getByRole('textbox', { name: 'Base source editor' })).toHaveValue('views: [')
     fireEvent.change(screen.getByRole('textbox', { name: 'Base source editor' }), { target: { value: content } })
     await act(async () => { await baseStore('Test.base').flush() })
     rendered.unmount()
-    expect(provider.getSnapshot(context).items).toEqual({})
+    expect(await mock.api.commands.execute('valley.bases:view-control', { item: 'view', value: 'preview' })).toMatchObject({ ok: false, error: { message: expect.stringContaining('Open the base') } })
     await dispose()
   })
 })
@@ -333,7 +325,7 @@ describe('Base details in the footer, Info and the Filters tab', () => {
 
   function mount() {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      activePath: 'Plants.base',
       files: { 'Plants.base': PLANTS, ...Object.fromEntries(Object.keys(NOTES).map(path => [path, `# ${path}\n`])) },
       indexEntries: Object.entries(NOTES).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
     })
@@ -343,67 +335,59 @@ describe('Base details in the footer, Info and the Filters tab', () => {
     })
     const menu = vi.spyOn(mock.api.ui, 'openMenu').mockResolvedValue(null as never)
     const dispose = register(mock.api)
-    const editor = render(<BaseEditor relPath="Plants.base" tab={{ id: 'tab-1' }} />)
-    const details = mock.api.interop.extensions.providers(WORKSPACE_DETAILS_V1)[0].extension
-    const segment = mock.api.interop.extensions.providers(METADATA_PANEL_SEGMENT_V1)[0].extension
+    const editor = render(<BaseEditor relPath="Plants.base" tab={{ id: 'tab-1' }} surfaceId="plants" />)
     const surface = mock.api.interop.extensions.providers(PLUGIN_SURFACE_V1)[0].extension
+    const published = (key: string) => mock.readPublished(key, 'plants') as any
     const pick = (label: string) => {
       const items = menu.mock.calls.at(-1)![0] as Array<{ label: string; onSelect: () => void }>
       const item = items.find(entry => entry.label === label)
       if (!item) throw new Error(`No menu item ${label}`)
       act(() => { item.onSelect() })
     }
-    return { mock, dispose, editor, details, segment, surface, pick }
+    return { mock, dispose, editor, surface, published, pick }
   }
 
   it('describes the open view, its results, filters, grouping and sort and switches views from the footer', async () => {
-    const { dispose, editor, details, surface } = mount()
+    const { mock, dispose, editor, surface, published } = mount()
     expect(surface.getSnapshot('Plants.base').filePath).toBe('Plants.base')
     expect(surface.getSnapshot('Other.base').filePath).toBeUndefined()
-    const context = { filePath: 'Plants.base', instanceId: 'tab-1', selectedItemIds: details.items.map(item => item.id) }
-    expect(details.items.map(item => item.id)).toEqual(['base-view', 'results', 'filters', 'group', 'sort', 'view'])
-    expect(details.defaultItems).toEqual(['base-view', 'results', 'view'])
-    await waitFor(() => expect(details.getSnapshot(context).items.results).toMatchObject({ value: 1, text: '1 result' }))
+    const items = () => published('details').items
+    const control = (item: string, value: string) => act(async () => mock.api.commands.execute('valley.bases:view-control', { item, value }))
+    await waitFor(() => expect(items().results).toMatchObject({ value: 1, text: '1 result' }))
     expect(surface.getSnapshot('Plants.base')).toMatchObject({ title: 'Plants.base', filePath: 'Plants.base', view: { viewName: 'Cheap' } })
-    const items = details.getSnapshot(context).items
-    expect(items['base-view']).toEqual({ value: '0', text: 'Cheap', options: [{ value: '0', label: 'Cheap' }, { value: '1', label: 'Everything' }] })
-    expect(items.filters).toMatchObject({ value: 4, text: '4 filters', visual: { kind: 'icon' } })
-    expect(items.group?.text).toMatch(/done ↓$/)
-    expect(items.sort?.text).toMatch(/price ↑$/)
-    expect(items.view?.value).toBe('preview')
-    const listener = vi.fn()
-    const off = details.subscribe(listener)
-    await act(async () => { await details.invoke!(context, 'base-view', '1') })
-    await waitFor(() => expect(details.getSnapshot(context).items.results).toMatchObject({ value: 3, text: '3 results' }))
-    expect(listener).toHaveBeenCalled()
-    const switched = details.getSnapshot(context).items
-    expect(switched['base-view']).toMatchObject({ value: '1', text: 'Everything' })
-    expect(switched.filters).toMatchObject({ value: 1, text: '1 filter' })
-    expect(switched.group).toEqual({ available: false })
-    expect(switched.sort).toEqual({ available: false })
+    expect(published('view')).toEqual({ title: 'Plants.base', v: 1, path: 'Plants.base', viewName: 'Cheap', search: '', source: false })
+    expect(items()['base-view']).toEqual({ value: '0', text: 'Cheap', options: [{ value: '0', label: 'Cheap' }, { value: '1', label: 'Everything' }] })
+    expect(items().filters).toMatchObject({ value: 4, text: '4 filters', visual: { kind: 'icon' } })
+    expect(items().group.text).toMatch(/done ↓$/)
+    expect(items().sort.text).toMatch(/price ↑$/)
+    expect(items().view.value).toBe('preview')
+    expect(await control('base-view', '1')).toEqual({ ok: true, value: null })
+    await waitFor(() => expect(items().results).toMatchObject({ value: 3, text: '3 results' }))
+    expect(items()['base-view']).toMatchObject({ value: '1', text: 'Everything' })
+    expect(items().filters).toMatchObject({ value: 1, text: '1 filter' })
+    expect(items().group).toEqual({ available: false })
+    expect(items().sort).toEqual({ available: false })
+    expect(published('view').viewName).toBe('Everything')
     expect(screen.getByRole('button', { name: 'Everything' })).toBeTruthy()
-    await act(async () => { await details.invoke!(context, 'base-view', '7') })
-    await act(async () => { await details.invoke!(context, 'base-view', 'Cheap') })
-    expect(details.getSnapshot(context).items['base-view']?.value).toBe('1')
-    expect(details.getSnapshot({ ...context, instanceId: 'elsewhere' }).items).toEqual({})
-    off()
+    for (const [item, value] of [['base-view', '7'], ['base-view', 'Cheap'], ['view', 'board']]) expect(await control(item, value)).toMatchObject({ ok: false })
+    expect(items()['base-view'].value).toBe('1')
     editor.unmount()
     await dispose()
   })
 
   it('shows every filter of the active view in the Filters tab, switches views there and edits the file', async () => {
-    const { mock, dispose, editor, segment, pick } = mount()
-    expect(segment).toMatchObject({ id: 'bases.filters', labelKey: 'bases.detail.filters', extensions: ['.base'], pluginSurfaces: ['main_workspace'] })
-    expect(segment.icon).toMatch(/^data:image\/svg\+xml,/)
+    const { mock, dispose, editor, published, pick } = mount()
     await screen.findByText('1 result')
-    expect(segment.inspect!({ relPath: 'Plants.base', kind: 'base' })).toEqual([
+    await waitFor(() => expect(published('filters')).toEqual([
       expect.objectContaining({ id: 'view', value: '0', readOnly: true }),
       expect.objectContaining({ id: 'results', value: 1 }),
       expect.objectContaining({ id: 'all-views', value: 'price > 0' }),
       expect.objectContaining({ id: 'this-view', value: 'price < 20 and (done == true or not (price > 15))' }),
-    ])
-    expect(() => segment.inspect!({ relPath: 'Other.base', kind: 'base' })).toThrow('The base is not open in a tab.')
-    const panel = render(<>{segment.render!({ relPath: 'Plants.base', kind: 'base', mountedView: { mountId: 'unknown', tabId: 'tab-1' } as never })}</>)
+    ]))
+    const other = render(<FiltersView subject={{ relPath: 'Other.base', kind: 'base' }} />)
+    expect(other.container).toHaveTextContent('Open this base in a tab to see its filters.')
+    other.unmount()
+    const panel = render(<FiltersView subject={{ relPath: 'Plants.base', kind: 'base', mountedView: { mountId: 'unknown', tabId: 'tab-1' } as never }} />)
     const root = panel.container.querySelector('.base-filter-panel') as HTMLElement
     const all = within(root).getByRole('region', { name: 'All views' })
     const view = within(root).getByRole('region', { name: 'This view' })
@@ -451,7 +435,7 @@ describe('Base editor', () => {
     props: { viewName?: string; thisPath?: string } = {},
   ) {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: {
         'Test.base': source,
         'Fern.md': '---\nprice: 12\ndone: false\n---\n# Fern\n',
@@ -541,7 +525,7 @@ describe('Base editor', () => {
   })
 
   it('keeps a manual view during index refreshes and follows a requested view moved within the same view count', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' } })
     presentPopovers(mock)
     initRuntime(mock.api)
     const source = (names: string[]): string => `views:\n${names.map((name) => `  - type: table\n    name: ${name}\n    order: [file.name]\n`).join('')}`
@@ -569,7 +553,7 @@ describe('Base editor', () => {
 
   it('edits a date cell in the shared date picker and writes the picked day', async () => {
     const mock = createMockValleyApi({
-      manifest: { id: 'bases' },
+      manifest: { id: 'valley.bases' },
       files: {
         'Test.base': 'views:\n  - type: table\n    name: Table\n    order: [file.name, due]\n',
         'Fern.md': '---\ndue: 2026-11-12\n---\n# Fern\n',
@@ -630,7 +614,7 @@ describe('Base editor', () => {
   })
 
   it('shows non-finite numbers and a shortened list from the host marker', () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' } })
     vi.spyOn(mock.api.ui, 'registerCatalogs').mockImplementation((catalogs) => {
       vi.spyOn(mock.api.ui, 't').mockImplementation((key, params) => (catalogs.en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_m: string, name: string) => String(params?.[name] ?? '')))
       return () => {}

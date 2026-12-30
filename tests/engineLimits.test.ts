@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import { register } from '../src/index'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import { evaluateBase, rawCellText, serializeValue } from '../src/engine/document'
@@ -27,7 +27,7 @@ const message = (cell: BaseCell): string => (cell && typeof cell === 'object' &&
 const numberText = (cell: BaseCell): string => (cell && typeof cell === 'object' && cell.__baseValue === 'number' ? cell.text : String(cell))
 
 describe('formula engine limits', () => {
-  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'valley.bases' } }).api) })
 
   it('adds up a chain of twenty thousand terms without running out of stack', () => {
     const { sum, product, mixed } = cells({
@@ -193,7 +193,7 @@ describe('formula engine limits', () => {
 const dateText = (cell: BaseCell): string => (cell && typeof cell === 'object' && cell.__baseValue === 'date' ? cell.value : `not a date: ${JSON.stringify(cell)}`)
 
 describe('dates at the edges of the calendar', () => {
-  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'valley.bases' } }).api) })
 
   it('keeps year 1 as year 1 in formulas, compact dates and the calendar', () => {
     const { property, literal, compact, year, stamp } = cells({ property: 'd1', literal: 'date("0001-01-01")', compact: 'date("00010101")', year: 'date("00010101").year', stamp: 'date("000101010830").hour' })
@@ -227,7 +227,7 @@ describe('dates at the edges of the calendar', () => {
 })
 
 describe('formula texts, operators and references at their limits', () => {
-  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'valley.bases' } }).api) })
 
   it('repeats text to its full length and refuses absurd counts with a clear error', () => {
     const started = performance.now()
@@ -325,7 +325,7 @@ describe('formula texts, operators and references at their limits', () => {
 })
 
 describe('frontmatter values the host marks as encoded', () => {
-  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'bases' } }).api) })
+  beforeAll(() => { register(createMockValleyApi({ manifest: { id: 'valley.bases' } }).api) })
 
   const coded = (frontmatter: Record<string, unknown>, frontmatterCodec: unknown): IndexEntry => ({ ...note('Coded/Probe.md', frontmatter), frontmatterCodec }) as IndexEntry
   const evaluate = (entry: IndexEntry, formulas: Record<string, string>, columns: string[] = []) => {

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi } from './harness'
 import BaseEditor from '../src/BaseEditor'
 import { register } from '../src/index'
 import { fileMenuItems } from '../src/fileMenu'
@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 function mount(source: string, { editor = true } = {}) {
   const mock = createMockValleyApi({
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     files: { 'Items.base': source, ...Object.fromEntries(Object.entries(NOTES).map(([path, values]) => [path, `---\n${Object.entries(values).map(([key, value]) => `${key}: ${value}`).join('\n')}\n---\n`])) },
     indexEntries: Object.entries(NOTES).map(([relPath, frontmatter], index) => ({ relPath, title: relPath.replace(/\.md$/, ''), kind: 'note' as const, mtimeMs: 1000 + index, frontmatter })),
   })

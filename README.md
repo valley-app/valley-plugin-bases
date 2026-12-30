@@ -110,9 +110,9 @@ A `base` block holds the same YAML as a `.base` file and shows it in place; chan
 
 Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses Valley manifest API 5 and the injected SDK 8.17.
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses plugin format 6 and asks for SDK 9.3 or newer, which Valley provides: the package carries no copy of it.
 
-Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/bases/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents and saved plugin data (`.valley/plugins/data/bases/`) keep their existing locations.
+Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/valley.bases/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents keep their existing locations. Up to version 2.1.4 the plugin’s id was `bases`; Valley moves its data folder to the new id, `.valley/plugins/data/valley.bases/`.
 
 ## Installation
 
@@ -182,9 +182,11 @@ Besides **Bases: Create new base**, the command palette has four commands that a
 - **Bases: Add view** adds a table view (named like the view picker's **Add view**) and switches to it.
 - **Bases: Add item** runs **New** and opens the note's popover at the toolbar's **New** button.
 
-- **Bases: Insert new base** puts a `base` code block with one table view named **View** at the cursor of the active note, replacing the selection, on lines of its own. It refuses when no Markdown note is being edited or the note is read-only, and needs a Valley version whose plugins can insert into notes.
+- **Bases: Insert new base** puts a `base` code block with one table view named **View** at the cursor of the active note, replacing the selection, on lines of its own. It refuses when no Markdown note is being edited or the note is read-only.
 
 Add view and Add item refuse a read-only base.
+
+Scripts and agents act on an open `.base` tab through `valley.bases:view-inspect`, which lists the actions, their value schemas and the command that runs each one: `view-read`, `view-execute`, `view-action`, or `view-note-action` for the two that change a note (`cell-property-save`, `new-note`). An action that reads or changes a note needs that note's path in `note`. `file.read`, `file.create`, `file.write` and `file.patch` work on a `.base` file without opening it.
 
 ### Footer, Info and Filters
 
@@ -196,7 +198,7 @@ The sidebar has a **Filters** tab for an open `.base`: the active view's picker 
 
 Right-clicking a column header offers **Edit property…** (or **Edit formula…** on a formula column), **Property type** (on note properties), **Hide column**, **Summarize…**, **Group by this property** (not on per-file properties such as the name) and **Sort A → Z** / **Z → A**. **Edit property…** opens the property's options at the header: its display name, saved in the base as `properties.<id>.displayName`. **Edit formula…** opens the same options with the formula's name and expression, saved under `formulas`. **Property type** gives a note property one of the types Text, List, Number, Checkbox, Date or Date and time, or **Automatic** to follow its values again (see below).
 
-Right-clicking a cell opens the actions of a file. On the name cell, or on a link to another note, they act on that file; on any other cell they act on the row's note and start with **Copy value**, which copies the value as the cell shows it. The file actions are **Open**, **Open in new tab**, **Open to the right** (a new pane beside the base; Valley before SDK 8.16 opens the file in place instead), **Rename…** (a new name in the same folder, keeping the extension; links to the file are repaired), **Copy path**, **Open in default app**, **Reveal in Files**, the system's reveal action (**Reveal in Finder** on macOS) and **Delete file**, which asks first, moves the file to the trash and can be undone. Rename and delete are offered for text files only and stop without changing anything when the file changed on disk or is being edited.
+Right-clicking a cell opens the actions of a file. On the name cell, or on a link to another note, they act on that file; on any other cell they act on the row's note and start with **Copy value**, which copies the value as the cell shows it. The file actions are **Open**, **Open in new tab**, **Open to the right** (a new pane beside the base), **Rename…** (a new name in the same folder, keeping the extension; links to the file are repaired), **Copy path**, **Open in default app**, **Reveal in Files**, the system's reveal action (**Reveal in Finder** on macOS) and **Delete file**, which asks first, moves the file to the trash and can be undone. Rename and delete are offered for text files only and stop without changing anything when the file changed on disk or is being edited.
 
 Every row of these menus, and of the column header, summary, card, list, map pin and **+n more** menus, carries a glyph in the slot and size Valley's own menus use; the file actions show the same glyphs as the Files sidebar's menu. Pickers show each choice's glyph where it has one (a property's type, a view's layout, a sort direction), and the selection tick then moves to the end of the row; plain values such as weekdays, operators and calendar modes keep the tick in the glyph slot.
 
@@ -222,7 +224,7 @@ A row's cells are worked out when the row is first shown or searched. In a realm
 
 ### Formula editor
 
-`file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. This needs a Valley version whose index sends link occurrences; on older versions a target linked again in the body is listed once. `file.backlinks` counts each linking note once.
+`file.links` lists every link of a note in order: the frontmatter links first, then the links in the body and the embeds, keeping a target each time it is linked again. `file.backlinks` counts each linking note once.
 
 Frontmatter values the index cannot carry as they are arrive with an optional `frontmatterCodec` on the index entry: `numbers` lists the key paths (`['yinf']`, `['list', 2]`) of non-finite numbers sent as their text, and Bases turns those values back into `Infinity`, `-Infinity` and `NaN`, shown as `∞`, `-∞` and `NaN` (`yinf + 1` is `∞`); `truncated` lists the paths of lists the host shortened with their original `length`, so the cell shows the kept items followed by *… list truncated at N of M*, `list.length` is M, and such a list cannot be edited in the cell. Without the marker values are used as sent.
 

@@ -65,6 +65,11 @@ export const fenceOptions = (meta: string | null | undefined): string[] | undefi
   return options?.length ? options : undefined
 }
 
+/** A `base` code block of a note. */
+export function FenceView({ code, context }: { code: string; context: { path: string | null; meta?: string | null } }) {
+  return <BaseEditor editableSource={Boolean(context.path)} relPath={context.path ?? 'Embedded.base'} thisPath={context.path ?? undefined} source={code} embedOptions={fenceOptions(context.meta)} />
+}
+
 export default function BaseEditor(props: BaseEditorProps) {
   const controller = useBaseController(props)
   const { relPath, source } = props
@@ -72,7 +77,7 @@ export default function BaseEditor(props: BaseEditorProps) {
   const embedded = source !== undefined || Boolean(props.embedded) || Boolean(props.thisPath && props.thisPath !== relPath)
   const full = embedded && embedFull(props.embedOptions)
   const size = embedded && !full ? embedSize(props.embedOptions) : null
-  const sourceView = useSourceView(relPath, props.tab?.id, embedded, controller)
+  const sourceView = useSourceView(relPath, props.tab?.id, embedded, controller, props.surfaceId)
   const CodeEditor = api.ui.CodeEditor
   const popover = usePopover(controller.guardInput, controller.setPopoverDraft)
   const toolbarRef = React.useRef<HTMLDivElement>(null)
@@ -92,7 +97,7 @@ export default function BaseEditor(props: BaseEditorProps) {
     'source-draft-edit': { effect: 'write', schema: stringValue, run: value => controller.editSource(value) },
     'source-save': { effect: 'write', schema: noValue, allowError: true, run: (_, invocation) => controller.flushSource(invocation.validateBeforeEffect) },
     'view-select': { effect: 'write', schema: { type: 'integer', minimum: 0, maximum: Math.max(0, doc.views.length - 1) }, run: value => controller.setActive(value) },
-    'new-note': { effect: 'write', schema: actionValue({ path: { ...stringValue, pattern: `^${notePrefix}Untitled(?: [1-9][0-9]{0,2})?\\.md$` }, expectedRevision: { type: 'null' } }), fileTargets: value => [{ kind: 'file', path: value.path, fileOperation: 'write' }], run: (value, invocation) => controller.newNote(true, () => invocation.validateBeforeEffect(), value.path) },
+    'new-note': { effect: 'write', schema: actionValue({ path: { ...stringValue, pattern: `^${notePrefix}Untitled(?: [1-9][0-9]{0,2})?\\.md$` }, expectedRevision: { type: 'null' } }), note: value => value.path, run: (value, invocation) => controller.newNote(true, () => invocation.validateBeforeEffect(), value.path) },
   }, true)
   const toolbarButton = (className: string): HTMLButtonElement | null => toolbarRef.current?.querySelector<HTMLButtonElement>(`button.${className}`) ?? null
   useBaseSurface({

@@ -2,7 +2,9 @@ import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi, inspectView, runAction } from './harness'
+import { declaredCommands } from './commandContracts'
+import en from '../locales/en.json'
 import type { MountedPluginView, UiMenuTarget, UiPopoverOptions } from '@valley/plugin-sdk'
 import { parse } from 'yaml'
 import BaseEditor from '../src/BaseEditor'
@@ -12,7 +14,7 @@ import { NEW_BASE_BLOCK } from '../src/viewActions'
 const TABLE = 'views:\n  - type: table\n    name: Grove\n    order: [file.name, status]\n  - type: cards\n    name: Board\n    order: [file.name]\n'
 type Place = 'standalone' | 'embed' | 'code block'
 const PLACES: Place[] = ['standalone', 'embed', 'code block']
-const target: MountedPluginView = { mountId: 'plan-mount', generation: 1, area: 'main', paneId: 'pane', tabId: 'plan-tab', filePath: 'Plan.base', pluginId: 'bases' }
+const target: MountedPluginView = { mountId: 'plan-mount', generation: 1, area: 'main', paneId: 'pane', tabId: 'plan-tab', filePath: 'Plan.base', pluginId: 'valley.bases' }
 
 interface Panel { target: UiMenuTarget; options?: UiPopoverOptions; element: HTMLElement; close(): void }
 const cleanups: (() => void)[] = []
@@ -24,7 +26,7 @@ afterEach(async () => {
 function setup(activePath: string | null = null, overrides: Record<string, string> = {}, options: Partial<Parameters<typeof createMockValleyApi>[0]> = {}) {
   const mock = createMockValleyApi({
     ...options,
-    manifest: { id: 'bases' },
+    manifest: { id: 'valley.bases' },
     activePath,
     files: { 'Alpha.md': '---\nstatus: Todo\n---\n# Alpha\n', 'Plan.base': TABLE, 'Note.md': `# Plan\n\n![[Plan.base#Grove]]\n`, 'Block.md': `# Block\n\n\`\`\`base\n${TABLE}\`\`\`\n`, ...overrides },
     indexEntries: options.indexEntries ?? [{ relPath: 'Alpha.md', title: 'Alpha', kind: 'note' as const, mtimeMs: 1000, frontmatter: { status: 'Todo' } }],
@@ -34,7 +36,7 @@ function setup(activePath: string | null = null, overrides: Record<string, strin
     return () => {}
   })
   vi.spyOn(mock.api.ui, 'language').mockReturnValue('en')
-  vi.spyOn(mock.api.ui, 'createMarkdownEditor').mockImplementation(() => ({ destroy: vi.fn(), focus: vi.fn() }))
+  vi.spyOn(mock.api.ui, 'createMarkdownEditor').mockImplementation(() => ({ destroy: vi.fn(), focus: vi.fn(), saved: vi.fn() }))
   const panels: Panel[] = []
   vi.spyOn(mock.api.ui, 'openPopover').mockImplementation((content, menuTarget, options) => new Promise((resolve) => {
     const element = document.body.appendChild(document.createElement('div'))
@@ -48,7 +50,7 @@ function setup(activePath: string | null = null, overrides: Record<string, strin
   cleanups.push(register(mock.api))
   const execute = async (id: string) => {
     let result: Awaited<ReturnType<typeof mock.api.commands.execute>> | undefined
-    await act(async () => { result = await mock.api.commands.execute(`bases:${id}`, undefined) })
+    await act(async () => { result = await mock.api.commands.execute(`valley.bases:${id}`, undefined) })
     return result!
   }
   return { mock, panels, clipboard, execute }
@@ -73,15 +75,16 @@ async function surface(place: Place, activePath: string | null = null) {
 }
 
 describe('palette commands without a base', () => {
-  it('registers four palette-safe commands with translated labels', () => {
-    const { mock } = setup()
-    const commands = ['copy-table', 'change-view', 'add-view', 'add-item'].map((id) => mock.commands.find((entry) => entry.id === id || entry.id === `bases:${id}`)!)
-    expect(commands.map((command) => [command.label, command.labelKey, command.paletteSafe])).toEqual([
-      ['Bases: Copy table to clipboard', 'bases.command.copyTable', true],
-      ['Bases: Change view', 'bases.command.changeView', true],
-      ['Bases: Add view', 'bases.command.addView', true],
-      ['Bases: Add item', 'bases.command.addItem', true],
+  it('declares its palette commands with translated labels', () => {
+    const commands = declaredCommands.filter((command) => command.paletteSafe)
+    expect(commands.map((command) => [command.label, command.labelKey])).toEqual([
+      ['Bases: Copy table to clipboard', 'bases.command.copyTable'],
+      ['Bases: Change view', 'bases.command.changeView'],
+      ['Bases: Add view', 'bases.command.addView'],
+      ['Bases: Insert new base', 'bases.command.insert'],
+      ['Bases: Add item', 'bases.command.addItem'],
     ])
+    for (const { label, labelKey } of commands) expect((en as Record<string, string>)[labelKey!]).toBe(label)
   })
 
   it.each(['copy-table', 'change-view', 'add-view', 'add-item'])('%s explains that no base is active', async (id) => {
@@ -186,11 +189,8 @@ describe('palette commands choose the active base', () => {
     const mounted = render(element('standalone'))
     cleanups.push(mounted.unmount)
     await waitFor(() => expect(mounted.container.querySelector('.base-toolbar')).not.toBeNull())
-    const command = (id: string) => harness.mock.commands.find((entry) => entry.id === id || entry.id === `bases:${id}`)!
-    const inspect = command('view-inspect'), action = command('view-action')
-    await waitFor(() => expect((inspect.run(inspect.input!.parse({ target }), { caller: 'agent' }) as { actions: { id: string }[] }).actions.some((item) => item.id === 'view-mode')).toBe(true))
-    const { revision } = inspect.run(inspect.input!.parse({ target }), { caller: 'agent' }) as { revision: string }
-    await act(async () => { await action.run(action.input!.parse({ target, expectedRevision: revision, action: 'view-mode', value: 'source' }), { caller: 'agent' }) })
+    await waitFor(() => expect(inspectView(target).actions.some((item) => item.id === 'view-mode')).toBe(true))
+    await act(async () => { await runAction(target, 'view-mode', 'source') })
     await waitFor(() => expect(mounted.container.querySelector('.base-toolbar')).toBeNull())
     expect(await harness.execute('change-view')).toMatchObject({ ok: true, value: { view: 'Board', menu: false } })
     expect(await harness.execute('change-view')).toMatchObject({ ok: true, value: { view: 'Grove', menu: false } })
@@ -266,12 +266,6 @@ describe('empty view state without editing', () => {
 
 describe('Insert new base', () => {
   const NOTE = '# Trip\n\nPacking list\n'
-  it('is a palette-safe command with a translated label', () => {
-    const { mock } = setup()
-    const command = mock.commands.find((entry) => entry.id === 'insert-base' || entry.id === 'bases:insert-base')!
-    expect([command.label, command.labelKey, command.paletteSafe, command.sideEffect]).toEqual(['Bases: Insert new base', 'bases.command.insert', true, 'write'])
-  })
-
   it('inserts a code block with one table view at the caret, replacing the selection', async () => {
     const at = NOTE.indexOf('Packing')
     const { execute, mock } = setup('Trip.md', { 'Trip.md': NOTE }, { markdownEditor: { path: 'Trip.md', text: NOTE, selection: { from: at, to: at + 'Packing list'.length } } })
@@ -311,15 +305,6 @@ describe('Insert new base', () => {
     expect(mock.markdownEditor?.text).toBe(NOTE)
   })
 
-  it('explains that an older Valley cannot insert into notes', async () => {
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: {} })
-    Reflect.deleteProperty(mock.api.workspace, 'insertMarkdown')
-    cleanups.push(register(mock.api))
-    let result: Awaited<ReturnType<typeof mock.api.commands.execute>> | undefined
-    await act(async () => { result = await mock.api.commands.execute('bases:insert-base', undefined) })
-    expect(result!.ok).toBe(false)
-    if (!result!.ok) expect(result!.error.message).toBe('bases.command.insertUnavailable')
-  })
 })
 
 const RICH = 'views:\n  - type: table\n    name: Grove\n    order: [file.name, done, when, tags, related, note.title]\n'

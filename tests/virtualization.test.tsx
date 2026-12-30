@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { createMockValleyApi, inspectView, runAction } from './harness'
 import type { IndexEntry } from '@valley/plugin-sdk/types'
 import type { MountedPluginView } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
@@ -63,7 +63,7 @@ function mount(place: Place, source = TABLE, count = COUNT) {
   if (place === 'code block') files['Note.md'] = `# Plan\n\n\`\`\`base\n${source}\`\`\`\n`
   else files['Rows.base'] = source
   if (place === 'embed') files['Note.md'] = '# Plan\n\n![[Rows.base#Rows]]\n'
-  const mock = createMockValleyApi({ manifest: { id: 'bases' }, files, indexEntries: entries })
+  const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files, indexEntries: entries })
   register(mock.api)
   if (place === 'code block') layout.viewTop = 200
   const element = place === 'standalone'
@@ -353,21 +353,19 @@ describe('windowing scroll contexts', () => {
   }, 20_000)
 
   it('focuses a cell that is outside the window through the cell-focus action', async () => {
-    const target: MountedPluginView = { mountId: 'rows-mount', generation: 1, area: 'main', paneId: 'pane', tabId: 'rows-tab', filePath: 'Rows.base', pluginId: 'bases' }
+    const target: MountedPluginView = { mountId: 'rows-mount', generation: 1, area: 'main', paneId: 'pane', tabId: 'rows-tab', filePath: 'Rows.base', pluginId: 'valley.bases' }
     const entries = Array.from({ length: COUNT }, (_, index) => note(index))
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Rows.base': TABLE }, indexEntries: entries })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Rows.base': TABLE }, indexEntries: entries })
     register(mock.api)
     const { container } = render(<BaseEditor relPath="Rows.base" tab={{ id: target.tabId }} mountedView={target} />)
     await ready(container)
     expect(container.querySelector('[data-row-path="Notes/N9000.md"]')).toBeNull()
-    const command = (id: string) => mock.commands.find((entry) => entry.id === `bases:${id}` || entry.id === id)!
-    const inspect = () => command('view-inspect').run(command('view-inspect').input!.parse({ target }), { caller: 'agent' }) as { revision: string }
-    await waitFor(() => expect(inspect().revision).toBeTruthy())
+    await waitFor(() => expect(inspectView(target).revision).toBeTruthy())
     // The row mounts on the next commit, so the action resolves outside an act() scope, as it does in the app.
     const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     environment.IS_REACT_ACT_ENVIRONMENT = false
     try {
-      await command('view-action').run(command('view-action').input!.parse({ target, expectedRevision: inspect().revision, action: 'cell-focus', value: { row: 'Notes/N9000.md', column: 'note.rank', edit: false } }), { caller: 'agent' })
+      await runAction(target, 'cell-focus', { row: 'Notes/N9000.md', column: 'note.rank', edit: false })
     } finally { environment.IS_REACT_ACT_ENVIRONMENT = true }
     expect(document.activeElement).toHaveAttribute('data-property', 'note.rank')
     expect(document.activeElement?.closest('[data-row-path]')).toHaveAttribute('data-row-path', 'Notes/N9000.md')

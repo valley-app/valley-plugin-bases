@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createMockValleyApi } from '@valley/plugin-testkit'
+import { changeOutside, createMockValleyApi, declared } from './harness'
 import type { MountedPluginView, PluginEditorProvider, PluginFileDraftSnapshot } from '@valley/plugin-sdk'
 import { initRuntime } from '../src/runtime'
 import { baseStore } from '../src/store'
@@ -14,10 +14,10 @@ function deferred() {
   const promise = new Promise<void>((done) => { resolve = done })
   return { promise, resolve }
 }
-const fixture = () => createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE, 'Note.md': '---\nprice: 1\n---\nKeep body\n' } })
+const fixture = () => createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE, 'Note.md': '---\nprice: 1\n---\nKeep body\n' } })
 
 describe('mounted Base draft admission', () => {
-  const view = (mountId: string): MountedPluginView => ({ mountId, generation: 1, area: 'main', paneId: mountId, tabId: mountId, filePath: 'Test.base', pluginId: 'bases' })
+  const view = (mountId: string): MountedPluginView => ({ mountId, generation: 1, area: 'main', paneId: mountId, tabId: mountId, filePath: 'Test.base', pluginId: 'valley.bases' })
   it('rejects retained native source callbacks after the exact mounted controller detaches', async () => {
     const mock = fixture()
     const session = initRuntime(mock.api)
@@ -136,7 +136,7 @@ describe('mounted Base draft admission', () => {
 describe('durable Base recovery', () => {
   it('holds fresh API hydration until the predecessor journal physically settles', async () => {
     const fileDrafts = new Map<string, PluginFileDraftSnapshot>()
-    const options = { manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
+    const options = { manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
     const first = createMockValleyApi(options)
     initRuntime(first.api)
     const original = baseStore('Test.base')
@@ -161,7 +161,7 @@ describe('durable Base recovery', () => {
 
   it('restores a fresh runtime before edits and clears only its saved journal revision', async () => {
     const fileDrafts = new Map<string, PluginFileDraftSnapshot>()
-    const options = { manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
+    const options = { manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
     const original = createMockValleyApi(options)
     initRuntime(original.api)
     const first = baseStore('Test.base')
@@ -184,7 +184,7 @@ describe('durable Base recovery', () => {
 
   it('reports a recovered draft as unsaved and saves it without another edit', async () => {
     const fileDrafts = new Map<string, PluginFileDraftSnapshot>()
-    const options = { manifest: { id: 'bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
+    const options = { manifest: { id: 'valley.bases' }, files: { 'Test.base': EMPTY_BASE }, fileDrafts }
     const original = createMockValleyApi(options)
     initRuntime(original.api)
     const first = baseStore('Test.base')
@@ -196,7 +196,7 @@ describe('durable Base recovery', () => {
     let provider!: PluginEditorProvider
     Object.assign(fresh.api.realm, { editors: { register: (_view: MountedPluginView, value: PluginEditorProvider) => { provider = value; return () => {} }, save: vi.fn(async (_view: MountedPluginView, content: string, expected: unknown) => fresh.api.realm.writeFileGuarded('Test.base', content, expected as never)) } })
     const recovered = baseStore('Test.base', undefined, session)
-    const mounted: MountedPluginView = { mountId: 'recovered', generation: 1, area: 'main', paneId: 'p', tabId: 't', filePath: 'Test.base', pluginId: 'bases' }
+    const mounted: MountedPluginView = { mountId: 'recovered', generation: 1, area: 'main', paneId: 'p', tabId: 't', filePath: 'Test.base', pluginId: 'valley.bases' }
     const off = recovered.attachEditor(mounted, () => ({ revision: 0, dirty: false, active: true }), () => {})
     const notified: unknown[] = []
     recovered.subscribe(() => notified.push(provider.getSnapshot()))
@@ -287,7 +287,7 @@ describe('durable Base recovery', () => {
     const second = EMPTY_BASE.replace('Table', 'Second')
     const fence = String.fromCharCode(96).repeat(3)
     const note = `Before\n${fence}base\n${EMPTY_BASE}${fence}\nBetween\n${fence}base\n${second}${fence}\nAfter\n`
-    const options = { manifest: { id: 'bases' }, files: { 'Note.md': note }, fileDrafts }
+    const options = { manifest: { id: 'valley.bases' }, files: { 'Note.md': note }, fileDrafts }
     const mock = createMockValleyApi(options)
     initRuntime(mock.api)
     const a = baseStore('Note.md', EMPTY_BASE)
@@ -427,8 +427,8 @@ describe('captured Base document lifetimes', () => {
   it('keeps recovery and baselines separate across roots when the same runtime returns A→B→A', async () => {
     const rootA = { path: '/fixture/a', name: 'a', displayName: 'a' }
     const rootB = { path: '/fixture/b', name: 'b', displayName: 'b' }
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, realm: rootA, files: { 'Test.base': EMPTY_BASE } })
-    const other = createMockValleyApi({ manifest: { id: 'bases' }, realm: rootB, files: { 'Test.base': EMPTY_BASE.replace('Table', 'B original') } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, realm: rootA, files: { 'Test.base': EMPTY_BASE } })
+    const other = createMockValleyApi({ manifest: { id: 'valley.bases' }, realm: rootB, files: { 'Test.base': EMPTY_BASE.replace('Table', 'B original') } })
     const readA = mock.api.realm.readFileBaseline
     const writeA = vi.mocked(mock.api.realm.writeFileGuarded).getMockImplementation()!
     const draftsA = { ...mock.api.realm.drafts }
@@ -519,7 +519,7 @@ describe('captured Base document lifetimes', () => {
     const note = '# Before\r\n\r\n```base\r\n' + EMPTY_BASE.replace(/\n/g, '\r\n') + '```\r\n\r\nAfter äöü\r\n'
     const first = EMPTY_BASE.replace('Table', 'Accepted')
     const latest = EMPTY_BASE.replace('Table', 'Recovered inline')
-    const mock = createMockValleyApi({ manifest: { id: 'bases' }, files: { 'Review.md': note } })
+    const mock = createMockValleyApi({ manifest: { id: 'valley.bases' }, files: { 'Review.md': note } })
     initRuntime(mock.api)
     const original = baseStore('Review.md', EMPTY_BASE)
     await original.load()
@@ -684,8 +684,8 @@ describe('property operation ownership', () => {
     const owner = createPropertyMutations(initRuntime(mock.api), vi.fn())
     await owner.editProperty('Note.md', 'price', 2)
     const saved = await mock.api.realm.readFile('Note.md')
-    await mock.api.realm.writeFile('Note.md', saved + 'temporary typing')
-    await mock.api.realm.writeFile('Note.md', saved)
+    await changeOutside(mock, 'Note.md', saved + 'temporary typing')
+    await changeOutside(mock, 'Note.md', saved)
     expect(await mock.undoActions[0].undo()).toMatchObject({ ok: false })
     expect(await mock.api.realm.readFile('Note.md')).toBe(saved)
     expect(mock.api.realm.writeTextDocumentGuarded).toHaveBeenCalledTimes(2)
@@ -763,16 +763,11 @@ describe('property operation ownership', () => {
 })
 
 describe('registered creation lifetime', () => {
-  it('rejects already-revoked command callbacks before dispatch', async () => {
+  it('refuses a create command once Bases has been switched off', async () => {
     const mock = fixture()
-    const dispose = register(mock.api)
-    const command = mock.commands.find((command) => command.id === 'create')!
-    await dispose()
-    const b = fixture()
-    initRuntime(b.api)
-    await expect(command.run({ folder: '' }, {} as never)).rejects.toThrow('session has ended')
+    await register(mock.api)()
+    await expect(declared('create').run({ folder: '' })).rejects.toThrow('session has ended')
     expect(mock.api.realm.writeFileGuarded).not.toHaveBeenCalled()
-    expect(b.api.realm.writeFileGuarded).not.toHaveBeenCalled()
   })
 
   it('stops base filename retries and drains the accepted request before disposal resolves', async () => {
