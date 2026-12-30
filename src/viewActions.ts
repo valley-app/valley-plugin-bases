@@ -9,10 +9,12 @@ export interface BaseViewAction {
   effect: 'read' | 'write' | 'execute'
   schema: Record<string, unknown>
   state?: unknown
+  /** State the revision follows but an inspection does not tell: it names notes the caller did not name. */
+  unseen?: unknown
   allowError?: boolean
   /** The note the action reads or changes. Its command names that file in `note`, so Guards see it; another one is refused. */
   note?(value: any): string
-  run(value: any, invocation: { validateBeforeEffect(): Promise<void> }): unknown | Promise<unknown>
+  run(value: any, invocation: { person: boolean; validateBeforeEffect(): Promise<void> }): unknown | Promise<unknown>
 }
 /** The command that runs an action. */
 const commandOf = ({ effect, note }: BaseViewAction): string => effect === 'read' ? 'view-read' : effect === 'execute' ? 'view-execute' : note ? 'view-note-action' : 'view-action'
@@ -21,19 +23,25 @@ const owners = new WeakMap<BaseSession, Map<string, Owner>>()
 const revision = (): string => `base-view:${crypto.randomUUID()}`
 const notApplied = (message: string): Error => Object.assign(new Error(message), { code: 'REVISION_CONFLICT', outcome: 'not-applied' })
 function state(session: BaseSession): Map<string, Owner> { let value = owners.get(session); if (!value) { value = new Map(); owners.set(session, value) }; return value }
+function digest(texts: Iterable<string>): string {
+  let low = 0x811c9dc5, high = 0x01000193
+  for (const text of texts) for (let index = 0; index < text.length; index++) { const code = text.charCodeAt(index); low = Math.imul(low ^ code, 0x01000193); high = Math.imul(high ^ code, 0x5bd1e995) }
+  return `${(low >>> 0).toString(36)}:${(high >>> 0).toString(36)}`
+}
 const rowSignatures = new WeakMap<readonly BaseRow[], string>()
 /** A short digest of what the rows show, worked out once per evaluated rows array instead of at every render. */
 function rowSignature(rows: readonly BaseRow[]): string {
-  let digest = rowSignatures.get(rows)
-  if (digest === undefined) {
-    let low = 0x811c9dc5, high = 0x01000193
-    for (const row of rows) {
-      const text = JSON.stringify([row.id, row.hasFrontmatter, row.widgets])
-      for (let index = 0; index < text.length; index++) { const code = text.charCodeAt(index); low = Math.imul(low ^ code, 0x01000193); high = Math.imul(high ^ code, 0x5bd1e995) }
-    }
-    rowSignatures.set(rows, digest = `${rows.length}:${(low >>> 0).toString(36)}:${(high >>> 0).toString(36)}`)
-  }
-  return digest
+  let known = rowSignatures.get(rows)
+  if (known === undefined) rowSignatures.set(rows, known = `${rows.length}:${digest(function* () { for (const row of rows) yield JSON.stringify([row.id, row.hasFrontmatter, row.widgets]) }())}`)
+  return known
+}
+const places = new WeakMap<object, number>()
+let lastPlace = 0
+/** A short name of an open base as it is now: its file, the very place it is open in, its text with unsaved changes and the shown view. */
+export function baseRevision(controller: BaseController): string {
+  let place = places.get(controller.live)
+  if (place === undefined) places.set(controller.live, place = ++lastPlace)
+  return `base:${controller.relPath.slice(-1024)}:${place}:${controller.snapshot?.revision ?? 0}:${digest([controller.snapshot?.content ?? ''])}:${controller.index}`
 }
 function signature(controller: BaseController): string { return JSON.stringify([controller.snapshot?.revision, controller.snapshot?.content, controller.snapshot?.error, controller.index, controller.search, controller.searchOpen, controller.error, controller.viewDraftRevision, controller.readonly, controller.view?.columns.map(column => [column.key, column.kind, column.widget])]) }
 const targetKey = (target: MountedPluginView): string => JSON.stringify([target.mountId, target.generation, target.area, target.paneId, target.tabId, target.filePath, target.pluginId])
@@ -42,7 +50,7 @@ const targetKey = (target: MountedPluginView): string => JSON.stringify([target.
  * mount (`observe`), against what the previous observation saw: a render of a large base never reads every row for it.
  */
 function refresh(owner: Owner, observe = false): void {
-  const next = JSON.stringify([signature(owner.controller), ...[...owner.actions.values()].map(actions => Object.entries(actions).map(([id, action]) => [id, action.state]))])
+  const next = JSON.stringify([signature(owner.controller), ...[...owner.actions.values()].map(actions => Object.entries(actions).map(([id, action]) => [id, action.state, action.unseen]))])
   let changed = owner.signature !== next
   owner.signature = next
   if (observe) {
@@ -132,7 +140,7 @@ export async function viewActionCommand(input: ActionInput, context: PluginViewC
   owner.revision = revision()
   const reservedRevision = owner.revision
   try {
-    const result = await owner.controller.invokeViewAction(() => action.run(input.value, { validateBeforeEffect: async () => {
+    const result = await owner.controller.invokeViewAction(() => action.run(input.value, { person: context.caller === 'palette' || context.caller === 'hotkey', validateBeforeEffect: async () => {
       if (context.cancellation?.aborted || state(session).get(input.target.mountId) !== owner || find(session, input.target, !!action.allowError).revision !== reservedRevision) throw notApplied('The exact Base owner, observed state or cancellation changed before the effect.')
       owner.controller.assertViewCurrent(!!action.allowError)
       owner.controller.assertAutonomousInput()
@@ -218,7 +226,7 @@ function editable(): BaseSurface {
 /** The base a palette command would act on, as it is now; null when none is active. */
 export function activeBaseRevision(): string | null {
   const controller = activeBaseSurface(currentSession())?.controller()
-  return controller ? `base:${controller.relPath.slice(-1024)}:${controller.snapshot?.revision ?? 0}:${controller.index}` : null
+  return controller ? baseRevision(controller) : null
 }
 export async function copyTableCommand() { const surface = active(); await surface.copyTable(); return { rows: surface.controller().rows.length } }
 export function changeViewCommand() {

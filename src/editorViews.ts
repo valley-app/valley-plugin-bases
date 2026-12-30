@@ -1,7 +1,7 @@
 import { PLUGIN_SURFACE_V1, type MetadataPanelSegmentContext, type MountedPluginView, type PluginProperty, type PluginSurfaceSnapshot, type WorkspaceDetailValue } from '@valley/plugin-sdk'
 import { React, currentSession, text, type BaseSession } from './runtime'
 import type { BaseController } from './controller'
-import { baseFocus, useBaseViewActions } from './viewActions'
+import { baseFocus, baseRevision, useBaseViewActions } from './viewActions'
 import { publisher } from './published'
 import { FilterPanel, countFilters, formatFilter } from './menus'
 import { iconDataUri } from './icons'
@@ -127,7 +127,7 @@ function footerView(session: BaseSession): EditorView | undefined {
     .sort((a, b) => baseFocus(session, b.controller) - baseFocus(session, a.controller))[0]
 }
 const controlRevision = (view: EditorView | undefined): string | null =>
-  view ? `base:${view.path.slice(-1024)}:${view.controller?.snapshot?.revision ?? 0}:${view.controller?.index ?? 0}:${view.source ? 'source' : 'preview'}` : null
+  view ? `${view.controller ? baseRevision(view.controller) : `base:${view.path.slice(-1024)}`}:${view.source ? 'source' : 'preview'}` : null
 export const viewControlRevision = (): string | null => controlRevision(footerView(currentSession()))
 /** Changes the shown view or the view mode from the footer. */
 export function viewControlCommand({ item, value }: { item: 'base-view' | 'view'; value: string }) {

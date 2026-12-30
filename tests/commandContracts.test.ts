@@ -30,6 +30,18 @@ it('takes what the New Tab page, the file tree and a person\'s footer click hand
   for (const { id, kind } of items) expect(accepts('view-control', { item: id, value: '0' }), id).toBe(kind === 'select')
 })
 
+it('offers the two footer selects to `viewer:control`, through the command a click runs', () => {
+  const [{ invokeAutomation, automation, items, values }] = config.ui.footerDetails
+  expect(invokeAutomation).toBe('view-control')
+  expect(command('view-control')).toMatchObject({ sideEffect: 'write', run: { kind: 'view' } })
+  expect(values.kind).toBe('published')
+  expect(Object.keys(automation.actions).sort()).toEqual(items.filter(({ kind }) => kind === 'select').map(({ id }) => id).sort())
+  for (const [item, { type, maxLength }] of Object.entries(automation.actions)) {
+    expect(type).toBe('string')
+    expect(accepts('view-control', { item, value: 'x'.repeat(maxLength) }), item).toBe(true)
+  }
+})
+
 it('restores a bookmark saved by an older version and one whose route names only the file', () => {
   const [bookmark] = config.ui.bookmarks, schema = written(bookmark.stateSchema) as unknown as InteropValueSchema, route = compile(config.ui.routes.base.state)
   expect(validateInteropSchema(schema)).toBe(true)

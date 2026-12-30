@@ -270,6 +270,15 @@ describe('Base action effects', () => {
     expect(await rule()).toBe('done == true')
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
+  it('turns a rule without a value into the unticked box its row shows', async () => {
+    const h = await fixture(configured.replace('    extra: retained\n', '    extra: retained\n    filters:\n      and:\n        - file.name.isEmpty()\n'))
+    await h.run('menu-open', 'filter'); await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'filter:view.0:property')).toBe(true))
+    await h.run('filter:view.0:property', 'note.done')
+    expect(document.querySelector<HTMLInputElement>('.base-filter-row .base-checkbox')!.checked).toBe(false)
+    await h.run('source-save', null)
+    expect(parse(await h.mock.api.realm.readFile(target.filePath)).views[0].filters.and[0]).toBe('done == false')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
   it('uses mounted property picker callbacks and observes opened row targets, clipboard and CSV export', async () => {
     const h = await fixture(configured)
     const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
@@ -393,6 +402,50 @@ describe('Base media and guarded file effects', () => {
     await waitFor(() => expect(h.mock.api.settings.get().mapThemes).toEqual({}))
     const clipboard = vi.fn(async (_text: string) => {}); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: clipboard } })
     await h.run('map-copy-coordinates', 'Fern.md', undefined, {}, 'execute'); expect(clipboard).toHaveBeenCalledWith('47, 8'); expect(clipboard).toHaveBeenCalledTimes(1); expect(h.mock.api.ui.writeClipboardText).toHaveBeenCalledWith('47, 8')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
+  it('names no note of a map in an inspection, and ties a copy of coordinates to where the marker is', async () => {
+    const h = await fixture(configured.replace('type: table', 'type: map').replace('order: [file.name, price, done, coordinates]', 'order: [file.name, price, done, coordinates]\n    coordinates: note.coordinates'))
+    await waitFor(() => expect(h.inspect().actions.some(action => action.id === 'map-copy-coordinates')).toBe(true))
+    const told = JSON.stringify(h.inspect())
+    expect(told).not.toContain('Fern.md'); expect(told).not.toMatch(/47,\s*8/)
+    await expect(h.run('map-copy-coordinates', 'Absent.md', undefined, {}, 'execute')).rejects.toMatchObject({ outcome: 'not-applied' })
+    await waitFor(() => expect(h.inspect().revision).toBe(h.inspect().revision))
+    const before = h.inspect().revision
+    await act(async () => { h.mock.emitState({ indexEntries: [{ relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 2000, frontmatter: { price: 12, done: false, coordinates: [46, 7] } }] as never }) })
+    await waitFor(() => expect(h.inspect().revision).not.toBe(before))
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
+  it('tells an agent the properties of the named note only, not what a formula shows of another one', async () => {
+    const h = await fixture(configured.replace('views:', 'formulas:\n  other: file("Oak.md").properties.secret\nviews:').replace('order: [file.name, price', 'order: [file.name, formula.other, price'))
+    await act(async () => { h.mock.emitState({ indexEntries: [
+      { relPath: 'Fern.md', title: 'Fern', kind: 'note', mtimeMs: 1000, frontmatter: { price: 12, done: false, coordinates: [47, 8] } },
+      { relPath: 'Oak.md', title: 'Oak', kind: 'note', mtimeMs: 1000, frontmatter: { secret: 'acorn' } },
+    ] as never }) })
+    await waitFor(() => expect(h.rendered.container.textContent).toContain('acorn'))
+    const input = (column: string) => ({ target, expectedRevision: h.inspect().revision, action: 'cell-inspect', note: 'Fern.md', value: { row: 'Fern.md', column } })
+    const command = declared('view-read')
+    for (const column of ['formula.other', 'file.name']) for (const caller of ['agent', 'channel', 'plugin']) await expect(command.run(input(column), { caller } as never), `${column} ${caller}`).rejects.toMatchObject({ outcome: 'not-applied', message: expect.stringContaining('Only the properties of the note itself') })
+    expect((await command.run(input('note.price'))).result.value).toBe(12)
+    expect((await command.run(input('formula.other'), { caller: 'palette' } as never)).result.value).toBe('acorn')
+    await act(async () => { h.rendered.unmount(); await h.dispose() })
+  })
+  it('ties a palette command and a footer change to the text of the very base they were asked for', async () => {
+    const h = await fixture(configured)
+    act(() => { fireEvent.pointerDown(h.rendered.container.querySelector('.base-surface')!) })
+    h.mock.emitState({ activePath: target.filePath } as never)
+    for (const id of ['add-view', 'view-control']) {
+      const before = await declared(id).revision()
+      expect(before, id).toBeTruthy()
+      expect(await declared(id).revision(), id).toBe(before)
+      await act(async () => { baseStore(target.filePath).edit(`# ${id}\n${baseStore(target.filePath).snapshot.content}`, true, target) })
+      expect(await declared(id).revision(), id).not.toBe(before)
+      const edited = await declared(id).revision()
+      act(() => { fireEvent.pointerDown(h.rendered.container.querySelectorAll('.base-surface')[1]) })
+      expect(await declared(id).revision(), id).not.toBe(edited)
+      act(() => { fireEvent.pointerDown(h.rendered.container.querySelectorAll('.base-surface')[0]) })
+      expect(await declared(id).revision(), id).toBe(edited)
+    }
     await act(async () => { h.rendered.unmount(); await h.dispose() })
   })
   it('creates a note with native filter defaults at the destination its command declares', async () => {

@@ -309,7 +309,7 @@ export function MapView({ controller, view, rows, actions, embedded }: { control
     ...Object.fromEntries(['map-zoom-in', 'map-zoom-out'].map(id => [id, { effect: 'write' as const, schema: noValue, state: [loaded, camera], run: () => { const map = ready(); moved.current = true; if (id === 'map-zoom-in') map.zoomIn({ duration: 0 }); else map.zoomOut({ duration: 0 }); return { zoom: map.getZoom() } } }])),
     'map-fit': { effect: 'write', schema: noValue, state: [loaded, camera, moved.current], run: () => { const map = ready(); fit(); return { zoom: map.getZoom() } } },
     'map-theme': { effect: 'write', schema: { enum: ['dark', 'light'] }, state: dark ? 'dark' : 'light', run: (value: MapTheme) => { ready(); setTheme(value) } },
-    'map-copy-coordinates': { effect: 'execute', schema: { enum: points.length ? points.map(point => point.row.id) : [''] }, state: points.map(point => [point.row.id, point.coordinates]), run: row => { const point = points.find(point => point.row.id === row); if (!point) throw Object.assign(new Error('The exact Base map marker is absent.'), { outcome: 'not-applied' }); return controller.api.ui.writeClipboardText(`${point.coordinates[0]}, ${point.coordinates[1]}`) } },
+    'map-copy-coordinates': { effect: 'execute', schema: { type: 'string', minLength: 1, maxLength: 32768 }, unseen: points.map(point => [point.row.id, point.coordinates]), run: row => { const point = points.find(point => point.row.id === row); if (!point) throw Object.assign(new Error('The exact Base map marker is absent.'), { outcome: 'not-applied' }); return controller.api.ui.writeClipboardText(`${point.coordinates[0]}, ${point.coordinates[1]}`) } },
   })
 
   React.useEffect(() => {

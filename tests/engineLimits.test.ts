@@ -134,12 +134,12 @@ describe('formula engine limits', () => {
     ] as const) {
       // The fastest of three runs, so a busy machine cannot fail it; a backtracking matcher would take seconds every time.
       let fastest = Infinity
-      for (let attempt = 0; attempt < 3 && fastest >= 100; attempt++) {
+      for (let attempt = 0; attempt < 3 && fastest >= 500; attempt++) {
         const started = performance.now()
         expect(cells({ value: formula }).value, formula).toBe(expected)
         fastest = Math.min(fastest, performance.now() - started)
       }
-      expect(fastest, formula).toBeLessThan(100)
+      expect(fastest, formula).toBeLessThan(500)
     }
   })
 

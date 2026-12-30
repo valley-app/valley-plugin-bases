@@ -470,5 +470,6 @@
   "bases.mapFit": "Alle Markierungen zeigen",
   "bases.mapDark": "Zur dunklen Karte wechseln",
   "bases.mapLight": "Zur hellen Karte wechseln",
-  "bases.mapThemeError": "Der Kartenstil konnte nicht gespeichert werden: {{message}}"
+  "bases.mapThemeError": "Der Kartenstil konnte nicht gespeichert werden: {{message}}",
+  "bases.cellNotSaved": "Nicht gespeichert: „{{typed}}“. {{label}} hat sich während der Bearbeitung in der Notiz geändert."
 }

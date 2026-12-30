@@ -470,5 +470,6 @@
   "bases.mapFit": "Afficher tous les repères",
   "bases.mapDark": "Passer à la carte sombre",
   "bases.mapLight": "Passer à la carte claire",
-  "bases.mapThemeError": "Impossible d’enregistrer le style de carte : {{message}}"
+  "bases.mapThemeError": "Impossible d’enregistrer le style de carte : {{message}}",
+  "bases.cellNotSaved": "Non enregistré : « {{typed}} ». {{label}} a changé dans la note pendant la modification."
 }

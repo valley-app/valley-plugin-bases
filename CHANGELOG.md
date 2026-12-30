@@ -4,7 +4,11 @@
 
 - Bases' id is now `valley.bases`. Your `.base` files and the `base` blocks in your notes stay as they are.
 - Needs Valley with plugin SDK 9.3.
-- A filter rule moved from a text property to a checkbox property no longer keeps the old text. It becomes "is not ticked", which is what the row shows.
+- A filter rule moved from a text property to a checkbox property no longer keeps the old text. It becomes "is not ticked", which is what the row shows. The same goes for a rule that had no value, such as "is empty".
+- A cell you opened and left without typing no longer writes its old value over one that changed in the note meanwhile.
+- Text you typed into a cell is not written over a value that changed in the note while you were typing. Bases says so, and your text stays in the cell: open the cell again to save it, or press Escape there to drop it.
+- Text you typed into a cell is saved when its row leaves the view before you leave the cell.
+- The fields of the view, limit, display name, formula, separator and map center save only what you typed, and the sort menu changes the rules as they are now. A base that changed on disk while its menu was open keeps the change.
 - **New base** in the file tree reports a failure the way every other command of Valley does, instead of in a dialog of its own.
 - Switching Bases off, reloading it or putting it to sleep shows no error.
 - The footer lists the 200 views around the active one when a base has more. The view picker still lists all of them.
@@ -14,8 +18,11 @@
 - Command ids now start with `valley.bases:`. Valley still finds them under `bases:`.
 - `view-inspect` names in `command` which command runs each action.
 - `view-note-action` is new. It runs the two actions that change a note from a view, `cell-property-save` and `new-note`, and needs that note's path in `note`. `view-action` refuses them. That is how a question or a rule of Valley still sees which note changes.
-- `view-read` needs the note in `note` for `cell-inspect`.
+- If you blocked `view-action` for someone, block `view-note-action` too, unless Valley's id tool has done it: changes to notes from a view run through it now.
+- `view-read` needs the note in `note` for `cell-inspect`. It answers an agent, a script or another plugin only the properties of that note, no longer formula and file columns: they can show what another note says.
+- `view-inspect` no longer lists the notes and coordinates on a map.
 - `create` also takes `path`: a folder, or a file to create the base beside.
 - An approval of an action in a view is tied to a short name of the base as it was when you were asked, no longer to its whole content.
-- `view-control` is new and hidden: the footer uses it.
+- `view-control` is new and hidden: the footer uses it. `viewer:control` can now change the view and the view mode in the footer.
+- An approval of `add-view`, `add-item` or `copy-table` ends when the base is edited or another base comes to the front.
 - The Workflow provider `bases` is now `valley.bases`. A saved workflow names the provider in its file: its Bases blocks run again after Valley's id tool has gone over the realm, or after they were chosen anew.

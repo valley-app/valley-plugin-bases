@@ -2074,7 +2074,20 @@
           "kind": "published",
           "id": "details"
         },
-        "invoke": "view-control"
+        "invoke": "view-control",
+        "invokeAutomation": "view-control",
+        "automation": {
+          "actions": {
+            "base-view": {
+              "type": "string",
+              "maxLength": 9
+            },
+            "view": {
+              "type": "string",
+              "maxLength": 7
+            }
+          }
+        }
       }
     ],
     "newTab": [

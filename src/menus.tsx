@@ -83,11 +83,29 @@ function Slider({ label, value, min, max, step, onChange, disabled }: { label: s
   )
 }
 
+/** A text field of a menu. It saves only what was typed; until then it shows the value of the base, also one that changed on disk meanwhile. */
+function useField(value: string) {
+  const [draft, setDraft] = React.useState(value)
+  const state = React.useRef<'shown' | 'typed' | 'sent'>('shown')
+  React.useEffect(() => { if (state.current !== 'typed') { state.current = 'shown'; setDraft(value) } }, [value])
+  return {
+    draft,
+    type: (next: string): void => { state.current = 'typed'; setDraft(next) },
+    /** Whether there is typed text to save. It counts as saved once the base shows a new value, so a refused save is tried again. */
+    take: (): boolean => { if (state.current === 'shown') return false; state.current = 'sent'; return true },
+  }
+}
+
+function TextField({ value, disabled, placeholder, onSave }: { value: string; disabled: boolean; placeholder?: string; onSave: (value: string) => void }) {
+  const field = useField(value)
+  return <input className="base-option-input" disabled={disabled} placeholder={placeholder} value={field.draft} onChange={(event) => field.type(event.target.value)} onBlur={() => { if (field.take()) onSave(field.draft) }} />
+}
+
 function ViewOptions({ controller, index, back, close }: { controller: BaseController; index: number; back: () => void; close: () => void }) {
   const views = controller.raw.views
   const view = views[index]
   const readonly = controller.readonly
-  const [name, setName] = React.useState(view.name ?? '')
+  const field = useField(view.name ?? ''), name = field.draft
   const update = (patch: Partial<BaseEditableView> & Record<string, unknown>): void =>
     controller.viewsPatch(views.map((item, i) => (i === index ? ({ ...item, ...patch } as BaseEditableView) : item)))
   const properties: PickerOption[] = [{ value: '', label: text('none'), icon: 'ban' }, ...controller.available.filter((column) => column.kind !== 'file' || column.key === 'file.file').map((column) => ({ value: displayPropertyId(column.key), label: column.label, icon: column.icon }))]
@@ -108,8 +126,8 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
           value={name}
           disabled={readonly}
           aria-invalid={nameError ? 'true' : undefined}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => { if (!nameError && name.trim() !== view.name) update({ name: name.trim() }) }}
+          onChange={(event) => field.type(event.target.value)}
+          onBlur={() => { if (!nameError && field.take() && name.trim() !== view.name) update({ name: name.trim() }) }}
           onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }}
         />
       </label>
@@ -174,7 +192,7 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
           {view.indentProperties !== true && (
             <label className="base-option">
               <span className="base-option-label">{text('propertySeparator')}</span>
-              <input className="base-option-input" disabled={readonly} defaultValue={view.separator ?? ', '} onBlur={(event) => update({ separator: event.target.value === ', ' ? undefined : event.target.value })} />
+              <TextField disabled={readonly} value={view.separator ?? ', '} onSave={(separator) => update({ separator: separator === ', ' ? undefined : separator })} />
             </label>
           )}
         </>
@@ -184,7 +202,7 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
           <Slider label={text('mapHeight')} min={200} max={800} step={20} disabled={readonly} value={Number(raw.mapHeight) || 400} onChange={(mapHeight) => update({ mapHeight })} />
           <label className="base-option">
             <span className="base-option-label">{text('mapCenter')}</span>
-            <input className="base-option-input" placeholder={uiText('auto.fa7374513f37')} disabled={readonly} defaultValue={typeof raw.center === 'string' ? raw.center : ''} onBlur={(event) => update({ center: event.target.value || undefined })} />
+            <TextField placeholder={uiText('auto.fa7374513f37')} disabled={readonly} value={typeof raw.center === 'string' ? raw.center : ''} onSave={(center) => update({ center: center || undefined })} />
           </label>
           <Slider label={text('mapDefaultZoom')} min={1} max={18} step={1} disabled={readonly} value={Number(raw.defaultZoom) || 4} onChange={(defaultZoom) => update({ defaultZoom })} />
           <Slider label={text('mapMinZoom')} min={0} max={24} step={1} disabled={readonly} value={Number(raw.minZoom) || 0} onChange={(minZoom) => update({ minZoom })} />
@@ -231,21 +249,22 @@ function ViewOptions({ controller, index, back, close }: { controller: BaseContr
 export function ResultsMenu({ controller, close }: { controller: BaseController; close: () => void }) {
   controller = useLiveBaseController(controller)
   const view = controller.view!
-  const [limit, setLimit] = React.useState(view.limit ? String(view.limit) : '')
+  const field = useField(view.limit ? String(view.limit) : ''), limit = field.draft
   const table = (): string[][] => baseResultTable(controller)
-  const commit = (value: string): void => {
-    const n = Number(value)
-    controller.patch({ limit: value.trim() && Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined })
+  const commit = (): void => {
+    if (!field.take()) return
+    const n = Number(limit)
+    controller.patch({ limit: limit.trim() && Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined })
   }
   return (
     <div className="base-menu base-results-menu">
       <label className="base-option">
         <span className="base-option-label">{text('limitResults')}</span>
         <input className="base-option-input" type="number" min={1} placeholder={text('limitPlaceholder')} disabled={controller.readonly} value={limit}
-          onChange={(event) => setLimit(event.target.value)} onBlur={() => commit(limit)} onKeyDown={(event) => { if (event.key === 'Enter') commit(limit) }} />
+          onChange={(event) => field.type(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') commit() }} />
       </label>
       <div className="base-menu-separator" />
-      <MenuButton icon="rotate-ccw" label={text('showAll')} disabled={controller.readonly || !view.limit} onClick={() => { setLimit(''); controller.patch({ limit: undefined }) }} />
+      <MenuButton icon="rotate-ccw" label={text('showAll')} disabled={controller.readonly || !view.limit} onClick={() => controller.patch({ limit: undefined })} />
       <MenuButton icon="copy" label={text('copyToClipboard')} onClick={() => { void api.ui.writeClipboardText(tabSeparatedTable(controller)); close() }} />
       <MenuButton icon="file-text" label={text('copyAsMarkdown')} onClick={() => { void api.ui.writeClipboardText(markdownTable(table())); close() }} />
       <MenuButton icon="file-down" label={text('exportCsv')} onClick={() => {
@@ -275,6 +294,8 @@ export function SortMenu({ controller }: { controller: BaseController }) {
   const view = controller.view!
   const readonly = controller.readonly
   const [sort, setSort] = React.useState(view.sort.map((rule) => ({ ...rule })))
+  const saved = JSON.stringify(view.sort)
+  React.useEffect(() => { setSort(JSON.parse(saved)) }, [saved])
   const [pending, setPending] = React.useState(false)
   const options = controller.available.map((column) => ({ value: column.key, label: column.label, icon: column.icon }))
   const columnOf = (key: string) => controller.available.find((column) => column.key === key)
@@ -481,7 +502,7 @@ function FilterRow({ value, label, controller, onChange, onRemove, actionPath, i
   /** Keeps what the new property can show: a text it has no control for becomes the unchecked box the row draws. */
   const choose = (property: string): void => {
     const nextKind = kindOf(property, properties.find((item) => item.key === property)), nextOps = operatorsFor(nextKind)
-    const kept = nextKind !== 'checkbox' || !filter.value.trim() || filter.value === 'true' ? filter.value : 'false'
+    const kept = nextKind !== 'checkbox' || !value && !filter.value.trim() || filter.value === 'true' ? filter.value : 'false'
     commit({ property, operator: nextOps.some((item) => item.value === filter.operator) ? filter.operator : nextOps[0].value, value: kept })
   }
   useBaseViewActions(controller, {
@@ -728,8 +749,8 @@ export function PropertyOptions({ controller, property, back, standalone, draft 
   const isFormula = property.startsWith('formula.')
   const formulaName = property.slice('formula.'.length)
   const configured = (controller.raw.properties?.[property] ?? controller.raw.properties?.[displayPropertyId(property)]) as { displayName?: string } | undefined
-  const [displayName, setDisplayName] = React.useState(configured?.displayName ?? '')
-  const [formula, setFormula] = React.useState(String((controller.raw.formulas ?? {})[formulaName] ?? ''))
+  const title = useField(configured?.displayName ?? ''), displayName = title.draft
+  const expression = useField(String((controller.raw.formulas ?? {})[formulaName] ?? '')), formula = expression.draft
   const [name, setName] = React.useState(formulaName)
   const pending = React.useRef(draft)
   const latest = React.useRef({ name, displayName, formula, controller })
@@ -770,15 +791,15 @@ export function PropertyOptions({ controller, property, back, standalone, draft 
       )}
       <label className="base-option">
         <span className="base-option-label">{text('displayName')}</span>
-        <input className="base-option-input" value={displayName} disabled={readonly} placeholder={column?.label} onChange={(event) => setDisplayName(event.target.value)}
-          onBlur={() => { if (!draft) controller.setDisplayName(property, displayName) }} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
+        <input className="base-option-input" value={displayName} disabled={readonly} placeholder={column?.label} onChange={(event) => title.type(event.target.value)}
+          onBlur={() => { if (!draft && title.take()) controller.setDisplayName(property, displayName) }} onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
       </label>
       {isFormula && (
         <div className="base-option is-stacked">
           <span className="base-option-label">{text('formula')}</span>
-          <FormulaInput value={formula} disabled={readonly} label={text('formula')} onChange={setFormula}
+          <FormulaInput value={formula} disabled={readonly} label={text('formula')} onChange={expression.type}
             properties={controller.available.filter((item) => item.key !== property).map((item) => ({ expression: propertyExpression(item.key), label: item.label, kind: item.kind === 'file' ? 'file' : item.kind === 'formula' ? 'formula' : 'note' }))}
-            onCommit={() => { if (!draft) controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true) }} />
+            onCommit={() => { if (!draft && expression.take()) controller.patch({ formulas: { ...(controller.raw.formulas ?? {}), [formulaName]: formula } }, true) }} />
         </div>
       )}
       {isFormula && (

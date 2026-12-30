@@ -211,8 +211,11 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
       if (rowElement || index === undefined) return apply(rowElement)
       return new Promise<void>((resolve, reject) => reveal(index, (row) => { try { apply(row); resolve() } catch (error) { reject(error) } }))
     } },
-    'cell-inspect': { effect: 'read', schema: cellSchema, note: value => cell(value).row.id, run: async value => {
-      const target = cell(value), file = await controller.api.realm.readTextDocument(target.row.id)
+    'cell-inspect': { effect: 'read', schema: cellSchema, note: value => cell(value).row.id, run: async (value, { person }) => {
+      const target = cell(value)
+      // A formula or a file column can show what another note says, and only this note was named to Guards.
+      if (!person && target.column.kind !== 'note') throw Object.assign(new Error('Only the properties of the note itself can be read here.'), { outcome: 'not-applied' })
+      const file = await controller.api.realm.readTextDocument(target.row.id)
       if (!file) throw Object.assign(new Error('The note is absent.'), { outcome: 'not-applied' })
       const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(file.content)
       const metadata = parseDocument(match?.[1] ?? '{}')
@@ -400,6 +403,7 @@ export function TableView({ controller, view, rows, actions }: { controller: Bas
                 closeRef={closeEditor}
                 seed={isEditing && seed.current?.row === row.id && seed.current.column === column.key ? seed.current.text : undefined}
                 onSave={(value) => controller.editProperty(row.id, displayPropertyId(column.key), value)}
+                onRefused={(message) => controller.setNotice({ message })}
               />
             ) : null
           ) : column.key === 'file.name' ? (

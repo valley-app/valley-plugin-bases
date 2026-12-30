@@ -470,5 +470,6 @@
   "bases.mapFit": "显示所有标记",
   "bases.mapDark": "切换到深色地图",
   "bases.mapLight": "切换到浅色地图",
-  "bases.mapThemeError": "无法保存地图样式：{{message}}"
+  "bases.mapThemeError": "无法保存地图样式：{{message}}",
+  "bases.cellNotSaved": "未保存：“{{typed}}”。编辑期间，笔记中的{{label}}已更改。"
 }

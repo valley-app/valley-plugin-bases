@@ -69,6 +69,7 @@ export function BaseCard({ controller, view, row, actions, editing, setEditing, 
               editing={isEditing}
               onEditingChange={(value) => setEditing(value ? { row: row.id, column: column.key } : null)}
               onSave={(value) => controller.editProperty(row.id, displayPropertyId(column.key), value)}
+              onRefused={(message) => controller.setNotice({ message })}
             />
           ) : (
             <CellValue cell={row.cells[column.key]} actions={actions} />

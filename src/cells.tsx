@@ -231,6 +231,8 @@ export interface PropertyEditorProps {
   readonly: boolean
   actions: CellActions
   onSave: (value: unknown) => Promise<void>
+  /** Says that typed text was not saved, because the note holds a newer value. */
+  onRefused?: (message: string) => void
   /** Focus request from the grid (Enter / click on the cell). */
   editing: boolean
   onEditingChange: (editing: boolean) => void
@@ -253,6 +255,10 @@ function useFinish(editing: boolean, closeRef: PropertyEditorProps['closeRef'], 
     closeRef.current = close
     return () => { if (closeRef.current === close) closeRef.current = null }
   }, [closeRef, editing])
+  // A row that leaves the view while its cell is open takes the input away without a blur: what was typed is saved all the same.
+  const open = React.useRef(editing)
+  open.current = editing
+  React.useLayoutEffect(() => () => { if (open.current) latest.current() }, [])
   return { claim: (): boolean => { if (done.current) return false; done.current = true; return true }, rearm: (): void => { done.current = false } }
 }
 
@@ -324,28 +330,41 @@ function useCommit(onSave: (value: unknown) => Promise<void>) {
   return { error, commit }
 }
 
-function TextEditor({ value, label, readonly, actions, onSave, editing, onEditingChange, closeRef, numeric, seed }: PropertyEditorProps & { numeric?: boolean }) {
+function TextEditor({ value, label, readonly, actions, onSave, onRefused, editing, onEditingChange, closeRef, numeric, seed }: PropertyEditorProps & { numeric?: boolean }) {
   const { error, commit } = useCommit(onSave)
   const [draft, setDraft] = React.useState('')
   const [invalid, setInvalid] = React.useState(false)
   const cancelled = React.useRef(false)
+  /** The value the editor opened with: only a change of it is written, and only while the note still holds it. */
+  const opened = React.useRef(value)
+  /** What this cell itself wrote, until the row shows it: that is no newer value. */
+  const written = React.useRef<string | null>(null)
+  /** Typed text that was not saved. The cell keeps showing it; opened again, it can be saved or dropped with Escape. */
+  const [refused, setRefused] = React.useState<string | null>(null)
   const field = React.useRef<HTMLInputElement>(null)
   const links = useLinkSuggestions(numeric ? { ...actions, suggestLinks: undefined } : actions, draft, setDraft, field)
-  React.useEffect(() => { if (editing) { setDraft(seed ?? jsonText(value)); setInvalid(false); cancelled.current = false } }, [editing])
+  React.useEffect(() => { if (editing) { opened.current = value; setDraft(seed ?? refused ?? jsonText(value)); setRefused(null); setInvalid(false); cancelled.current = false } }, [editing])
+  React.useEffect(() => { if (!editing) written.current = null }, [value])
   const isInvalidNumber = (current: string): boolean => current.trim() !== '' && !Number.isFinite(Number(current.trim()))
   const finish = (current: string): void => {
     if (!guard.claim()) return
     onEditingChange(false)
-    if (cancelled.current) return
+    if (cancelled.current || current === jsonText(opened.current)) return
+    const save = (next: unknown): void => {
+      const now = jsonText(value)
+      if (now !== jsonText(opened.current) && now !== written.current) { setRefused(current); onRefused?.(text('cellNotSaved', { typed: current, label })); return }
+      written.current = jsonText(next)
+      commit(next)
+    }
     if (numeric) {
       const trimmed = current.trim()
-      if (trimmed === '') { if (value !== null && value !== undefined) commit(null); return }
+      if (trimmed === '') { if (value !== null && value !== undefined) save(null); return }
       if (isInvalidNumber(trimmed)) return
       const next = Number(trimmed)
-      if (next !== value) commit(next)
+      if (next !== value) save(next)
       return
     }
-    if (current !== jsonText(value)) commit(current === '' && (value === null || value === undefined) ? value : current)
+    if (current !== jsonText(value)) save(current === '' && (value === null || value === undefined) ? value : current)
   }
   const guard = useFinish(editing && !readonly, closeRef, () => finish(draft))
   if (editing && !readonly)
@@ -381,9 +400,9 @@ function TextEditor({ value, label, readonly, actions, onSave, editing, onEditin
         {links.popup}
       </>
     )
-  const shown = value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? numberDisplay(value) : JSON.stringify(value)
+  const shown = refused !== null ? refused : value === null || value === undefined ? '' : typeof value === 'string' ? value : typeof value === 'number' ? numberDisplay(value) : JSON.stringify(value)
   return (
-    <span className={numeric ? 'base-cell-text is-number' : 'base-cell-text'} title={error || undefined} data-invalid={error ? 'true' : undefined}>
+    <span className={numeric ? 'base-cell-text is-number' : 'base-cell-text'} title={(refused !== null ? text('cellNotSaved', { typed: refused, label }) : error) || undefined} data-invalid={error || refused !== null ? 'true' : undefined}>
       {numeric ? shown : <RichText value={shown} actions={actions} />}
     </span>
   )

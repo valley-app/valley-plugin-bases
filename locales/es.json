@@ -470,5 +470,6 @@
   "bases.mapFit": "Mostrar todos los marcadores",
   "bases.mapDark": "Cambiar al mapa oscuro",
   "bases.mapLight": "Cambiar al mapa claro",
-  "bases.mapThemeError": "No se pudo guardar el estilo del mapa: {{message}}"
+  "bases.mapThemeError": "No se pudo guardar el estilo del mapa: {{message}}",
+  "bases.cellNotSaved": "No se guardó: «{{typed}}». {{label}} cambió en la nota durante la edición."
 }

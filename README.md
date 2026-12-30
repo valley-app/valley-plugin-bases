@@ -186,7 +186,7 @@ Besides **Bases: Create new base**, the command palette has four commands that a
 
 Add view and Add item refuse a read-only base.
 
-Scripts and agents act on an open `.base` tab through `valley.bases:view-inspect`, which lists the actions, their value schemas and the command that runs each one: `view-read`, `view-execute`, `view-action`, or `view-note-action` for the two that change a note (`cell-property-save`, `new-note`). An action that reads or changes a note needs that note's path in `note`. `file.read`, `file.create`, `file.write` and `file.patch` work on a `.base` file without opening it.
+Scripts and agents act on an open `.base` tab through `valley.bases:view-inspect`, which lists the actions, their value schemas and the command that runs each one: `view-read`, `view-execute`, `view-action`, or `view-note-action` for the two that change a note (`cell-property-save`, `new-note`). An action that reads or changes a note needs that note's path in `note`; `cell-inspect` answers them that note's own properties, not formula and file columns. `file.read`, `file.create`, `file.write` and `file.patch` work on a `.base` file without opening it.
 
 ### Footer, Info and Filters
 
