@@ -33,7 +33,7 @@ it('takes what the New Tab page, the file tree and a person\'s footer click hand
 it('offers the two footer selects to `viewer:control`, through the command a click runs', () => {
   const [{ invokeAutomation, automation, items, values }] = config.ui.footerDetails
   expect(invokeAutomation).toBe('view-control')
-  expect(command('view-control')).toMatchObject({ sideEffect: 'write', run: { kind: 'view' } })
+  expect(command('view-control')).toMatchObject({ sideEffect: 'write', run: { kind: 'view', surface: true } })
   expect(values.kind).toBe('published')
   expect(Object.keys(automation.actions).sort()).toEqual(items.filter(({ kind }) => kind === 'select').map(({ id }) => id).sort())
   for (const [item, { type, maxLength }] of Object.entries(automation.actions)) {

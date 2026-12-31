@@ -1234,7 +1234,8 @@
         },
         "run": {
           "kind": "view",
-          "handler": "viewControlCommand"
+          "handler": "viewControlCommand",
+          "surface": true
         },
         "revisionMethod": "viewControlRevision",
         "recovery": "non-replayable",

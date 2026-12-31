@@ -110,7 +110,7 @@ A `base` block holds the same YAML as a `.base` file and shows it in place; chan
 
 Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.
 
-This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses plugin format 6 and asks for SDK 9.3 or newer, which Valley provides: the package carries no copy of it.
+This repository owns the plugin’s interface, behavior, dependencies, schemas, tests, translations, and compiled releases. It uses plugin format 6 and asks for SDK 9.4 or newer, which Valley provides: the package carries no copy of it.
 
 Valley ships this core plugin as a verified release artifact in its application resources and copies that exact package into the realm's `.valley/plugins/packages/core/valley.bases/` when the realm opens, replacing the copy whenever the bundled release differs; never edit that copy by hand. Core and external installations run with the same sandbox, permissions, and SDK/IPC contract. Ordinary realm documents keep their existing locations. Up to version 2.1.4 the plugin’s id was `bases`; Valley moves its data folder to the new id, `.valley/plugins/data/valley.bases/`.
 

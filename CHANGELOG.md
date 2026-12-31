@@ -3,6 +3,7 @@
 ## 3.0.3
 
 - With one base open twice side by side, each footer changes the view and the view mode of its own copy. Before, a footer could change the other copy, and Valley refused the change from an automation while two bases were open.
+- Needs Valley with plugin SDK 9.4.
 
 ## 3.0.2
 
