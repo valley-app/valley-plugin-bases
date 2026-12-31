@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": {
-    "commit": "ecf14448041160a009db1bf21db34a2188855e1f",
+    "commit": "e1915945bc3e7421c818be9871a87857ff4bfb52",
     "clean": true
   },
   "packages": [
@@ -9,7 +9,7 @@
       "name": "@valley/plugin-sdk",
       "version": "9.4.0",
       "file": "valley-plugin-sdk-9.4.0.tgz",
-      "sha256": "5e177ec061d5f9d841d052f5755892377eb830722b4b9d3c0ed476ae3498a94c"
+      "sha256": "96c1dd1938fe3bcfb4b9fee183aaad0f7bf2c7e643ea6046454b80c213815b6a"
     },
     {
       "name": "@valley/plugin-tools",
