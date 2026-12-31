@@ -2,7 +2,7 @@
   "apiVersion": 6,
   "id": "valley.bases",
   "name": "Bases",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Database views of realm files and their properties, with filters, formulas, tables, cards, lists, maps, kanban boards and calendars.",
   "author": [
     "valley"

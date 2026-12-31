@@ -1,4 +1,4 @@
-import { PLUGIN_SURFACE_V1, type MetadataPanelSegmentContext, type MountedPluginView, type PluginProperty, type PluginSurfaceSnapshot, type WorkspaceDetailValue } from '@valley/plugin-sdk'
+import { PLUGIN_SURFACE_V1, type MetadataPanelSegmentContext, type MountedPluginView, type PluginProperty, type PluginSurfaceSnapshot, type PluginViewCommandContext, type WorkspaceDetailValue } from '@valley/plugin-sdk'
 import { React, currentSession, text, type BaseSession } from './runtime'
 import type { BaseController } from './controller'
 import { baseFocus, baseRevision, baseUsed, useBaseViewActions } from './viewActions'
@@ -7,7 +7,7 @@ import { FilterPanel, countFilters, formatFilter } from './menus'
 import { iconDataUri } from './icons'
 import { uiText } from './localization'
 
-type EditorView = { path: string; instanceId?: string; source: boolean; setSource(value: boolean): void; controller?: BaseController }
+type EditorView = { path: string; instanceId?: string; surfaceId?: string; source: boolean; setSource(value: boolean): void; controller?: BaseController }
 type SavedView = { v?: number; path: string; viewName?: string; search?: string; source?: boolean }
 /** Valley takes at most 64 KB of a published value: a base with more views than this lists the ones around the shown one, and long names and filters are cut. */
 const MOST_OPTIONS = 200
@@ -120,22 +120,23 @@ export function registerBaseSurface(session: BaseSession): () => void {
   return () => { stop(); owned.pending.clear() }
 }
 
-/** The base whose footer Valley shows: the tab of the active file, the one used last when several show it. */
-function footerView(session: BaseSession): EditorView | undefined {
+/** The base a footer control changes: the view Valley names and no other; without a name the tab of the active file, the one used last when several show it. */
+function footerView(session: BaseSession, surfaceId?: string): EditorView | undefined {
+  if (surfaceId !== undefined) return [...state(session).views].find(view => view.surfaceId === surfaceId)
   const path = session.api.getState().activePath
   return [...state(session).views].filter(view => view.path === path)
     .sort((a, b) => baseFocus(session, b.controller) - baseFocus(session, a.controller))[0]
 }
 const controlRevision = (view: EditorView | undefined): string | null =>
   view ? `${view.controller ? baseRevision(view.controller) : `base:${view.path.slice(-1024)}`}:${view.source ? 'source' : 'preview'}` : null
-export const viewControlRevision = (): string | null => controlRevision(footerView(currentSession()))
+export const viewControlRevision = (_input?: unknown, context?: Pick<PluginViewCommandContext, 'surfaceId'>): string | null => controlRevision(footerView(currentSession(), context?.surfaceId))
 /** Changes the shown view or the view mode from the footer. */
-export function viewControlCommand({ item, value }: { item: 'base-view' | 'view'; value: string }) {
+export function viewControlCommand({ item, value }: { item: 'base-view' | 'view'; value: string }, { surfaceId }: PluginViewCommandContext) {
   const session = currentSession()
   session.assertActive()
-  const refuse = (message: string): never => { throw Object.assign(new Error(message), { code: 'CONTROL_UNAVAILABLE', outcome: 'not-applied' }) }
-  const view = footerView(session)
-  if (!view) return refuse('Open the base before you change its controls.')
+  const refuse = (message: string, code = 'CONTROL_UNAVAILABLE'): never => { throw Object.assign(new Error(message), { code, outcome: 'not-applied' }) }
+  const view = footerView(session, surfaceId)
+  if (!view) return surfaceId === undefined ? refuse('Open the base before you change its controls.') : refuse('The exact base view was replaced or is unavailable.', 'TARGET_REPLACED')
   if (item === 'view') {
     if (value !== 'source' && value !== 'preview') return refuse('This base has no such view mode.')
     view.setSource(value === 'source')
@@ -167,7 +168,7 @@ export function useSourceView(path: string, instanceId: string | undefined, embe
   const session = React.useMemo(currentSession, [])
   const [source, setSource] = React.useState(false)
   useBaseViewActions(controller, { 'view-mode': { effect: 'write', schema: { enum: ['source', 'preview'] }, run: value => setSource(value === 'source') } })
-  const view = React.useMemo<EditorView>(() => ({ path, instanceId, source: false, setSource }), [path, instanceId])
+  const view = React.useMemo<EditorView>(() => ({ path, instanceId, surfaceId, source: false, setSource }), [path, instanceId, surfaceId])
   view.controller = controller
   const [revision, refresh] = React.useReducer((value: number) => value + 1, 0)
   React.useEffect(() => {

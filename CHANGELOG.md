@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.3
+
+- With one base open twice side by side, each footer changes the view and the view mode of its own copy. Before, a footer could change the other copy, and Valley refused the change from an automation while two bases were open.
+
 ## 3.0.2
 
 - What you type into an open cell stays there and is saved. In a base opened in its own tab, every letter after the first one was dropped at once. The search and the text fields in the menus had the same fault.

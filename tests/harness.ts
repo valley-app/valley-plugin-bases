@@ -39,8 +39,8 @@ export function declared(id: string) {
       if (!input(value)) throw new Error(`Invalid ${id} input: ${JSON.stringify(input.errors)}`)
       return value
     },
-    run: async (value: unknown, context: { cancellation?: AbortSignal } = {}): Promise<any> => checked[command.run.handler!](value, { caller: 'agent', dryRun: false, ...context, commandId: id } as never),
-    revision: async (value?: unknown): Promise<unknown> => exported[revisionMethod!](value),
+    run: async (value: unknown, context: { cancellation?: AbortSignal; surfaceId?: string } = {}): Promise<any> => checked[command.run.handler!](value, { caller: 'agent', dryRun: false, ...context, commandId: id } as never),
+    revision: async (value?: unknown, context?: { surfaceId?: string }): Promise<unknown> => exported[revisionMethod!](value, context),
     preview: async (value: unknown): Promise<unknown> => exported[previewMethod!](value)
   }
 }

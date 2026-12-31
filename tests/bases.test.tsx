@@ -2,7 +2,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockValleyApi } from './harness'
+import { createMockValleyApi, declared } from './harness'
 import { parse } from 'yaml'
 import { PLUGIN_SURFACE_V1 } from '@valley/plugin-sdk'
 import BaseEditor from '../src/BaseEditor'
@@ -330,6 +330,35 @@ describe('Base source editor', () => {
         await waitFor(() => expect(shown()).toEqual(['preview', 'preview']))
       }
     } finally { rendered.unmount(); for (const frame of frames) frame.remove(); await dispose() }
+  })
+
+  it('changes exactly the view Valley names, never the one used last, and refuses one that is gone', async () => {
+    const two = `${EMPTY_BASE.trimEnd()}\n  - type: list\n    name: Second\n`
+    const mock = createMockValleyApi({ activePath: 'Test.base', files: { 'Test.base': two, 'Other.base': two } })
+    const dispose = register(mock.api), command = declared('view-control')
+    const copy = (id: string, path = 'Test.base') => <BaseEditor key={id} relPath={path} tab={{ id: `${id}-tab` }} surfaceId={id} />
+    const rendered = render(<>{copy('left')}{copy('right')}{copy('other', 'Other.base')}</>)
+    const ids = ['left', 'right', 'other']
+    const shown = (item: string) => ids.map((id) => (mock.readPublished('details', id) as { items: Record<string, { value: string }> } | undefined)?.items[item]?.value)
+    const change = (item: string, value: string, surfaceId: string) => act(async () => { await command.run(command.parse({ item, value }), { surfaceId }) })
+    await waitFor(() => expect(shown('base-view')).toEqual(['0', '0', '0']))
+    fireEvent.pointerDown(rendered.container.querySelectorAll('.base-surface')[0])
+    const expected = { 'base-view': ['0', '0', '0'], view: ['preview', 'preview', 'preview'] }
+    for (const [index, id] of ids.entries()) for (const [item, value] of [['base-view', '1'], ['view', 'source']] as const) {
+      const others = ids.filter((other) => other !== id), before = await Promise.all(others.map((surfaceId) => command.revision({ item, value }, { surfaceId })))
+      const own = await command.revision({ item, value }, { surfaceId: id })
+      await change(item, value, id)
+      expected[item][index] = value
+      await waitFor(() => expect(shown(item)).toEqual(expected[item]))
+      expect(await command.revision({ item, value }, { surfaceId: id })).not.toBe(own)
+      expect(await Promise.all(others.map((surfaceId) => command.revision({ item, value }, { surfaceId })))).toEqual(before)
+    }
+    rendered.rerender(<>{copy('left')}{copy('other', 'Other.base')}</>)
+    expect(await command.revision({ item: 'view', value: 'preview' }, { surfaceId: 'right' })).toBeNull()
+    await expect(command.run({ item: 'view', value: 'preview' }, { surfaceId: 'right' })).rejects.toMatchObject({ code: 'TARGET_REPLACED', outcome: 'not-applied' })
+    expect(shown('view')[0]).toBe('source')
+    rendered.unmount()
+    await dispose()
   })
 })
 
